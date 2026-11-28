@@ -1,0 +1,3 @@
+# Logical types with per-dialect native overrides and permissive validation
+
+Fields use a small closed set of database-agnostic logical types; engine-specific detail lives in `native.<dialect>` (which wins when exporting for that dialect), and spatial/xml/array/interval types exist only as native types in v1. Validation is permissive: dialect incompatibilities and foreign key type mismatches are warnings that never block saving, because imported real-world schemas routinely violate strict rules. We rejected dialect-specific types as the primary model because they would make Django, EF and json-schema exports and cross-dialect Projects awkward.

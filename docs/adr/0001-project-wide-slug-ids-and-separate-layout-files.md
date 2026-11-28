@@ -1,0 +1,3 @@
+# Project-wide slug Ids and Layouts in separate named files
+
+Every Object has an immutable, human-readable slug Id, unique across the whole Project, and Layouts (positions, sizes, hidden/collapsed state) live in their own named files under `layouts/` rather than inside the schema files. We chose this so that moving an Object between Groups or renaming its db name never breaks references, so agents can hand-write ids, and so drag-around churn and alternative views ("billing only") never pollute schema diffs. UUIDs and per-Group sidecar Layouts were rejected as less agent-friendly and unable to support several Layouts.
