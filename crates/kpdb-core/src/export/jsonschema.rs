@@ -4,7 +4,7 @@ use serde_json::{json, Map, Value};
 
 use indexmap::IndexMap;
 
-use crate::model::{Enum, Field, Table};
+use crate::model::{Enum, Field, Literal, Table};
 use crate::Project;
 
 /// One generated file: path relative to the output folder, and its text.
@@ -47,6 +47,32 @@ fn put_str(o: &mut Map<String, Value>, key: &str, v: &Option<String>) {
     }
 }
 
+/// Insert `key` as an object of `items` keyed by Id; nothing when empty.
+fn put_map<T>(
+    o: &mut Map<String, Value>,
+    key: &str,
+    items: &IndexMap<String, T>,
+    to_json: impl Fn(&T) -> Map<String, Value>,
+) {
+    if items.is_empty() {
+        return;
+    }
+    let m: Map<String, Value> = items
+        .iter()
+        .map(|(id, v)| (id.clone(), Value::Object(to_json(v))))
+        .collect();
+    o.insert(key.into(), Value::Object(m));
+}
+
+fn literal(l: &Literal) -> Value {
+    match l {
+        Literal::Str(s) => json!(s),
+        Literal::Bool(b) => json!(b),
+        Literal::Int(i) => json!(i),
+        Literal::Float(f) => json!(f),
+    }
+}
+
 fn table_schema(t: &Table, enums: &IndexMap<String, Enum>) -> Value {
     let mut o = Map::new();
     o.insert("type".into(), json!("object"));
@@ -65,9 +91,41 @@ fn table_schema(t: &Table, enums: &IndexMap<String, Enum>) -> Value {
         o.insert("required".into(), Value::Array(required));
     }
     o.insert("additionalProperties".into(), json!(false));
+    put_str(&mut o, "x-kpdb-db-name", &t.db_name);
     if !t.primary_key.is_empty() {
         o.insert("x-kpdb-primary-key".into(), json!(t.primary_key));
     }
+    put_map(&mut o, "x-kpdb-unique", &t.unique, |u| {
+        let mut m = Map::new();
+        m.insert("fields".into(), json!(u.fields));
+        put_str(&mut m, "db_name", &u.db_name);
+        m
+    });
+    put_map(&mut o, "x-kpdb-indexes", &t.indexes, |ix| {
+        let mut m = Map::new();
+        m.insert("fields".into(), json!(ix.fields));
+        m.insert("unique".into(), json!(ix.unique));
+        put_str(&mut m, "db_name", &ix.db_name);
+        m
+    });
+    put_map(&mut o, "x-kpdb-checks", &t.checks, |c| {
+        let mut m = Map::new();
+        m.insert("expression".into(), json!(c.expression));
+        put_str(&mut m, "db_name", &c.db_name);
+        m
+    });
+    put_map(&mut o, "x-kpdb-foreign-keys", &t.foreign_keys, |k| {
+        let mut m = Map::new();
+        m.insert("fields".into(), json!(k.fields));
+        m.insert("references".into(), json!(k.references));
+        if !k.references_fields.is_empty() {
+            m.insert("references_fields".into(), json!(k.references_fields));
+        }
+        put_str(&mut m, "on_delete", &k.on_delete);
+        put_str(&mut m, "on_update", &k.on_update);
+        put_str(&mut m, "db_name", &k.db_name);
+        m
+    });
     Value::Object(o)
 }
 
@@ -147,7 +205,24 @@ fn field_schema(f: &Field, enums: &IndexMap<String, Enum>) -> Value {
     }
     put_str(&mut o, "title", &f.display_name);
     put_str(&mut o, "description", &f.comment);
+    if let Some(v) = f.default.as_ref().and_then(|d| d.value.as_ref()) {
+        o.insert("default".into(), literal(v));
+    }
     o.extend(annotations);
+    put_str(&mut o, "x-kpdb-db-name", &f.db_name);
+    if f.identity {
+        o.insert("x-kpdb-identity".into(), json!(true));
+    }
+    if let Some(d) = &f.default {
+        if let Some(e) = &d.expression {
+            o.insert("x-kpdb-default".into(), json!({ "expression": e }));
+        } else if let Some(s) = &d.sequence {
+            o.insert("x-kpdb-default".into(), json!({ "sequence": s }));
+        }
+    }
+    if !f.native.is_empty() {
+        o.insert("x-kpdb-native".into(), json!(f.native));
+    }
     Value::Object(o)
 }
 
