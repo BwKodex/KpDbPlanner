@@ -4,6 +4,7 @@
 pub mod diagnostic;
 pub mod model;
 pub mod project;
+pub mod split;
 mod validate;
 pub mod view;
 

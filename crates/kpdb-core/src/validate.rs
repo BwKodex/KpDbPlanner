@@ -23,7 +23,7 @@ pub fn is_valid_id(id: &str) -> bool {
 }
 
 struct Ctx<'a> {
-    loc: &'a Locator<'a>,
+    loc: &'a Locator,
     /// The Project's declared Dialects (valid names only). Empty: no
     /// dialect-compatibility check runs.
     dialects: Vec<&'a str>,
