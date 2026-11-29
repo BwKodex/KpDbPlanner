@@ -147,7 +147,7 @@ pub struct Session {
     redo: Vec<Entry>,
     /// Key of the undo entry that further commands with the same key merge into.
     open_key: Option<String>,
-    reservations: Box<dyn IdReservations>,
+    reservations: Box<dyn IdReservations + Send>,
     /// The Layout the visualiser shows; see `Session::layout`.
     pub(super) active_layout: Option<String>,
     /// Layout files that could not even be read.
@@ -580,7 +580,7 @@ impl Session {
     }
 
     /// Plug in where Baselines and Layouts refer to Ids.
-    pub fn set_reservations(&mut self, r: Box<dyn IdReservations>) {
+    pub fn set_reservations(&mut self, r: Box<dyn IdReservations + Send>) {
         self.reservations = r;
     }
 

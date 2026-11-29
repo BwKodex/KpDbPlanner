@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
-use kpdb_core::command::Session;
 use kpdb_core::color::Theme;
+use kpdb_core::command::{MoveNode, Rejected, SaveError, Session, SetCollapsed};
 use kpdb_core::layout::NodeKind;
 use kpdb_core::model::ObjectKind;
 use kpdb_core::Diagnostic;
@@ -12,11 +13,16 @@ use crate::dto::*;
 
 /// No Project is open.
 pub const NO_PROJECT: &str = "KP1500";
+/// A command names an Object that does not exist.
+pub const NOT_FOUND: &str = "KP1501";
+/// Saving was refused: files changed on disk since they were loaded.
+pub const SAVE_CONFLICT: &str = "KP1502";
 
 /// The one Project the app holds, behind a lock so commands run one at a
 /// time (the core is synchronous; see the spec's architecture section).
 pub struct AppCore {
     session: Mutex<Option<Session>>,
+    revision: AtomicU32,
 }
 
 impl Default for AppCore {
@@ -152,13 +158,17 @@ fn scene(s: &Session, theme: ThemeName) -> Scene {
                 }
                 .into(),
                 parent: n.parent.clone(),
-                label: names.get(n.id.as_str()).unwrap_or(&n.id.as_str()).to_string(),
+                label: names
+                    .get(n.id.as_str())
+                    .unwrap_or(&n.id.as_str())
+                    .to_string(),
                 x: n.rect.x as f64,
                 y: n.rect.y as f64,
                 w: n.rect.w as f64,
                 h: n.rect.h as f64,
                 collapsed: n.collapsed,
-                table_count: is_group.then(|| table_counts.get(n.id.as_str()).copied().unwrap_or(0)),
+                table_count: is_group
+                    .then(|| table_counts.get(n.id.as_str()).copied().unwrap_or(0)),
                 fill: n.resolved_color.map(|c| core_theme.fill(c).to_hex()),
             }
         })
@@ -170,7 +180,68 @@ fn scene(s: &Session, theme: ThemeName) -> Scene {
     }
 }
 
+fn details(s: &Session, id: &str) -> Option<ObjectDetails> {
+    use kpdb_core::view::{Head, Shown};
+    let header = |h: &Head, field_count: Option<u32>| ObjectHeader {
+        id: h.id.clone(),
+        kind: h.kind.into(),
+        group: h.group.clone(),
+        db_name: h.db_name.clone(),
+        display_name: h.display_name.clone(),
+        field_count,
+    };
+    Some(match s.project().show(id)? {
+        Shown::Table(t) => {
+            let head = Head {
+                kind: t.kind,
+                id: t.id.clone(),
+                group: t.group.clone(),
+                group_path: t.group_path.clone(),
+                db_name: t.db_name.clone(),
+                display_name: t.display_name.clone(),
+                comment: t.comment.clone(),
+            };
+            ObjectDetails {
+                header: header(&head, Some(t.fields.len() as u32)),
+                comment: t.comment,
+                fields: t
+                    .fields
+                    .iter()
+                    .map(|f| FieldRow {
+                        id: f.id.clone(),
+                        type_label: f.type_label(),
+                        nullable: f.nullable,
+                        identity: f.identity,
+                        primary_key: t.primary_key.contains(&f.id),
+                    })
+                    .collect(),
+            }
+        }
+        Shown::View(v) => plain(header(&v.head, None), v.head.comment),
+        Shown::Procedure(v) => plain(header(&v.head, None), v.head.comment),
+        Shown::Trigger(v) => plain(header(&v.head, None), v.head.comment),
+        Shown::Sequence(v) => plain(header(&v.head, None), v.head.comment),
+        Shown::Enum(v) => plain(header(&v.head, None), v.head.comment),
+        // Groups and Fields are not Objects; the canvas does not ask.
+        Shown::Group(_) | Shown::Field(_) => return None,
+    })
+}
+
+fn plain(header: ObjectHeader, comment: Option<String>) -> ObjectDetails {
+    ObjectDetails {
+        header,
+        comment,
+        fields: Vec::new(),
+    }
+}
+
 impl AppCore {
+    /// An Object's details, read when asked for.
+    pub fn object_details(&self, id: &str) -> Result<ObjectDetails, CommandError> {
+        self.with(|s| details(s, id))?
+            .ok_or_else(|| error(NOT_FOUND, &format!("no Object `{id}`")))
+    }
+
     /// The Layout drawn for `theme`.
     pub fn scene(&self, theme: ThemeName) -> Result<Scene, CommandError> {
         self.with(|s| scene(s, theme))
@@ -179,6 +250,7 @@ impl AppCore {
     pub fn new() -> AppCore {
         AppCore {
             session: Mutex::new(None),
+            revision: AtomicU32::new(0),
         }
     }
 
@@ -211,6 +283,111 @@ impl AppCore {
         let out = summary(&session);
         *self.lock() = Some(session);
         Ok(out)
+    }
+
+    /// The Layout that edits go to: the active one, else a new `default`.
+    fn edit_layout(s: &mut Session) -> String {
+        match s.active_layout() {
+            Some(l) => l.to_string(),
+            None => {
+                s.set_active_layout(Some("default"));
+                "default".into()
+            }
+        }
+    }
+
+    fn event(&self, s: &Session, changed_ids: Vec<String>, reset: bool) -> ChangeEvent {
+        ChangeEvent {
+            revision: self.revision.fetch_add(1, Ordering::SeqCst) + 1,
+            changed_ids,
+            reset,
+            status: status(s),
+        }
+    }
+
+    fn rejected(r: Rejected) -> CommandError {
+        CommandError {
+            diagnostics: r.diagnostics.iter().map(dto).collect(),
+        }
+    }
+
+    /// Move a Table, view, Group... to `x`, `y` relative to its parent Group
+    /// (ADR 0006). While dragging, pass `drag = true`: the moves of one drag
+    /// then make a single undo step; the next non-drag command ends it.
+    pub fn move_node(
+        &self,
+        id: &str,
+        x: i64,
+        y: i64,
+        drag: bool,
+    ) -> Result<ChangeEvent, CommandError> {
+        self.with(|s| {
+            let layout = Self::edit_layout(s);
+            let cmd = MoveNode::new(&layout, id, x, y);
+            let applied = if drag {
+                s.apply_coalescing(&cmd, &cmd.coalescing_key())
+            } else {
+                s.apply(&cmd)
+            }
+            .map_err(Self::rejected)?;
+            Ok(self.event(s, applied.changed_ids, false))
+        })?
+    }
+
+    pub fn set_collapsed(&self, id: &str, collapsed: bool) -> Result<ChangeEvent, CommandError> {
+        self.with(|s| {
+            let layout = Self::edit_layout(s);
+            let applied = s
+                .apply(&SetCollapsed::new(&layout, &[id], collapsed))
+                .map_err(Self::rejected)?;
+            Ok(self.event(s, applied.changed_ids, false))
+        })?
+    }
+
+    pub fn undo(&self) -> Result<ChangeEvent, CommandError> {
+        self.with(|s| {
+            s.undo().map_err(Self::rejected)?;
+            Ok(self.event(s, Vec::new(), true))
+        })?
+    }
+
+    pub fn redo(&self) -> Result<ChangeEvent, CommandError> {
+        self.with(|s| {
+            s.redo().map_err(Self::rejected)?;
+            Ok(self.event(s, Vec::new(), true))
+        })?
+    }
+
+    /// Write the changed files. Refuses when a file changed on disk since it
+    /// was loaded.
+    pub fn save(&self) -> Result<ChangeEvent, CommandError> {
+        self.with(|s| {
+            s.save().map_err(|e| match e {
+                SaveError::ChangedOnDisk(files) => error(
+                    SAVE_CONFLICT,
+                    &format!("changed on disk since it was loaded: {}", files.join(", ")),
+                ),
+                SaveError::Io(d) => CommandError {
+                    diagnostics: vec![dto(&d)],
+                },
+            })?;
+            Ok(self.event(s, Vec::new(), false))
+        })?
+    }
+
+    /// Re-read every file, discarding unsaved edits and the undo history.
+    pub fn reload(&self) -> Result<ChangeEvent, CommandError> {
+        self.with(|s| {
+            s.reload().map_err(|d| CommandError {
+                diagnostics: d.iter().map(dto).collect(),
+            })?;
+            Ok(self.event(s, Vec::new(), true))
+        })?
+    }
+
+    /// Every current Diagnostic of the Project.
+    pub fn diagnostics(&self) -> Result<Vec<DiagnosticDto>, CommandError> {
+        self.with(|s| s.diagnostics().iter().map(dto).collect())
     }
 
     pub fn summary(&self) -> Result<ProjectSummary, CommandError> {
