@@ -193,3 +193,40 @@ pub(crate) fn compact(
     }
     Ok(())
 }
+
+/// An item order in which linked items are close: breadth-first from the
+/// most connected unvisited item, strongest links first.
+pub(crate) fn linked_order(n: usize, links: &[(usize, usize, i64)]) -> Vec<usize> {
+    let mut adj: Vec<Vec<(i64, usize)>> = vec![Vec::new(); n];
+    let mut degree = vec![0i64; n];
+    for &(a, b, w) in links {
+        adj[a].push((w, b));
+        adj[b].push((w, a));
+        degree[a] += w;
+        degree[b] += w;
+    }
+    for list in &mut adj {
+        list.sort_by_key(|&(w, i)| (std::cmp::Reverse(w), i));
+    }
+    let mut starts: Vec<usize> = (0..n).collect();
+    starts.sort_by_key(|&i| (std::cmp::Reverse(degree[i]), i));
+    let mut seen = vec![false; n];
+    let mut order = Vec::with_capacity(n);
+    for s in starts {
+        if seen[s] {
+            continue;
+        }
+        seen[s] = true;
+        let mut queue = std::collections::VecDeque::from([s]);
+        while let Some(i) = queue.pop_front() {
+            order.push(i);
+            for &(_, j) in &adj[i] {
+                if !seen[j] {
+                    seen[j] = true;
+                    queue.push_back(j);
+                }
+            }
+        }
+    }
+    order
+}

@@ -28,7 +28,7 @@ pub(crate) fn isqrt(n: i64) -> i64 {
 /// Link weight in permille: `sqrt(count)` capped at 3, so a table with many
 /// foreign keys to the same neighbour does not dominate.
 pub(crate) fn link_weight(count: u64) -> i64 {
-    isqrt((count.min(1_000_000) as i64) * 1_000_000).min(3000)
+    isqrt((count.min(1_000_000) as i64) * 1_000_000).min(10000)
 }
 
 pub(crate) struct Problem<'a> {
@@ -38,6 +38,8 @@ pub(crate) struct Problem<'a> {
     pub fixed: &'a [bool],
     /// Starting top-left positions.
     pub init: &'a [(i64, i64)],
+    /// Largest step at the start, in units (it cools down from there).
+    pub hot: i64,
 }
 
 /// Run the force iterations; returns snapped top-left positions (fixed
@@ -77,7 +79,7 @@ pub(crate) fn run(ctx: &Ctx, pr: &Problem) -> Result<Vec<(i64, i64)>, Cancelled>
     }
     for it in 0..iters {
         ctx.check()?;
-        let temp = (60 * (iters - it) / iters + 2) * FP;
+        let temp = (pr.hot * (iters - it) / iters + 2) * FP;
         let mut acc = vec![(0i64, 0i64); n];
         for &(i, j, w) in pr.links {
             let (dx, dy) = (c[j].0 - c[i].0, c[j].1 - c[i].1);

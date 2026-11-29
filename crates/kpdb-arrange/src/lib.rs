@@ -8,6 +8,7 @@
 
 mod force;
 mod pack;
+mod refine;
 
 use std::collections::BTreeMap;
 
@@ -156,11 +157,11 @@ pub fn grid_baseline(input: &Input, params: Params) -> Arrangement {
 
 /// Geometry of a finished Group: its box relative to its anchor.
 #[derive(Clone, Copy, Default)]
-struct GroupBox {
-    w: i64,
-    h: i64,
-    ox: i64,
-    oy: i64,
+pub(crate) struct GroupBox {
+    pub w: i64,
+    pub h: i64,
+    pub ox: i64,
+    pub oy: i64,
 }
 
 fn solve(input: &Input, opts: &mut Options, grid_only: bool) -> Result<Arrangement, Cancelled> {
@@ -226,8 +227,16 @@ fn solve(input: &Input, opts: &mut Options, grid_only: bool) -> Result<Arrangeme
         v
     };
     let mut lifted: Vec<BTreeMap<(usize, usize), u64>> = vec![BTreeMap::new(); n + 1];
+    // For each Group, the links that leave it: (item inside, node outside).
+    let mut leaving: Vec<BTreeMap<(usize, usize), u64>> = vec![BTreeMap::new(); n + 1];
     for l in &input.links {
-        if l.a >= n || l.b >= n || depth[l.a].is_none() || depth[l.b].is_none() {
+        if l.a >= n
+            || l.b >= n
+            || depth[l.a].is_none()
+            || depth[l.b].is_none()
+            || Some(l.a) == input.root
+            || Some(l.b) == input.root
+        {
             continue;
         }
         let (ca, cb) = (chain(l.a), chain(l.b));
@@ -240,7 +249,14 @@ fn solve(input: &Input, opts: &mut Options, grid_only: bool) -> Result<Arrangeme
         }
         let g = if k == 0 { root_slot } else { ca[k - 1] };
         let (ia, ib) = (index_in_parent[ca[k]], index_in_parent[cb[k]]);
-        *lifted[g].entry((ia.min(ib), ia.max(ib))).or_insert(0) += u64::from(l.weight.max(1));
+        let w = u64::from(l.weight.max(1));
+        *lifted[g].entry((ia.min(ib), ia.max(ib))).or_insert(0) += w;
+        for (inner, outer, c) in [(&ca, l.b, &ca), (&cb, l.a, &cb)] {
+            for m in k..inner.len() - 1 {
+                let item = index_in_parent[c[m + 1]];
+                *leaving[inner[m]].entry((item, outer)).or_insert(0) += w;
+            }
+        }
     }
 
     let mut groups: Vec<usize> = (0..=n)
@@ -324,6 +340,20 @@ fn solve(input: &Input, opts: &mut Options, grid_only: bool) -> Result<Arrangeme
             });
         }
     }
+    if !grid_only && !input.keep_existing {
+        refine::refine(
+            &ctx,
+            &refine::Shape {
+                input,
+                kids: &kids,
+                depth: &depth,
+                lifted: &lifted,
+                leaving: &leaving,
+            },
+            &mut placements,
+            &boxes,
+        )?;
+    }
     // A Group's own box is known only after its children were arranged.
     for (i, pl) in placements.iter_mut().enumerate() {
         if let (Some(pl), Kind::Group { collapsed: false }) = (pl.as_mut(), &input.nodes[i].kind) {
@@ -358,7 +388,8 @@ fn place(
     let gap = ctx.p.gap;
     let fixed: Vec<bool> = fixed_at.iter().map(Option::is_some).collect();
     let any_fixed = fixed.iter().any(|&f| f);
-    let mut init = pack::grid_pack(sizes, gap);
+    let plain = pack::grid_pack(sizes, gap);
+    let mut init = plain.clone();
     if any_fixed {
         // Fixed items stay; the free ones start in a grid below them.
         let (mut minx, mut maxy) = (i64::MAX, i64::MIN);
@@ -386,11 +417,17 @@ fn place(
     if grid_only || (!any_fixed && (n < 3 || links.is_empty())) {
         return Ok(init);
     }
+    if !any_fixed {
+        // Start from a grid in which linked items are neighbours.
+        let order = pack::linked_order(n, links);
+        init = pack::shelves(&order, sizes, gap, pack::ceil_sqrt(n));
+    }
     let pr = force::Problem {
         sizes,
         links,
         fixed: &fixed,
         init: &init,
+        hot: 60,
     };
     let mut pos = force::run(ctx, &pr)?;
     pack::remove_overlaps(ctx, sizes, &fixed, &mut pos)?;
@@ -400,14 +437,16 @@ fn place(
     pack::compact(ctx, sizes, &mut pos)?;
     // The force result must not take more room than the plain grid; if it
     // does, keep its neighbourhoods but pack them in rows.
-    let grid_area = pack::area(sizes, &init);
+    let grid_area = pack::area(sizes, &plain);
     if pack::area(sizes, &pos) * 100 <= grid_area * 110 {
         return Ok(pos);
     }
     let rows = pack::ordered_pack(sizes, &pos, gap);
     if pack::area(sizes, &rows) <= grid_area {
         Ok(rows)
-    } else {
+    } else if pack::area(sizes, &init) <= grid_area {
         Ok(init)
+    } else {
+        Ok(plain)
     }
 }
