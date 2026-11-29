@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{open_texts, chunk_all, Session};
+use super::{chunk_all, open_texts, Session};
 use crate::diagnostic::Diagnostic;
 use crate::layout::LayoutIndex;
 
@@ -121,10 +121,7 @@ impl Session {
     /// Put unsaved edits from a snapshot back into the working copy. A file
     /// whose disk version changed since the snapshot is skipped (listed in
     /// [`Restored::skipped`]), so restoring can never hide an external edit.
-    pub fn restore_unsaved(
-        &mut self,
-        files: &[UnsavedFile],
-    ) -> Result<Restored, Vec<Diagnostic>> {
+    pub fn restore_unsaved(&mut self, files: &[UnsavedFile]) -> Result<Restored, Vec<Diagnostic>> {
         let mut out = Restored::default();
         let mut texts = self.texts.clone();
         for f in files {

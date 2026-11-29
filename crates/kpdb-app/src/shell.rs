@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::dto::*;
 use crate::dto_edit::*;
+use crate::dto_external::*;
 use crate::terminal::TerminalEvent;
 use crate::watcher::WatchEvent;
 use crate::AppCore;
@@ -23,6 +24,12 @@ pub const TERMINAL_OUTPUT: &str = "terminal-output";
 pub const TERMINAL_EXIT: &str = "terminal-exit";
 /// Project files changed on disk outside the app: payload is [`DiskChange`].
 pub const FILES_CHANGED: &str = "files-changed";
+
+/// The file watcher can no longer be trusted: payload is [`WatchDegraded`].
+pub const WATCH_DEGRADED: &str = "watch-degraded";
+
+/// How often unsaved edits are snapshotted for crash recovery.
+const RECOVERY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
 
 type Reply<T> = Result<T, CommandError>;
 
@@ -48,23 +55,65 @@ fn open_project(app: AppHandle, core: State<AppCore>, path: String) -> Reply<Pro
 fn watch(app: &AppHandle, core: &State<AppCore>) {
     let app = app.clone();
     let sink = std::sync::Arc::new(move |ev: WatchEvent| {
-        if let WatchEvent::Unreliable(reason) = &ev {
-            eprintln!("KPDB file watcher unreliable: {reason}"); // #32 degrades here
-        }
         let core = app.state::<AppCore>();
-        if let Ok(change) = core.handle_disk_change() {
-            if change.files.is_empty() {
-                return;
-            }
-            if let Some(e) = &change.event {
-                let _ = app.emit(PROJECT_CHANGED, e);
-            }
-            let _ = app.emit(FILES_CHANGED, &change);
+        let outcome = core.handle_watch_event(ev);
+        if let Some(d) = &outcome.degraded {
+            let _ = app.emit(WATCH_DEGRADED, d);
+        }
+        if let Some(change) = &outcome.change {
+            announce(&app, change);
         }
     });
     if let Err(e) = core.watch_project(sink) {
         eprintln!("{}", e.diagnostics[0].message);
     }
+}
+
+/// Tell every window about a disk change: the reload (if any) as
+/// `project-changed`, and the change itself as `files-changed`.
+fn announce(app: &AppHandle, change: &DiskChange) {
+    if let Some(e) = &change.event {
+        let _ = app.emit(PROJECT_CHANGED, e);
+    }
+    let _ = app.emit(FILES_CHANGED, change);
+}
+
+#[tauri::command(async)]
+fn resolve_conflicts(
+    app: AppHandle,
+    core: State<AppCore>,
+    resolutions: Vec<FileResolution>,
+) -> Reply<DiskChange> {
+    let change = core.resolve_conflicts(&resolutions)?;
+    announce(&app, &change);
+    Ok(change)
+}
+
+/// Check the disk now: the fallback when the watcher is degraded.
+#[tauri::command(async)]
+fn check_disk(app: AppHandle, core: State<AppCore>) -> Reply<DiskChange> {
+    let change = core.check_disk()?;
+    if !change.files.is_empty() {
+        announce(&app, &change);
+    }
+    Ok(change)
+}
+
+#[tauri::command(async)]
+fn pending_recovery(core: State<AppCore>) -> Reply<Option<RecoveryOffer>> {
+    core.pending_recovery()
+}
+
+#[tauri::command(async)]
+fn restore_recovery(app: AppHandle, core: State<AppCore>) -> Reply<RecoveryResult> {
+    let r = core.restore_recovery()?;
+    let _ = app.emit(PROJECT_CHANGED, &r.event);
+    Ok(r)
+}
+
+#[tauri::command(async)]
+fn discard_recovery(core: State<AppCore>) -> Reply<()> {
+    core.discard_recovery()
 }
 
 /// The Project path given on the command line, if any.
@@ -268,7 +317,27 @@ pub fn run() {
             terminal_presets,
             save_terminal_preset,
             delete_terminal_preset,
+            resolve_conflicts,
+            check_disk,
+            pending_recovery,
+            restore_recovery,
+            discard_recovery,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running the KpDbPlanner app");
+        .setup(|app| {
+            // Periodic recovery snapshots of unsaved edits (see recovery.rs).
+            let handle = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(RECOVERY_INTERVAL);
+                let _ = handle.state::<AppCore>().write_recovery_snapshot();
+            });
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building the KpDbPlanner app")
+        .run(|app, event| {
+            // A clean exit leaves no snapshot; one left behind means a crash.
+            if let tauri::RunEvent::Exit = event {
+                let _ = app.state::<AppCore>().discard_recovery();
+            }
+        });
 }

@@ -162,7 +162,10 @@ fn with_unsaved_work_the_user_is_asked_about_every_changed_file_and_can_decide_p
         }])
         .unwrap();
     assert_eq!(done.changed_ids, vec!["customer".to_string()]);
-    assert!(app.summary().unwrap().status.dirty, "the move is still unsaved");
+    assert!(
+        app.summary().unwrap().status.dirty,
+        "the move is still unsaved"
+    );
 }
 
 #[test]
@@ -182,7 +185,10 @@ fn taking_theirs_loads_the_disk_version_and_reports_what_changed() {
     assert!(done.reloaded);
     assert!(done.conflicts.is_empty());
     assert!(done.changed_ids.contains(&"customer".to_string()));
-    assert!(done.changed_ids.contains(&"invoice".to_string()), "our edit was dropped");
+    assert!(
+        done.changed_ids.contains(&"invoice".to_string()),
+        "our edit was dropped"
+    );
     assert_eq!(
         app.object_details("invoice").unwrap().header.display_name,
         "Invoice"
@@ -222,6 +228,151 @@ fn resolving_a_file_that_is_not_in_conflict_is_refused() {
         }])
         .unwrap_err();
     assert_eq!(err.diagnostics[0].code, "KP1571");
+}
+
+#[test]
+fn a_changed_file_that_does_not_parse_keeps_the_last_good_version_and_says_why() {
+    let (app, dir) = opened("broken");
+    std::fs::write(dir.join("kpdb.toml"), "format_version = [oops\n").unwrap();
+
+    let change = app.handle_disk_change().unwrap();
+
+    assert!(!change.reloaded);
+    assert_eq!(change.load_errors[0].code, "KP1570");
+    assert!(change.load_errors.len() > 1, "the parse error follows");
+    assert_eq!(
+        app.object_details("customer").unwrap().header.display_name,
+        "Customer",
+        "still showing the last good version"
+    );
+
+    // the agent fixes the file: the next check loads it
+    rename_customer_in(&dir, MANIFEST, "Client");
+    let fixed = app.handle_disk_change().unwrap();
+    assert!(fixed.reloaded && fixed.load_errors.is_empty());
+    assert_eq!(fixed.changed_ids, vec!["customer".to_string()]);
+}
+
+#[test]
+fn a_project_with_errors_opens_and_lists_them_with_file_and_line() {
+    let manifest = format!(
+        "{MANIFEST}\n[tables.invoice.foreign_keys.fk_customer]\nfields = [\"id\"]\nreferences = \"nowhere\"\nmystery_key = 1\n"
+    );
+    let dir = project("errors", &manifest);
+    let app = app_in(&scratch("errors-data"));
+
+    let summary = app
+        .open_project(&dir)
+        .expect("a broken Project still opens");
+
+    assert!(summary.objects.iter().any(|o| o.id == "customer"));
+    let diags = app.diagnostics().unwrap();
+    assert!(!diags.is_empty());
+    assert!(summary.status.errors + summary.status.warnings > 0);
+    let located = diags
+        .iter()
+        .find(|d| d.file.is_some())
+        .expect("a located problem");
+    assert_eq!(located.file.as_deref(), Some("kpdb.toml"));
+    assert!(located.line.is_some());
+}
+
+#[test]
+fn a_broken_layout_file_degrades_to_automatic_placement_and_is_listed() {
+    let dir = project("badlayout", MANIFEST);
+    std::fs::write(dir.join("layouts/main.toml"), "format_version = [oops\n").unwrap();
+    let app = app_in(&scratch("badlayout-data"));
+
+    let summary = app.open_project(&dir).expect("opens");
+
+    assert_eq!(summary.objects.len(), 2);
+    assert!(app.scene(kpdb_app::ThemeName::Light).unwrap().nodes.len() >= 2);
+    let diags = app.diagnostics().unwrap();
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.file.as_deref() == Some("layouts/main.toml")),
+        "{diags:?}"
+    );
+}
+
+#[test]
+fn a_manifest_that_cannot_be_read_is_refused_with_its_syntax_error_located() {
+    let dir = project("nomanifest", "format_version = [oops\n");
+    let app = app_in(&scratch("nomanifest-data"));
+    let err = app.open_project(&dir).unwrap_err();
+    assert!(!err.diagnostics.is_empty());
+    assert_eq!(err.diagnostics[0].file.as_deref(), Some("kpdb.toml"));
+    assert!(err.diagnostics[0].line.is_some());
+}
+
+#[test]
+fn the_apps_own_writes_never_come_back_through_the_real_watcher_as_changes() {
+    use std::sync::{mpsc::channel, Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    let (app, dir) = opened("watcher");
+    let app = Arc::new(app);
+    let (tx, rx) = channel();
+    let tx = Mutex::new(tx);
+    let handler = app.clone();
+    app.watch_project(Arc::new(move |ev| {
+        // what the shell does with every watcher batch
+        let outcome = handler.handle_watch_event(ev);
+        let _ = tx.lock().unwrap().send(outcome.change.map(|c| c.files));
+    }))
+    .unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+
+    // our own save: the watcher fires, the handler finds nothing to do
+    app.move_node("customer", 40, 60, false).unwrap();
+    app.save().unwrap();
+    let batch = rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the watcher fired for our own write");
+    assert_eq!(
+        batch, None,
+        "own write must not look like an external change"
+    );
+    assert!(!app.summary().unwrap().status.dirty);
+
+    // an outside edit on the very same files is still noticed
+    std::thread::sleep(Duration::from_millis(300));
+    rename_customer(&dir, "Client");
+    let end = Instant::now() + Duration::from_secs(5);
+    let mut seen = None;
+    while Instant::now() < end && seen.is_none() {
+        if let Ok(Some(files)) = rx.recv_timeout(Duration::from_millis(100)) {
+            seen = Some(files);
+        }
+    }
+    assert_eq!(seen, Some(vec!["kpdb.toml".to_string()]));
+}
+
+#[test]
+fn an_unreliable_watcher_marks_the_app_degraded_and_still_checks_the_disk() {
+    let (app, dir) = opened("unreliable");
+    rename_customer(&dir, "Client");
+    let out = app.handle_watch_event(kpdb_app::watcher::WatchEvent::Unreliable(
+        "queue overflow".into(),
+    ));
+    assert_eq!(out.degraded.unwrap().reason, "queue overflow");
+    assert_eq!(
+        out.change.unwrap().changed_ids,
+        vec!["customer".to_string()]
+    );
+
+    // and an ordinary event is not degraded
+    let out = app.handle_watch_event(kpdb_app::watcher::WatchEvent::Changed(vec![]));
+    assert!(out.degraded.is_none() && out.change.is_none());
+}
+
+fn rename_customer_in(dir: &Path, base: &str, to: &str) {
+    std::fs::write(
+        dir.join("kpdb.toml"),
+        base.replace("\"Customer\"", &format!("\"{to}\"")),
+    )
+    .unwrap();
 }
 
 fn edit_invoice_name(app: &AppCore, name: &str) {

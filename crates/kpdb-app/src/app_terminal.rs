@@ -10,7 +10,6 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-
 use crate::core::error;
 use crate::dto::*;
 use crate::settings::Settings;
@@ -36,14 +35,16 @@ pub struct Extras {
     pub(crate) terminals: Terminals,
     pub(crate) settings: Settings,
     watcher: Mutex<Option<ProjectWatcher>>,
+    pub(crate) recovery: crate::recovery::RecoveryStore,
 }
 
 impl Extras {
-    pub(crate) fn new(settings: Settings) -> Extras {
+    pub(crate) fn new(settings: Settings, recovery_dir: std::path::PathBuf) -> Extras {
         Extras {
             terminals: Terminals::new(),
             settings,
             watcher: Mutex::new(None),
+            recovery: crate::recovery::RecoveryStore::new(recovery_dir),
         }
     }
 }

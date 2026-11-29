@@ -44,7 +44,9 @@ fn fingerprints(project: &Project) -> BTreeMap<String, String> {
         .into_iter()
         .map(|o| {
             let def = match o.kind {
-                k if k == ObjectKind::Table.as_str() => m.tables.get(&o.id).map(|v| format!("{v:?}")),
+                k if k == ObjectKind::Table.as_str() => {
+                    m.tables.get(&o.id).map(|v| format!("{v:?}"))
+                }
                 k if k == ObjectKind::View.as_str() => m.views.get(&o.id).map(|v| format!("{v:?}")),
                 k if k == ObjectKind::Procedure.as_str() => {
                     m.procedures.get(&o.id).map(|v| format!("{v:?}"))
@@ -57,7 +59,10 @@ fn fingerprints(project: &Project) -> BTreeMap<String, String> {
                 }
                 _ => m.enums.get(&o.id).map(|v| format!("{v:?}")),
             };
-            (o.id, format!("{:?}|{}|{}", o.group, o.db_name, def.unwrap_or_default()))
+            (
+                o.id,
+                format!("{:?}|{}|{}", o.group, o.db_name, def.unwrap_or_default()),
+            )
         })
         .collect()
 }
@@ -116,7 +121,11 @@ fn pending(s: &Session) -> (Vec<String>, Vec<String>) {
     }
     let changed = s.changed_on_disk();
     let dirty = s.dirty_files();
-    let unsaved = changed.iter().filter(|f| dirty.contains(f)).cloned().collect();
+    let unsaved = changed
+        .iter()
+        .filter(|f| dirty.contains(f))
+        .cloned()
+        .collect();
     (changed, unsaved)
 }
 

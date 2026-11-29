@@ -91,13 +91,18 @@ fn keep_mine_accepts_the_disk_version_as_seen_so_the_next_save_overwrites_it() {
     let mut s = Session::open(&dir).unwrap();
     s.apply(&add("invoice")).unwrap();
     fs::write(dir.join("kpdb.toml"), format!("{MANIFEST}# theirs\n")).unwrap();
-    assert!(s.save().is_err(), "a changed file is never overwritten silently");
+    assert!(
+        s.save().is_err(),
+        "a changed file is never overwritten silently"
+    );
 
     s.keep_mine(&["kpdb.toml".to_string()]);
     assert!(s.changed_on_disk().is_empty());
     assert_eq!(s.dirty_files(), vec!["kpdb.toml".to_string()]);
     s.save().unwrap();
-    assert!(fs::read_to_string(dir.join("kpdb.toml")).unwrap().contains("invoice"));
+    assert!(fs::read_to_string(dir.join("kpdb.toml"))
+        .unwrap()
+        .contains("invoice"));
 }
 
 #[test]
@@ -132,7 +137,9 @@ fn unsaved_edits_survive_a_crash_as_a_snapshot_and_restore_into_a_new_session() 
     assert!(s.is_dirty());
     assert!(s.project().manifest.tables.contains_key("invoice"));
     s.save().unwrap();
-    assert!(fs::read_to_string(dir.join("kpdb.toml")).unwrap().contains("invoice"));
+    assert!(fs::read_to_string(dir.join("kpdb.toml"))
+        .unwrap()
+        .contains("invoice"));
 }
 
 #[test]
@@ -143,7 +150,11 @@ fn restoring_skips_a_file_that_changed_on_disk_after_the_snapshot() {
         s.apply(&add("invoice")).unwrap();
         s.unsaved()
     };
-    fs::write(dir.join("kpdb.toml"), format!("{MANIFEST}# agent was here\n")).unwrap();
+    fs::write(
+        dir.join("kpdb.toml"),
+        format!("{MANIFEST}# agent was here\n"),
+    )
+    .unwrap();
     let mut s = Session::open(&dir).unwrap();
     let r = s.restore_unsaved(&snapshot).unwrap();
     assert_eq!(r.skipped, vec!["kpdb.toml".to_string()]);
