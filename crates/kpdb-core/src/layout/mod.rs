@@ -645,6 +645,66 @@ impl IdReservations for LayoutReservations<'_> {
     }
 }
 
+/// The same reservations as [`LayoutReservations`], kept between commands
+/// and updated one Layout file at a time, so a command does not parse every
+/// Layout to ask whether an Id is still in use.
+#[derive(Default)]
+pub struct LayoutIndex {
+    by_file: BTreeMap<String, Vec<String>>,
+    /// Id to (file path, description), in file path order.
+    by_id: BTreeMap<String, Vec<(String, String)>>,
+}
+
+impl LayoutIndex {
+    pub fn build(texts: &BTreeMap<String, String>) -> LayoutIndex {
+        let mut ix = LayoutIndex::default();
+        for (path, text) in texts {
+            ix.update_file(path, Some(text));
+        }
+        ix
+    }
+
+    /// A file changed (`Some` text), appeared or was removed (`None`). Files
+    /// that are not Layouts are ignored; a Layout that does not parse
+    /// reserves nothing.
+    pub fn update_file(&mut self, path: &str, text: Option<&str>) {
+        let Some(name) = name_of(path) else { return };
+        if let Some(old) = self.by_file.remove(path) {
+            for id in old {
+                if let Some(list) = self.by_id.get_mut(&id) {
+                    list.retain(|(p, _)| p != path);
+                    if list.is_empty() {
+                        self.by_id.remove(&id);
+                    }
+                }
+            }
+        }
+        let Some(text) = text else { return };
+        let Ok(doc) = text.parse::<toml_edit::DocumentMut>() else {
+            return;
+        };
+        let Some(entries) = doc.get("entries").and_then(|e| e.as_table_like()) else {
+            return;
+        };
+        let ids: Vec<String> = entries.iter().map(|(id, _)| id.to_string()).collect();
+        for id in &ids {
+            let list = self.by_id.entry(id.clone()).or_default();
+            list.push((path.to_string(), format!("Layout \"{name}\"")));
+            list.sort();
+        }
+        self.by_file.insert(path.to_string(), ids);
+    }
+}
+
+impl IdReservations for LayoutIndex {
+    fn references(&self, id: &str) -> Vec<String> {
+        self.by_id
+            .get(id)
+            .map(|l| l.iter().map(|(_, d)| d.clone()).collect())
+            .unwrap_or_default()
+    }
+}
+
 /// Both Layouts and another source of reservations (Baselines).
 pub(crate) struct Both<'a>(pub &'a dyn IdReservations, pub &'a dyn IdReservations);
 

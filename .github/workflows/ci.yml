@@ -37,3 +37,11 @@ jobs:
       # so CLI output is compared with the expected files on every OS.
       - name: Test
         run: cargo test --workspace
+      # Core performance gates: open < 2 s and apply/undo/redo < 50 ms on a
+      # synthetic 5,000-Table, 50,000-Field Project (single and split). Fails
+      # the build when a budget is exceeded; see crates/kpdb-bench/src/main.rs
+      # for how the thresholds were chosen. Ubuntu only: shared runners differ
+      # too much between operating systems for a timing gate.
+      - name: Performance budgets
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo run --release -p kpdb-bench

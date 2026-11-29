@@ -16,6 +16,8 @@ use std::path::Path;
 /// they were chosen.
 pub const OPEN_BUDGET_MS: u128 = 2_000;
 pub const APPLY_BUDGET_MS: u128 = 50;
+/// Gate for commands that resolve a whole Layout; see `main.rs`.
+pub const LAYOUT_BUDGET_MS: u128 = 2 * APPLY_BUDGET_MS;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Shape {
@@ -24,6 +26,8 @@ pub struct Shape {
     /// Top-level Groups; each has `SUBGROUPS` sub-Groups.
     pub groups: usize,
     pub split: bool,
+    /// Also write `layouts/main.toml`, positioning every Group and Table.
+    pub layout: bool,
 }
 
 pub const SUBGROUPS: usize = 4;
@@ -36,6 +40,7 @@ impl Shape {
             fields_per_table: 10,
             groups: 50,
             split,
+            layout: true,
         }
     }
 
@@ -45,6 +50,7 @@ impl Shape {
             fields_per_table: 6,
             groups: 3,
             split,
+            layout: true,
         }
     }
 }
@@ -169,10 +175,50 @@ fn other_objects(shape: &Shape, out: &mut String) {
     }
 }
 
+/// A Layout that positions every Group and Table on a grid.
+fn layout_toml(shape: &Shape) -> String {
+    let mut out = String::from("format_version = 1\n\n");
+    for g in 0..shape.groups {
+        let _ = writeln!(
+            out,
+            "[entries.{}]\nparent = \"\"\nx = {}\ny = {}\n",
+            group_id(g),
+            (g % 10) * 4000,
+            (g / 10) * 4000
+        );
+        for s in 0..SUBGROUPS {
+            let _ = writeln!(
+                out,
+                "[entries.{}]\nparent = \"{}\"\nx = {}\ny = {}\n",
+                subgroup_id(g, s),
+                group_id(g),
+                (s % 2) * 1800,
+                (s / 2) * 1800
+            );
+        }
+    }
+    for i in 0..shape.tables {
+        let (g, s) = group_of(shape, i);
+        let _ = writeln!(
+            out,
+            "[entries.{}]\nparent = \"{}\"\nx = {}\ny = {}\n",
+            table_id(i),
+            subgroup_id(g, s),
+            (i % 5) * 320,
+            (i / 5 % 6) * 240
+        );
+    }
+    out
+}
+
 /// Write the Project into `dir` (created if needed): a single `kpdb.toml`,
 /// or split storage with one directory per Group.
 pub fn generate(shape: &Shape, dir: &Path) -> std::io::Result<()> {
     fs::create_dir_all(dir)?;
+    if shape.layout {
+        fs::create_dir_all(dir.join("layouts"))?;
+        fs::write(dir.join("layouts").join("main.toml"), layout_toml(shape))?;
+    }
     let mut rng = Lcg(0x5eed);
     let mut head = String::from("format_version = 1\nname = \"synthetic\"\n\n");
     if !shape.split {

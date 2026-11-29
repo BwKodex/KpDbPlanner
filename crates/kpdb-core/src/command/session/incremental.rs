@@ -282,6 +282,23 @@ impl Session {
         next_chunking: &Chunking,
         enforce: bool,
     ) -> Result<Vec<Diagnostic>, Rejected> {
+        let result = self.install_files(patch, next, next_chunking, enforce);
+        if result.is_ok() {
+            for f in &patch.files {
+                self.layout_index
+                    .update_file(&f.path, next.get(&f.path).map(String::as_str));
+            }
+        }
+        result
+    }
+
+    fn install_files(
+        &mut self,
+        patch: &Patch,
+        next: &BTreeMap<String, String>,
+        next_chunking: &Chunking,
+        enforce: bool,
+    ) -> Result<Vec<Diagnostic>, Rejected> {
         if let Some(result) = self.try_incremental(patch, next, next_chunking, enforce) {
             return result;
         }

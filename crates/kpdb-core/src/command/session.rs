@@ -124,6 +124,8 @@ pub struct Session {
     /// Working copy of every Project file (the manifest, `group.toml`s and
     /// the raw text of every Layout file).
     pub(super) texts: BTreeMap<String, String>,
+    /// Where Layouts still refer to an Id, kept up to date per file.
+    layout_index: crate::layout::LayoutIndex,
     /// How big files are cut into chunks for editing.
     chunking: Chunking,
     chunk_bytes: usize,
@@ -364,12 +366,14 @@ impl Session {
         let active_layout = super::layout::initial_layout(&project, &texts);
         let split = texts.keys().any(|k| k.ends_with(GROUP_FILE));
         let chunking = chunk_all(&texts, chunk_bytes);
+        let layout_index = crate::layout::LayoutIndex::build(&texts);
         Ok(Session {
             dir,
             manifest_file,
             split,
             disk: texts.clone(),
             texts,
+            layout_index,
             chunking,
             chunk_bytes,
             read_split: split,
@@ -561,6 +565,7 @@ impl Session {
         self.load_diags = load_diags;
         self.disk = texts.clone();
         self.chunking = chunk_all(&texts, self.chunk_bytes);
+        self.layout_index = crate::layout::LayoutIndex::build(&texts);
         self.install(project, tagged, opened.diagnostics, &texts);
         self.texts = texts;
         self.undo.clear();
@@ -584,8 +589,7 @@ impl Session {
     /// dependencies, triggers, enum and sequence uses, and Layout entries
     /// (from the plugged-in [`IdReservations`]). Show this before a delete.
     pub fn impact(&self, id: &str) -> Vec<super::Reference> {
-        let layouts = crate::layout::LayoutReservations::new(&self.texts);
-        let reservations = crate::layout::Both(&layouts, self.reservations.as_ref());
+        let reservations = crate::layout::Both(&self.layout_index, self.reservations.as_ref());
         super::delete::impact(&self.project, &self.index, &reservations, id)
     }
 
@@ -609,8 +613,7 @@ impl Session {
     }
 
     fn apply_keyed(&mut self, cmd: &dyn Command, key: Option<&str>) -> Result<Applied, Rejected> {
-        let layout_reservations = crate::layout::LayoutReservations::new(&self.texts);
-        let reservations = crate::layout::Both(&layout_reservations, self.reservations.as_ref());
+        let reservations = crate::layout::Both(&self.layout_index, self.reservations.as_ref());
         let mut tx = Tx {
             texts: &self.texts,
             chunking: &self.chunking,
