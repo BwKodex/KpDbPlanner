@@ -8,6 +8,7 @@
 //! structural error. Writing to disk is a separate, explicit step
 //! ([`Session::save`]).
 
+mod bulk;
 mod constraint;
 mod delete;
 mod edit;
@@ -20,6 +21,7 @@ mod session;
 mod table;
 mod tree;
 
+pub use bulk::{BulkEditFields, BulkEditObjects};
 pub use constraint::{
     AddCheck, AddIndex, AddUnique, ConstraintKind, DeleteConstraint, SetPrimaryKey,
 };
