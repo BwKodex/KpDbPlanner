@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::canvas_dto::TableFields;
 use crate::dto::*;
 use crate::dto_edit::*;
 use crate::terminal::TerminalEvent;
@@ -116,6 +117,27 @@ fn set_collapsed(
     collapsed: bool,
 ) -> Reply<ChangeEvent> {
     broadcast(&app, core.set_collapsed(&id, collapsed))
+}
+
+#[tauri::command(async)]
+fn set_hidden(
+    app: AppHandle,
+    core: State<AppCore>,
+    ids: Vec<String>,
+    hidden: bool,
+) -> Reply<ChangeEvent> {
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    broadcast(&app, core.set_hidden(&ids, hidden))
+}
+
+#[tauri::command(async)]
+fn end_drag(core: State<AppCore>) -> Reply<()> {
+    core.end_drag()
+}
+
+#[tauri::command(async)]
+fn table_fields(core: State<AppCore>, ids: Vec<String>) -> Reply<Vec<TableFields>> {
+    core.table_fields(&ids)
 }
 
 #[tauri::command(async)]
@@ -230,10 +252,23 @@ fn delete_terminal_preset(core: State<AppCore>, name: String) -> Reply<()> {
 /// webview, IPC and rendering work together without needing a display capture.
 #[tauri::command]
 fn smoke_report(drawn_nodes: u32, theme: String) {
-    if std::env::var_os("KPDB_SMOKE").is_some() {
+    if std::env::var_os("KPDB_SMOKE").is_some_and(|v| v != "perf") {
         println!("KPDB_SMOKE drawn_nodes={drawn_nodes} theme={theme}");
         std::process::exit(0);
     }
+}
+
+/// `KPDB_SMOKE=perf`: the frontend runs its canvas measurements in the real
+/// webview, prints them through [`smoke_text`] and the app exits.
+#[tauri::command]
+fn smoke_mode() -> Option<String> {
+    std::env::var("KPDB_SMOKE").ok()
+}
+
+#[tauri::command]
+fn smoke_text(text: String) {
+    println!("{text}");
+    std::process::exit(0);
 }
 
 pub fn run() {
@@ -249,6 +284,9 @@ pub fn run() {
             diagnostics,
             move_node,
             set_collapsed,
+            set_hidden,
+            table_fields,
+            end_drag,
             undo,
             redo,
             save,
@@ -261,6 +299,8 @@ pub fn run() {
             get_setting,
             set_setting,
             smoke_report,
+            smoke_mode,
+            smoke_text,
             open_terminal,
             terminal_write,
             terminal_resize,

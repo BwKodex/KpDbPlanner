@@ -159,6 +159,7 @@ fn scene(s: &Session, theme: ThemeName) -> Scene {
             up = resolved.nodes.get(g).and_then(|p| p.parent.as_deref());
         }
     }
+    let stats = crate::canvas::group_stats(&resolved, &names);
     let nodes = resolved
         .nodes
         .values()
@@ -181,9 +182,20 @@ fn scene(s: &Session, theme: ThemeName) -> Scene {
                 y: n.rect.y as f64,
                 w: n.rect.w as f64,
                 h: n.rect.h as f64,
+                anchor_x: n.abs_x as f64,
+                anchor_y: n.abs_y as f64,
+                rel_x: n.x as f64,
+                rel_y: n.y as f64,
                 collapsed: n.collapsed,
                 table_count: is_group
                     .then(|| table_counts.get(n.id.as_str()).copied().unwrap_or(0)),
+                group_count: is_group.then(|| stats.get(n.id.as_str()).map_or(0, |g| g.groups)),
+                object_count: is_group.then(|| stats.get(n.id.as_str()).map_or(0, |g| g.objects)),
+                preview: stats
+                    .get(n.id.as_str())
+                    .filter(|_| n.collapsed)
+                    .map(|g| g.preview.clone())
+                    .unwrap_or_default(),
                 fill: n.resolved_color.map(|c| core_theme.fill(c).to_hex()),
             }
         })
@@ -192,6 +204,8 @@ fn scene(s: &Session, theme: ThemeName) -> Scene {
         layout: resolved.layout.clone(),
         nodes,
         label_color: core_theme.label().to_hex(),
+        hidden: crate::canvas::hidden_items(&resolved, &names),
+        links: crate::canvas::links(s.project(), &resolved),
     }
 }
 
@@ -275,7 +289,7 @@ impl AppCore {
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, Option<Session>> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Option<Session>> {
         self.session.lock().unwrap_or_else(|p| p.into_inner())
     }
 
@@ -307,7 +321,7 @@ impl AppCore {
     }
 
     /// The Layout that edits go to: the active one, else a new `default`.
-    fn edit_layout(s: &mut Session) -> String {
+    pub(crate) fn edit_layout(s: &mut Session) -> String {
         match s.active_layout() {
             Some(l) => l.to_string(),
             None => {
