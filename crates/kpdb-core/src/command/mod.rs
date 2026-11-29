@@ -9,6 +9,7 @@
 //! ([`Session::save`]).
 
 mod bulk;
+mod color;
 mod constraint;
 mod delete;
 mod edit;
@@ -23,6 +24,7 @@ mod table;
 mod tree;
 
 pub use bulk::{BulkEditFields, BulkEditObjects};
+pub use color::{SetGroupColor, SetLayoutColor};
 pub use constraint::{
     AddCheck, AddIndex, AddUnique, ConstraintKind, DeleteConstraint, SetPrimaryKey,
 };
