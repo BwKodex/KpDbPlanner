@@ -43,6 +43,7 @@ pub mod dto_edit;
 mod edit;
 pub mod dto_plan;
 mod plan_ui;
+pub mod restore;
 mod sections;
 pub mod settings;
 pub mod terminal;
