@@ -129,7 +129,6 @@ pub struct SyncPlan {
     pub(crate) files: Vec<PyFile>,
     pub(crate) old_baseline: StateBaseline,
     pub(crate) project_plan: Plan,
-    pub(crate) allow_delete: bool,
     /// Ids with an unresolved conflict or a deletion not carried over.
     pub(crate) deferred: std::collections::BTreeSet<String>,
     /// Edits of the code, per file (parallel to `files`).
@@ -364,7 +363,6 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
         files,
         old_baseline,
         project_plan: plan,
-        allow_delete: opts.allow_delete,
         deferred,
     })
 }

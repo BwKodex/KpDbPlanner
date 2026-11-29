@@ -19,8 +19,6 @@ pub struct Arg {
 
 #[derive(Debug, Clone)]
 pub struct Call {
-    /// The whole call expression.
-    pub whole: Range<usize>,
     /// The last segment of the callee (`CharField` of `models.CharField`).
     pub func_tail: Range<usize>,
     pub args: Vec<Arg>,
@@ -42,7 +40,6 @@ impl Call {
 #[derive(Debug, Clone)]
 pub struct Field {
     pub attr: String,
-    pub stmt: Range<usize>,
     /// The statement's whole lines, newline included.
     pub lines: Range<usize>,
     pub call: Call,
@@ -55,14 +52,11 @@ pub struct ListItem {
     pub range: Range<usize>,
     /// The `name=` argument.
     pub name: Option<String>,
-    /// The callee's last segment (`Index`, `UniqueConstraint`, ...).
-    pub func: String,
 }
 
 #[derive(Debug, Clone)]
 pub struct MetaAssign {
     pub key: String,
-    pub stmt: Range<usize>,
     pub lines: Range<usize>,
     pub value: Range<usize>,
     /// The items, when the value is a list.
@@ -73,7 +67,6 @@ pub struct MetaAssign {
 
 #[derive(Debug, Clone)]
 pub struct Meta {
-    pub range: Range<usize>,
     pub assigns: Vec<MetaAssign>,
     /// The indentation of the options.
     pub indent: String,
@@ -160,7 +153,6 @@ fn call_of(node: Node, src: &str) -> Option<Call> {
         })
         .collect();
     Some(Call {
-        whole: node.byte_range(),
         func_tail: tail.byte_range(),
         args,
         open: list.start_byte() + 1,
@@ -205,15 +197,11 @@ fn meta_of(node: Node, src: &str) -> Meta {
                                 _ => None,
                             }
                         }),
-                        func: call
-                            .map(|c| src[c.func_tail].to_string())
-                            .unwrap_or_default(),
                     });
                 }
             }
             assigns.push(MetaAssign {
                 key: text(left, src).to_string(),
-                stmt: stmt.byte_range(),
                 lines: line_start(src, stmt.start_byte())
                     ..line_end_incl(src, stmt.end_byte().saturating_sub(1)),
                 value: right.byte_range(),
@@ -223,7 +211,6 @@ fn meta_of(node: Node, src: &str) -> Meta {
         }
     }
     Meta {
-        range: node.byte_range(),
         assigns,
         indent,
         append_at,
@@ -305,7 +292,6 @@ fn class_of(node: Node, outer: Node, src: &str) -> Option<Class> {
         class.insert_field_at = line_end_incl(src, end);
         class.fields.push(Field {
             attr: text(left, src).to_string(),
-            stmt: stmt.byte_range(),
             lines: line_start(src, stmt.start_byte())..line_end_incl(src, end),
             marker: marker_in(src, stmt.start_byte(), end),
             call,

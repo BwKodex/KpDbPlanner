@@ -254,14 +254,9 @@ impl<'a> Patcher<'a> {
         let mut range = class.lines.clone();
         // take the blank lines that separated it, from after it, or from
         // before it when nothing follows
-        let blank = |from: usize| {
-            let mut end = from;
-            while text[end..].starts_with('\n') || text[end..].starts_with("\r\n") {
-                end = pyedit::line_end_incl(text, end);
-            }
-            end
-        };
-        range.end = blank(range.end);
+        while text[range.end..].starts_with('\n') || text[range.end..].starts_with("\r\n") {
+            range.end = pyedit::line_end_incl(text, range.end);
+        }
         if range.end == text.len() {
             while range.start > 0 {
                 let prev = pyedit::line_start(text, range.start - 1);
@@ -832,9 +827,4 @@ impl CallOps {
         }
         out
     }
-}
-
-/// Whether `text` still parses; patched code that does not is never written.
-pub(crate) fn parses(text: &str) -> bool {
-    pyedit::parses(text)
 }
