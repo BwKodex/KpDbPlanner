@@ -59,6 +59,8 @@ pub(crate) struct Patcher<'a> {
     pub changes: Vec<CodeChange>,
     pub diagnostics: Vec<Diagnostic>,
     fields: BTreeMap<(String, usize, usize, String), FieldPatch>,
+    /// Files that do not exist yet: path and text.
+    pub new_files: BTreeMap<String, String>,
     pinned: &'a dyn Fn(&str, &str) -> Pinned,
 }
 
@@ -79,6 +81,7 @@ impl<'a> Patcher<'a> {
             changes: Vec::new(),
             diagnostics: Vec::new(),
             fields: BTreeMap::new(),
+            new_files: BTreeMap::new(),
             pinned,
         }
     }
@@ -112,6 +115,75 @@ impl<'a> Patcher<'a> {
             id: id.to_string(),
             file: self.files[file].path.clone(),
             description: e.describe(),
+        });
+    }
+
+    /// Mark the model of Object `id` (new in the code, just imported) and its
+    /// fields with `kpdb:` markers, so renames survive.
+    pub fn mark_imported(&mut self, id: &str) {
+        let Some((fi, ci)) = self.code_class(id) else { return };
+        let Some(obj) = self.code.objects.get(id) else { return };
+        let class = &self.code_idx[fi][ci];
+        let text = &self.files[fi].text;
+        let mut edits = Vec::new();
+        if class.marker.is_none() {
+            edits.push(TextEdit {
+                range: class.header_end..class.header_end,
+                text: format!("  # kpdb:{id}"),
+            });
+        }
+        let kpdb_core::plan::NewBody::Table(t) = &obj.new.body else { return };
+        let columns = obj.class.as_ref().map(|c| c.columns.clone()).unwrap_or_default();
+        for f in &class.fields {
+            if f.marker.is_some() {
+                continue;
+            }
+            let Some(col) = columns.iter().find(|(a, _)| *a == f.attr).map(|(_, c)| c) else { continue };
+            let Some(field) = t.fields.iter().find(|x| &x.db_name == col) else { continue };
+            let at = pyedit::line_end(text, f.lines.end.saturating_sub(1).max(f.lines.start));
+            edits.push(TextEdit {
+                range: at..at,
+                text: format!("  # kpdb:{id}.{}", field.id),
+            });
+        }
+        self.changes.push(CodeChange {
+            id: id.to_string(),
+            file: self.files[fi].path.clone(),
+            description: format!("mark model `{}` and its fields with `# kpdb:{id}` markers", class.name),
+        });
+        self.edits[fi].extend(edits);
+    }
+
+    /// Generate the model of Object `id` (new in the Project) into the code.
+    pub fn add_object(&mut self, id: &str) {
+        let Some((gfi, gci)) = self.gen_class(id) else {
+            self.not_patched(id, format!("`{id}` has no model to generate (views, procedures and the like)"));
+            return;
+        };
+        let path = self.gen[gfi].path.clone();
+        let block = self.gen[gfi].text[self.gen_idx[gfi][gci].lines.clone()]
+            .trim_end()
+            .to_string();
+        let class = self.gen_idx[gfi][gci].name.clone();
+        if let Some(fi) = self.files.iter().position(|f| f.path == path) {
+            let text = &self.files[fi].text;
+            let at = text.len();
+            let lead = if text.is_empty() || text.ends_with('\n') { "\n\n" } else { "\n\n\n" };
+            self.edits[fi].push(TextEdit {
+                range: at..at,
+                text: format!("{lead}{block}\n"),
+            });
+        } else {
+            let entry = self
+                .new_files
+                .entry(path.clone())
+                .or_insert_with(|| "from django.db import models\n".to_string());
+            entry.push_str(&format!("\n\n{block}\n"));
+        }
+        self.changes.push(CodeChange {
+            id: id.to_string(),
+            file: path,
+            description: format!("add model `{class}`"),
         });
     }
 

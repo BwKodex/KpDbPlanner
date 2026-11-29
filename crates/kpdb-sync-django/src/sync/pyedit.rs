@@ -108,7 +108,7 @@ pub fn line_end_incl(src: &str, pos: usize) -> usize {
     src[pos..].find('\n').map_or(src.len(), |i| pos + i + 1)
 }
 
-fn line_end(src: &str, pos: usize) -> usize {
+pub fn line_end(src: &str, pos: usize) -> usize {
     src[pos..].find('\n').map_or(src.len(), |i| pos + i)
 }
 

@@ -132,6 +132,8 @@ pub struct SyncPlan {
     pub(crate) allow_delete: bool,
     /// Edits of the code, per file (parallel to `files`).
     pub(crate) edits: Vec<Vec<pyedit::TextEdit>>,
+    /// Files the sync creates: path (relative to the code folder) and text.
+    pub(crate) new_files: BTreeMap<String, String>,
 }
 
 impl SyncPlan {
@@ -272,12 +274,18 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
                 }
                 patcher.object_edits(id, &edits);
             }
-            Action::Add | Action::Remove => {}
+            Action::Add => patcher.add_object(id),
+            Action::Remove => {}
         }
         match m.to_project.action {
             Action::Add => {
                 if let Some(o) = code.objects.get(id) {
-                    changes.push(Change::AddObject(Box::new(o.new.clone())));
+                    let mut new = o.new.clone();
+                    if let Some(c) = &o.class {
+                        new.group = group_for_app(project, &c.app, &mut changes);
+                    }
+                    changes.push(Change::AddObject(Box::new(new)));
+                    patcher.mark_imported(id);
                 }
             }
             Action::Remove => {
@@ -308,7 +316,7 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
 
     let patched = patcher.finish();
     diagnostics.extend(patched.diagnostics);
-    let (code_changes, edits) = (patched.changes, patched.edits);
+    let (code_changes, edits, new_files) = (patched.changes, patched.edits, patched.new_files);
     let mut plan = Plan::empty();
     plan.source = "django".into();
     plan.dialect = "postgresql".into();
@@ -325,6 +333,7 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
         project_changes: changes,
         code_changes,
         edits,
+        new_files,
         conflicts,
         diagnostics,
         baseline_changes: stored.is_none() || next != old_baseline,
@@ -376,4 +385,35 @@ fn pinned_of(project: &kpdb_core::Project, id: &str, fid: &str) -> patch::Pinned
         out.kwargs = kw.keys().cloned().collect();
     }
     out
+}
+
+/// The Group an app of the code maps to: the Group `[targets.django.apps]`
+/// maps to it, the root for the default app, else a Group of its own
+/// (added to `changes` when it does not exist).
+fn group_for_app(
+    project: &kpdb_core::Project,
+    app: &str,
+    changes: &mut Vec<Change>,
+) -> Option<String> {
+    let cfg = project.manifest.targets.django.as_ref();
+    if let Some((g, _)) = cfg.and_then(|c| c.apps.iter().find(|(_, a)| a.as_str() == app)) {
+        return Some(g.clone());
+    }
+    let default = cfg.and_then(|c| c.default_app.as_deref()).unwrap_or("core");
+    if app == default {
+        return None;
+    }
+    let id = kpdb_core::command::slugify(app);
+    let exists = changes
+        .iter()
+        .any(|c| matches!(c, Change::AddGroup { id: g, .. } if *g == id))
+        || project.manifest.groups.contains_key(&id);
+    if !exists {
+        changes.push(Change::AddGroup {
+            id: id.clone(),
+            parent: None,
+            display_name: Some(app.to_string()),
+        });
+    }
+    Some(id)
 }

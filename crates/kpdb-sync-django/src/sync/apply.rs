@@ -78,6 +78,13 @@ impl SyncPlan {
             f.text = text;
         }
 
+        for (path, text) in &self.new_files {
+            patched.push(crate::PyFile {
+                path: path.clone(),
+                text: text.clone(),
+            });
+        }
+
         // Both sides after the sync, and what they agree on.
         let project_side = lens::project_side(session.project());
         let code_after = lens::code_side(&patched, &self.old_baseline.objects, &project_side.lens);
@@ -88,6 +95,13 @@ impl SyncPlan {
         );
 
         let mut writes: Vec<Write> = Vec::new();
+        for now in &patched[self.files.len()..] {
+            writes.push(Write {
+                path: self.root.join(&now.path),
+                content: Some(now.text.clone()),
+                expected: None,
+            });
+        }
         for (orig, now) in self.files.iter().zip(&patched) {
             if orig.text != now.text {
                 writes.push(Write {

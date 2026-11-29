@@ -228,3 +228,52 @@ fn different_attributes_merge_and_the_same_attribute_is_a_conflict() {
     assert!(manifest(&dir).contains("length = 11"));
     assert_eq!(models(&dir), code);
 }
+
+const SUPPLIER: &str = "\n\nclass Supplier(models.Model):\n    name = models.CharField(max_length=30)\n    rating = models.IntegerField(null=True)  # hand-written\n\n    def __str__(self):\n        return self.name\n";
+
+#[test]
+fn a_model_added_by_hand_is_imported_on_confirmation() {
+    let dir = synced();
+    let code = models(&dir) + SUPPLIER;
+    fs::write(dir.join("web/core/models.py"), &code).unwrap();
+    let (out, err, status) = sync(&dir, &["--check"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(out.contains("project: add table `core_supplier`"), "{out}");
+    assert!(!manifest(&dir).contains("supplier"), "check writes nothing");
+    // declining writes nothing
+    let (out, _, status) = run(&dir, &["sync", "django", "--path", "web"], "n\n");
+    assert_eq!(status, 1, "{out}");
+    assert!(!manifest(&dir).contains("supplier"));
+    // answering y imports it
+    let (out, err, status) = run(&dir, &["sync", "django", "--path", "web"], "y\n");
+    assert_eq!(status, 0, "{out}{err}");
+    let m = manifest(&dir);
+    assert!(m.contains("[tables.core_supplier.fields.rating]") && m.contains("nullable = true"), "{m}");
+    // the model is marked, so renames survive; nothing else changed
+    let marked = models(&dir);
+    assert!(marked.contains("class Supplier(models.Model):  # kpdb:core_supplier\n"), "{marked}");
+    assert!(marked.contains("max_length=30)  # kpdb:core_supplier.name\n"), "{marked}");
+    assert!(marked.contains("null=True)  # hand-written  # kpdb:core_supplier.rating\n"), "{marked}");
+    assert!(marked.contains("    def __str__(self):\n        return self.name\n"));
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "{out}");
+}
+
+#[test]
+fn a_table_added_to_the_project_is_generated_into_the_code() {
+    let dir = synced();
+    let code = hand_edited(&dir);
+    sync(&dir, &["--yes"]);
+    let m = manifest(&dir)
+        + "\n[tables.tag]\nprimary_key = [\"id\"]\n\n[tables.tag.fields.id]\ntype = \"integer\"\nidentity = true\n\n[tables.tag.fields.label]\ntype = \"string\"\nlength = 20\n";
+    fs::write(dir.join("kpdb.toml"), &m).unwrap();
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    let after = models(&dir);
+    assert!(after.starts_with(&code), "existing code is untouched, new model appended");
+    assert!(after.contains("class Tag(models.Model):  # kpdb:tag\n"), "{after}");
+    assert!(after.contains("label = models.CharField(max_length=20, db_column=\"label\")  # kpdb:tag.label"), "{after}");
+    assert_eq!(manifest(&dir), m);
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "{out}");
+}
