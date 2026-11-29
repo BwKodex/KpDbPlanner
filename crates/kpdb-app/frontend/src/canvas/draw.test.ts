@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FieldRow } from "../generated/FieldRow";
 import type { Scene } from "../generated/Scene";
 import type { SceneNode } from "../generated/SceneNode";
-import { drawFrame } from "./draw";
+import { compactType, drawFrame } from "./draw";
 
 const node = (o: Partial<SceneNode>): SceneNode => ({
   id: "n",
@@ -87,6 +87,17 @@ describe("level of detail", () => {
   it("draws links only once zoomed in", () => {
     expect(frame(small, 0.1).html).not.toContain('class="link');
     expect(count(frame(small, 0.3).html, 'class="link')).toBe(1);
+  });
+});
+
+describe("compact type labels", () => {
+  it("drops option names so a type fits beside a Field name", () => {
+    expect(compactType("integer(bits=32)")).toBe("integer(32)");
+    expect(compactType("decimal(precision=12, scale=2)")).toBe("decimal(12,2)");
+    expect(compactType("string(length=20)")).toBe("string(20)");
+    expect(compactType("integer(bits=64, unsigned=true)")).toBe("integer(64,unsigned)");
+    expect(compactType("uuid")).toBe("uuid");
+    expect(compactType("enum<status>")).toBe("enum<status>");
   });
 });
 

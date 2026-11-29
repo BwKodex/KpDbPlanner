@@ -32,6 +32,17 @@ fn main() {
         scene.links.len(),
         json.len() as f64 / 1e6
     );
+    // the dark scene next to it, for comparing themes
+    let dark = app.scene(ThemeName::Dark).unwrap();
+    let dark_path = out.replace(".json", ".dark.json");
+    std::fs::write(dark_path, serde_json::to_string(&dark).unwrap()).unwrap();
+    let all: Vec<String> = scene.nodes.iter().map(|n| n.id.clone()).collect();
+    let all_fields = app.table_fields(&all).unwrap();
+    std::fs::write(
+        out.replace(".json", ".fields.json"),
+        serde_json::to_string(&all_fields).unwrap(),
+    )
+    .unwrap();
     let t = Instant::now();
     let ids: Vec<String> = scene
         .nodes
@@ -56,7 +67,7 @@ fn main() {
     let t = Instant::now();
     app.set_hidden(&["g01"], true).unwrap();
     println!("set_hidden          {:>8.1} ms", ms(t));
-    std::fs::write(out, json).unwrap();
+    std::fs::write(&out, json).unwrap();
 }
 
 fn ms(t: Instant) -> f64 {

@@ -45,6 +45,17 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ESCAPES[c]);
 const trunc = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 const num = (n: number) => String(Math.round(n * 100) / 100);
 
+/** `decimal(precision=12, scale=2)` -> `decimal(12,2)`: option names do not fit on a Table. */
+export function compactType(label: string): string {
+  const m = /^([^(]+)\((.*)\)$/.exec(label);
+  if (!m) return label;
+  const opts = m[2].split(", ").map((o) => {
+    const [k, v] = o.split("=");
+    return v === undefined ? k : v === "true" ? k : v === "false" ? `!${k}` : v;
+  });
+  return `${m[1]}(${opts.join(",")})`;
+}
+
 /** What is derived from a scene once: lookups the frame would otherwise rebuild. */
 interface SceneIndex {
   byId: Map<string, SceneNode>;
@@ -178,7 +189,7 @@ function drawObject(
     rows.forEach((f, i) => {
       if (HEADER_H + (i + 1) * ROW_H > t.h) return; // collapsed to its header
       const y = t.y + HEADER_H + i * ROW_H + 16;
-      out += `<text class="field${f.primary_key ? " pk" : ""}" x="${num(t.x + 8)}" y="${num(y)}" font-size="11"${ink}>${f.primary_key ? "● " : ""}${esc(trunc(f.id, 16))}</text><text class="ftype" x="${num(t.x + t.w - 8)}" y="${num(y)}" font-size="10" text-anchor="end"${ink}>${esc(trunc(f.type_label, 14))}${f.nullable ? "?" : ""}</text>`;
+      out += `<text class="field${f.primary_key ? " pk" : ""}" x="${num(t.x + 8)}" y="${num(y)}" font-size="11"${ink}>${f.primary_key ? "● " : ""}${esc(trunc(f.id, 16))}</text><text class="ftype" x="${num(t.x + t.w - 8)}" y="${num(y)}" font-size="10" text-anchor="end"${ink}>${esc(trunc(compactType(f.type_label), 16))}${f.nullable ? "?" : ""}</text>`;
     });
   }
   return out + "</g>";
