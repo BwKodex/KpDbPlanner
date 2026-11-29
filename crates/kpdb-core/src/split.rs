@@ -46,6 +46,7 @@ struct GroupFile {
 }
 
 /// A Group's own attributes, as written in its `group.toml`.
+#[derive(Clone)]
 pub(crate) struct GroupAttrs {
     pub display_name: Option<String>,
     pub comment: Option<String>,

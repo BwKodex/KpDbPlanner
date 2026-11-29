@@ -13,7 +13,7 @@ use super::edit::diag;
 use super::{codes, slugify, Command};
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::index::Index;
-use crate::model::Group;
+use crate::model::{Group, ObjectKind};
 use crate::project::{self, Project, MANIFEST_FILE};
 use crate::split::{FileSource, GROUP_FILE};
 use crate::validate::Owner;
@@ -137,6 +137,9 @@ pub struct Session {
     /// False while the Project has Diagnostics from loading split storage;
     /// then every edit re-reads the whole Project.
     fast_ok: bool,
+    /// Whether the Project was read as split storage (some Group has a
+    /// directory), which decides how its files merge.
+    read_split: bool,
     diagnostics: Vec<Diagnostic>,
     undo: Vec<Entry>,
     redo: Vec<Entry>,
@@ -369,6 +372,7 @@ impl Session {
             texts,
             chunking,
             chunk_bytes,
+            read_split: split,
             fast_ok: !tagged.iter().any(|(o, _)| *o == Owner::Loader),
             store: incremental::Store::from_tagged(tagged),
             index: Index::build(&project.manifest),
@@ -557,8 +561,8 @@ impl Session {
         self.load_diags = load_diags;
         self.disk = texts.clone();
         self.chunking = chunk_all(&texts, self.chunk_bytes);
+        self.install(project, tagged, opened.diagnostics, &texts);
         self.texts = texts;
-        self.install(project, tagged, opened.diagnostics);
         self.undo.clear();
         self.redo.clear();
         self.open_key = None;
@@ -573,7 +577,7 @@ impl Session {
     /// An Id for a new Object derived from `text` (a db name), made unique
     /// among the Project's Object and Group Ids.
     pub fn suggest_id(&self, text: &str) -> String {
-        suggest_id(&self.project, text)
+        suggest_id(&self.project, &self.index, text)
     }
 
     /// Everything that refers to the Object `id`: foreign keys, view
@@ -612,6 +616,7 @@ impl Session {
             chunking: &self.chunking,
             docs: BTreeMap::new(),
             created: BTreeMap::new(),
+            inserted: BTreeSet::new(),
             removed: BTreeSet::new(),
             project: &self.project,
             index: &self.index,
@@ -734,18 +739,13 @@ impl Session {
     }
 }
 
-fn suggest_id(project: &Project, text: &str) -> String {
+fn suggest_id(project: &Project, index: &Index, text: &str) -> String {
     let base = slugify(text);
-    let mut taken: Vec<String> = project
-        .manifest
-        .objects()
-        .into_iter()
-        .map(|(id, _)| id.to_string())
-        .collect();
-    all_group_ids(&project.manifest.groups, &mut taken);
+    let taken =
+        |id: &str| crate::validate::is_object(&project.manifest, id) || index.groups().contains(id);
     let mut id = base.clone();
     let mut n = 2;
-    while taken.contains(&id) {
+    while taken(&id) {
         id = format!("{base}_{n}");
         n += 1;
     }
@@ -770,6 +770,8 @@ pub struct Tx<'a> {
     docs: BTreeMap<(String, usize), DocumentMut>,
     /// Files this command created (or re-created after removing them).
     created: BTreeMap<String, DocumentMut>,
+    /// Documents an insert has already made non-empty and newline-ended.
+    inserted: BTreeSet<(String, usize)>,
     removed: BTreeSet<String>,
     project: &'a Project,
     index: &'a Index,
@@ -826,18 +828,17 @@ impl Tx<'_> {
         self.chunking.get(file).map_or(1, FileChunks::count)
     }
 
-    /// What chunk `idx` of `file` holds now, including edits made so far.
-    fn meta_of(&self, file: &str, idx: usize) -> ChunkMeta {
+    /// Run `f` on what chunk `idx` of `file` holds now, including edits made
+    /// so far (without copying the stored metadata).
+    fn with_meta<T>(&self, file: &str, idx: usize, f: impl FnOnce(&ChunkMeta) -> T) -> T {
         if let Some(doc) = self.docs.get(&(file.to_string(), idx)) {
-            return ChunkMeta::of_table(doc.as_table());
+            return f(&ChunkMeta::of_table(doc.as_table()));
         }
-        self.chunking
-            .get(file)
-            .and_then(|fc| fc.meta[idx].clone())
-            .unwrap_or_else(|| {
-                let text = self.chunk_text(file, idx).unwrap_or_default();
-                ChunkMeta::of_text(&text).unwrap_or_default()
-            })
+        if let Some(Some(m)) = self.chunking.get(file).map(|fc| &fc.meta[idx]) {
+            return f(m);
+        }
+        let text = self.chunk_text(file, idx).unwrap_or_default();
+        f(&ChunkMeta::of_text(&text).unwrap_or_default())
     }
 
     /// The original text of a chunk.
@@ -859,12 +860,13 @@ impl Tx<'_> {
         let object = path.len() >= 2 && super::chunks::section_kind(path[0]).is_some();
         (0..n)
             .find(|&i| {
-                let m = self.meta_of(file, i);
-                if object {
-                    m.has_object(path[0], path[1])
-                } else {
-                    m.tops.iter().any(|t| t == path[0])
-                }
+                self.with_meta(file, i, |m| {
+                    if object {
+                        m.has_object(path[0], path[1])
+                    } else {
+                        m.tops.iter().any(|t| t == path[0])
+                    }
+                })
             })
             .unwrap_or(0)
     }
@@ -880,12 +882,11 @@ impl Tx<'_> {
             let Some(first) = a.first() else { continue };
             let object_section = super::chunks::section_kind(first).is_some();
             let found = (0..n).rev().find(|&i| {
-                let m = self.meta_of(file, i);
-                match (object_section, a.len()) {
+                self.with_meta(file, i, |m| match (object_section, a.len()) {
                     (true, 1) => m.objs.iter().any(|(k, _)| k.section() == *first),
                     (true, _) => m.has_object(first, a[1]),
                     (false, _) => m.tops.iter().any(|t| t == first),
-                }
+                })
             });
             if let Some(i) = found {
                 return i;
@@ -935,16 +936,23 @@ impl Tx<'_> {
         new: toml_edit::Table,
         anchors: &[&[&str]],
     ) -> Result<(), Diagnostic> {
-        let doc = if self.created.contains_key(file) {
-            self.created.get_mut(file).expect("checked")
+        let idx = if self.created.contains_key(file) {
+            usize::MAX
         } else {
             if self.removed.contains(file) || !self.texts.contains_key(file) {
                 return Err(no_file(file));
             }
-            let idx = self.chunk_for_insert(file, anchors);
+            self.chunk_for_insert(file, anchors)
+        };
+        let done = self.inserted.contains(&(file.to_string(), idx));
+        let doc = if idx == usize::MAX {
+            self.created.get_mut(file).expect("checked")
+        } else {
             self.chunk_doc(file, idx)?
         };
-        super::edit::insert_table(doc, parent_path, key, new, anchors)
+        super::edit::insert_table_checked(doc, parent_path, key, new, anchors, done)?;
+        self.inserted.insert((file.to_string(), idx));
+        Ok(())
     }
 
     /// Every Project file as of now: existing ones, plus created, minus removed.
@@ -1073,7 +1081,27 @@ impl Tx<'_> {
     }
 
     pub fn suggest_id(&self, text: &str) -> String {
-        suggest_id(self.project, text)
+        suggest_id(self.project, self.index, text)
+    }
+
+    /// Whether a Group with this Id exists.
+    pub fn has_group(&self, id: &str) -> bool {
+        self.index.groups().contains(id)
+    }
+
+    /// The Ids of the Objects inside any of the Groups `groups`, in the
+    /// order a listing gives them (kind, then file order).
+    pub fn objects_in_groups(&self, groups: &[String]) -> Vec<String> {
+        let m = &self.project.manifest;
+        let mut found: Vec<(ObjectKind, usize, &str)> = Vec::new();
+        for g in groups {
+            for (kind, id) in self.index.members(g) {
+                found.push((*kind, crate::index::position(m, *kind, id), id));
+            }
+        }
+        found.sort();
+        found.dedup();
+        found.into_iter().map(|(_, _, id)| id.to_string()).collect()
     }
 
     /// Everything that refers to `id`, as of before this command.

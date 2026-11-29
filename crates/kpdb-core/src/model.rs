@@ -238,7 +238,7 @@ pub struct EnumValue {
 pub const TRIGGER_TIMINGS: &[&str] = &["before", "after", "instead_of"];
 pub const TRIGGER_EVENTS: &[&str] = &["insert", "update", "delete"];
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct Group {
     pub display_name: Option<String>,
     pub comment: Option<String>,

@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use indexmap::IndexMap;
 use toml_edit::ImDocument;
 
-use super::super::chunks::Chunking;
+use super::super::chunks::{ChunkMeta, Chunking, FileChunks};
 use super::{error_keys, open_texts, warning_keys, Patch, Rejected, Session};
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::index::Index;
@@ -66,12 +66,18 @@ fn newlines(s: &str) -> usize {
 /// its attributes (and whether its unknown keys are among them).
 type GroupFileEdit = (Vec<String>, Option<(GroupAttrs, bool)>);
 
+type Side = (Vec<(ObjectKind, String)>, Vec<String>);
+
 type ParsedChunks = HashMap<(String, usize), Option<(ImDocument<String>, usize)>>;
 
 /// One edited chunk, read again.
 struct Edited {
     file: String,
     chunk: usize,
+    /// The patch replaces the whole file, not one chunk.
+    whole: bool,
+    /// The file was created or removed.
+    appears_or_goes: bool,
     old_objs: Vec<(ObjectKind, String)>,
     old_tops: Vec<String>,
     new_tops: Vec<String>,
@@ -308,7 +314,7 @@ impl Session {
             .filter(|d| !d.is_error() && !old_warnings.contains(&key(d)))
             .cloned()
             .collect();
-        self.install(project, tagged, opened.diagnostics);
+        self.install(project, tagged, opened.diagnostics, next);
         Ok(warnings)
     }
 
@@ -318,7 +324,9 @@ impl Session {
         project: Project,
         tagged: Vec<(Owner, Diagnostic)>,
         diagnostics: Vec<Diagnostic>,
+        files: &BTreeMap<String, String>,
     ) {
+        self.read_split = files.keys().any(|k| k.ends_with(GROUP_FILE));
         self.fast_ok = !tagged.iter().any(|(o, _)| *o == Owner::Loader);
         self.store = Store::from_tagged(tagged);
         self.index = Index::build(&project.manifest);
@@ -331,7 +339,8 @@ impl Session {
     fn rebuild(&mut self) {
         let (opened, tagged) = open_texts(&self.texts, &self.manifest_file);
         if let Some(project) = opened.project {
-            self.install(project, tagged, opened.diagnostics);
+            let files = self.texts.clone();
+            self.install(project, tagged, opened.diagnostics, &files);
         }
     }
 
@@ -350,56 +359,88 @@ impl Session {
             if !is_manifest && !is_group {
                 continue; // a Layout: not part of the model
             }
-            if f.before.is_none() || f.after.is_none() {
-                return None; // a file was created or removed
-            }
             if !self.fast_ok {
                 return None;
             }
-            let chunk = f.chunk.unwrap_or(0);
-            let old_fc = self.chunking.get(&f.path)?;
-            let new_fc = next_chunking.get(&f.path)?;
-            if f.chunk.is_none() && (old_fc.count() != 1 || new_fc.count() != 1) {
+            // Only a Group's file can come and go (split storage).
+            let appears_or_goes = f.before.is_none() || f.after.is_none();
+            if appears_or_goes && (is_manifest || !self.read_split) {
                 return None;
             }
-            let old_meta = old_fc.meta.get(chunk)?.as_ref()?;
-            let new_meta = new_fc.meta.get(chunk)?.as_ref()?;
-            let text = &next.get(&f.path)?[new_fc.range(chunk)];
+            let whole = f.chunk.is_none();
+            let chunk = f.chunk.unwrap_or(0);
+            let old_fc = self.chunking.get(&f.path);
+            let new_fc = next_chunking.get(&f.path);
+            // what the file held before and holds now (a whole-file patch
+            // covers every chunk; a missing file holds nothing)
+            let side = |fc: Option<&FileChunks>, exists: bool| -> Option<Side> {
+                if !exists {
+                    return Some((Vec::new(), Vec::new()));
+                }
+                let fc = fc?;
+                let metas: Vec<&ChunkMeta> = if whole {
+                    fc.meta.iter().map(|m| m.as_ref()).collect::<Option<_>>()?
+                } else {
+                    vec![fc.meta.get(chunk)?.as_ref()?]
+                };
+                Some((
+                    metas.iter().flat_map(|m| m.objs.iter().cloned()).collect(),
+                    metas.iter().flat_map(|m| m.tops.iter().cloned()).collect(),
+                ))
+            };
+            let (old_objs, old_tops) = side(old_fc, f.before.is_some())?;
+            let (_, new_tops) = side(new_fc, f.after.is_some())?;
+            let text: Option<&str> = match (&f.after, new_fc) {
+                (Some(_), Some(fc)) => {
+                    let all = next.get(&f.path)?;
+                    Some(if whole { all } else { &all[fc.range(chunk)] })
+                }
+                _ => None,
+            };
             let (frag, group_file) = if is_manifest {
-                let src = if new_meta.tops.iter().any(|t| t == "format_version") {
+                let text = text?;
+                let src = if new_tops.iter().any(|t| t == "format_version") {
                     text.to_string()
                 } else {
                     format!("format_version = 1\n{text}")
                 };
                 (toml_edit::de::from_str::<Manifest>(&src).ok()?, None)
             } else {
-                let (own, attrs) = parse_group_file(text).ok()?;
                 let chain: Vec<String> = f
                     .path
                     .strip_suffix(&format!("/{GROUP_FILE}"))?
                     .split('/')
                     .map(String::from)
                     .collect();
-                // Group attributes are root keys: only the first chunk has them
-                // (unknown keys elsewhere make this a job for a full read)
-                let known = ["display_name", "comment", "color"];
-                let others = old_meta
-                    .tops
-                    .iter()
-                    .chain(&new_meta.tops)
-                    .any(|t| is_head_key(t) && !known.contains(&t.as_str()));
-                if new_fc.count() > 1 && others {
-                    return None;
+                match text {
+                    None => (empty_manifest(), Some((chain, None))), // removed
+                    Some(text) => {
+                        let (own, attrs) = parse_group_file(text).ok()?;
+                        // Group attributes are root keys: only the first chunk
+                        // has them (unknown keys elsewhere make this a job for
+                        // a full read)
+                        let known = ["display_name", "comment", "color"];
+                        let others = old_tops
+                            .iter()
+                            .chain(&new_tops)
+                            .any(|t| is_head_key(t) && !known.contains(&t.as_str()));
+                        let chunked = new_fc.is_some_and(|fc| fc.count() > 1);
+                        if !whole && chunked && others {
+                            return None;
+                        }
+                        let attrs = (whole || chunk == 0).then_some((attrs, whole || !chunked));
+                        (own, Some((chain, attrs)))
+                    }
                 }
-                let attrs = (chunk == 0).then_some((attrs, new_fc.count() == 1));
-                (own, Some((chain, attrs)))
             };
             let mut e = Edited {
                 file: f.path.clone(),
                 chunk,
-                old_objs: old_meta.objs.clone(),
-                old_tops: old_meta.tops.clone(),
-                new_tops: new_meta.tops.clone(),
+                whole,
+                appears_or_goes,
+                old_objs,
+                old_tops,
+                new_tops,
                 frag,
                 group_file,
                 is_manifest,
@@ -409,7 +450,7 @@ impl Session {
                 Some((chain, _)) => chain.last().cloned(),
                 None => None,
             };
-            if self.split {
+            if self.read_split {
                 macro_rules! check {
                     ($kind:expr, $f:ident) => {
                         for obj in e.frag.$f.values_mut() {
@@ -429,6 +470,11 @@ impl Session {
         }
         if edited.is_empty() {
             return Some(Ok(Vec::new()));
+        }
+        // The Project is read as split storage only while some Group has a
+        // directory; without one it is read as a single file.
+        if next.keys().any(|k| k.ends_with(GROUP_FILE)) != self.read_split {
+            return None;
         }
 
         // Ids must stay unique: a new Id may not already be defined somewhere
@@ -455,7 +501,7 @@ impl Session {
             new_ids.push(ids);
         }
         // a split Group's attributes are updated in place, so it must exist
-        for e in &edited {
+        for e in edited.iter().filter(|e| !e.appears_or_goes) {
             if let Some((chain, _)) = &e.group_file {
                 let mut g = &self.project.manifest.groups;
                 let mut node: Option<&Group> = None;
@@ -467,7 +513,7 @@ impl Session {
             }
         }
         // the manifest's `[order]` (split) decides the merge order below
-        let order_hints = if self.split {
+        let order_hints = if self.read_split {
             let fc = next_chunking.get(&self.manifest_file)?;
             let idx = (0..fc.count()).find(|&i| {
                 fc.meta[i]
@@ -482,6 +528,20 @@ impl Session {
                 }
                 None => Default::default(),
             })
+        } else {
+            None
+        };
+
+        // Groups that came or went change the tree; it is rebuilt from the
+        // files, keeping the attributes of Groups whose file was not read.
+        let new_tree = if edited.iter().any(|e| e.appears_or_goes) {
+            let hints = order_hints.as_ref().map_or(&[][..], |h| &h.groups[..]);
+            Some(build_tree(
+                &self.project.manifest.groups,
+                next,
+                &edited,
+                hints,
+            )?)
         } else {
             None
         };
@@ -551,15 +611,26 @@ impl Session {
                 .collect();
             if e.is_manifest && !head_keys.is_empty() {
                 head_touched = true;
-                apply_head(&mut self.project.manifest, frag, &head_keys, self.split);
+                apply_head(
+                    &mut self.project.manifest,
+                    frag,
+                    &head_keys,
+                    self.read_split,
+                );
             }
             if e.is_manifest && e.new_tops.iter().chain(&e.old_tops).any(|t| t == ORDER_KEY) {
                 order_touched = true;
             }
             if let Some((chain, Some((attrs, with_extra)))) = e.group_file.take() {
                 head_touched = true;
-                set_group_attrs(&mut self.project.manifest.groups, &chain, attrs, with_extra);
+                if new_tree.is_none() {
+                    set_group_attrs(&mut self.project.manifest.groups, &chain, attrs, with_extra);
+                }
             }
+        }
+        if let Some(tree) = new_tree {
+            head_touched = true;
+            self.project.manifest.groups = tree;
         }
         self.index.set_groups(&self.project.manifest);
         let new_group_ids = self.index.groups().clone();
@@ -571,7 +642,7 @@ impl Session {
         // objects come back in the order a full open gives them
         let reorder: Vec<ObjectKind> = ObjectKind::ALL
             .into_iter()
-            .filter(|k| structural.contains(k) || (self.split && order_touched))
+            .filter(|k| structural.contains(k) || (self.read_split && order_touched))
             .collect();
         if !reorder.is_empty() {
             self.reorder(&reorder, next, next_chunking, order_hints.as_ref());
@@ -626,7 +697,7 @@ impl Session {
             chunking: next_chunking,
             m,
             manifest_file: &self.manifest_file,
-            split: self.split,
+            split: self.read_split,
             parsed: RefCell::new(HashMap::new()),
         };
         let group_ids = self.index.groups();
@@ -675,7 +746,7 @@ impl Session {
 
         // ---- keep the result
         let mut shifts: Vec<(String, usize, isize)> = Vec::new();
-        for e in &edited {
+        for e in edited.iter().filter(|e| !e.whole) {
             let old_fc = &self.chunking[&e.file];
             let old_text = &self.texts[&e.file];
             let range = old_fc.range(e.chunk);
@@ -730,7 +801,7 @@ impl Session {
         hints: Option<&crate::split::Order>,
     ) {
         // files in merge order: the manifest, then each Group's file
-        let files: Vec<String> = if self.split {
+        let files: Vec<String> = if self.read_split {
             merge_files(
                 next,
                 &self.manifest_file,
@@ -835,6 +906,103 @@ fn empty_manifest() -> Manifest {
         targets: Default::default(),
         extra: IndexMap::new(),
     }
+}
+
+/// The Group at `path` (directory names from the root) in a tree.
+fn find_group<'a>(tree: &'a IndexMap<String, Group>, path: &[String]) -> Option<&'a Group> {
+    let (first, rest) = path.split_first()?;
+    let node = tree.get(first)?;
+    if rest.is_empty() {
+        Some(node)
+    } else {
+        find_group(&node.groups, rest)
+    }
+}
+
+/// The Group tree for the files in `next`: directory names alphabetical
+/// unless `[order] groups` says otherwise. Attributes come from the files
+/// read in this change, else from the existing tree.
+fn build_tree(
+    old: &IndexMap<String, Group>,
+    next: &BTreeMap<String, String>,
+    edited: &[Edited],
+    order_groups: &[String],
+) -> Option<IndexMap<String, Group>> {
+    let mut children: BTreeMap<Vec<String>, Vec<String>> = BTreeMap::new();
+    for path in next.keys() {
+        let Some(dir) = path.strip_suffix(&format!("/{GROUP_FILE}")) else {
+            continue;
+        };
+        let mut segs: Vec<String> = dir.split('/').map(String::from).collect();
+        let name = segs.pop()?;
+        if segs.contains(&name) {
+            return None; // a Group inside itself: reported when loading
+        }
+        children.entry(segs).or_default().push(name);
+    }
+    fn walk(
+        parent: &[String],
+        children: &BTreeMap<Vec<String>, Vec<String>>,
+        old: &IndexMap<String, Group>,
+        edited: &[Edited],
+        order_groups: &[String],
+    ) -> Option<IndexMap<String, Group>> {
+        let mut names = children.get(parent).cloned().unwrap_or_default();
+        names.sort();
+        names.sort_by_key(|n| {
+            let mut path = parent.to_vec();
+            path.push(n.clone());
+            order_groups
+                .iter()
+                .position(|g| *g == path.join("/"))
+                .unwrap_or(usize::MAX)
+        });
+        let mut out = IndexMap::new();
+        for name in names {
+            let mut path = parent.to_vec();
+            path.push(name.clone());
+            let read = edited.iter().find_map(|e| match &e.group_file {
+                Some((chain, Some((attrs, with_extra)))) if *chain == path => {
+                    Some((attrs, *with_extra))
+                }
+                _ => None,
+            });
+            let existing = find_group(old, &path);
+            let (display_name, comment, color, extra) = match (read, existing) {
+                (Some((a, true)), _) => (
+                    a.display_name.clone(),
+                    a.comment.clone(),
+                    a.color.clone(),
+                    a.extra.clone(),
+                ),
+                (Some((a, false)), Some(o)) => (
+                    a.display_name.clone(),
+                    a.comment.clone(),
+                    a.color.clone(),
+                    o.extra.clone(),
+                ),
+                (None, Some(o)) => (
+                    o.display_name.clone(),
+                    o.comment.clone(),
+                    o.color.clone(),
+                    o.extra.clone(),
+                ),
+                _ => return None,
+            };
+            out.insert(
+                name,
+                Group {
+                    display_name,
+                    comment,
+                    color,
+                    groups: walk(&path, children, old, edited, order_groups)?,
+                    extra,
+                },
+            );
+        }
+        Some(out)
+    }
+    walk(&[], &children, old, edited, order_groups)
 }
 
 /// Files in the order the loader merges them: the manifest, then Groups

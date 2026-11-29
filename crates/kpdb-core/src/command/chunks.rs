@@ -17,7 +17,7 @@ use toml_edit::{ImDocument, Item, Table};
 use crate::model::ObjectKind;
 
 /// Chunk size to aim for when cutting a file.
-pub const CHUNK_BYTES: usize = 32 * 1024;
+pub const CHUNK_BYTES: usize = 8 * 1024;
 
 /// What a chunk holds, derived from its text.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

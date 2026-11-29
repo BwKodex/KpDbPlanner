@@ -20,8 +20,9 @@ use kpdb_bench::{
     generate, group_id, subgroup_id, table_id, Shape, APPLY_BUDGET_MS, OPEN_BUDGET_MS,
 };
 use kpdb_core::command::{
-    AddField, AddForeignKey, AddTable, Command, DeleteField, EditField, EditTable, FieldEdit,
-    MoveObject, Session, TableEdit,
+    AddField, AddForeignKey, AddGroup, AddTable, BulkEditFields, BulkMoveObjects, Command,
+    DeleteField, DeleteGroup, DeleteObject, EditField, EditGroup, EditTable, FieldEdit,
+    GroupContents, GroupEdit, MoveObject, Session, TableEdit,
 };
 
 fn ms(d: Duration) -> f64 {
@@ -116,6 +117,53 @@ fn commands() -> Vec<(&'static str, Box<dyn Command>)> {
             }),
         ),
         (
+            "DeleteObject (+ references)",
+            Box::new(DeleteObject {
+                id: table_id(2001),
+                remove_references: true,
+            }),
+        ),
+        (
+            "BulkEditFields (20 Fields)",
+            Box::new(BulkEditFields {
+                targets: (0..20)
+                    .map(|i| (table_id(100 + i * 37), "f1".to_string()))
+                    .collect(),
+                edits: vec![FieldEdit::Comment(Some("bulk".into()))],
+            }),
+        ),
+        (
+            "BulkMoveObjects (20 Tables)",
+            Box::new(BulkMoveObjects {
+                ids: (0..20).map(|i| table_id(300 + i * 11)).collect(),
+                to: Some(subgroup_id(45, 3)),
+            }),
+        ),
+        (
+            "EditGroup (colour)",
+            Box::new(EditGroup {
+                id: subgroup_id(7, 2),
+                edits: vec![GroupEdit::Color(Some("blue".into()))],
+            }),
+        ),
+        (
+            "AddGroup",
+            Box::new(AddGroup {
+                id: "fresh_group".into(),
+                parent: Some(group_id(3)),
+                display_name: Some("Fresh".into()),
+                comment: None,
+                color: None,
+            }),
+        ),
+        (
+            "DeleteGroup (contents to parent)",
+            Box::new(DeleteGroup {
+                id: subgroup_id(20, 1),
+                contents: GroupContents::MoveToParent,
+            }),
+        ),
+        (
             "AddForeignKey (creates column)",
             Box::new(AddForeignKey {
                 table: table_id(120),
@@ -160,7 +208,11 @@ fn run_form(split: bool, report: &mut Report) {
         Some(APPLY_BUDGET_MS),
     );
 
+    let only = std::env::args().skip_while(|a| a != "--only").nth(1);
     for (name, cmd) in commands() {
+        if only.as_ref().is_some_and(|o| !name.contains(o.as_str())) {
+            continue;
+        }
         // Apply is measured as the best of: apply, undo, redo, undo.
         let t = Instant::now();
         session

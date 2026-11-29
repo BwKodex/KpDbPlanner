@@ -105,17 +105,9 @@ pub struct AddGroup {
 
 impl Command for AddGroup {
     fn apply(&self, tx: &mut Tx<'_>) -> Result<Vec<String>, Diagnostic> {
-        let m = &tx.project().manifest;
-        let mut taken = m
-            .objects()
-            .iter()
-            .map(|(i, _)| i.to_string())
-            .collect::<Vec<_>>();
-        for (gid, g) in &m.groups {
-            taken.push(gid.clone());
-            subtree_ids(g, &mut taken);
-        }
-        if taken.contains(&self.id) {
+        let taken =
+            crate::validate::is_object(&tx.project().manifest, &self.id) || tx.has_group(&self.id);
+        if taken {
             return Err(diag(
                 codes::ALREADY_EXISTS,
                 format!("an Object or Group with Id `{}` already exists", self.id),
@@ -214,18 +206,7 @@ impl Command for DeleteGroup {
                 g = &node.groups;
             }
         }
-        let m = &tx.project().manifest;
-        let objects_in = |ids: &[String]| -> Vec<String> {
-            m.objects()
-                .into_iter()
-                .filter(|(id, _)| {
-                    super::object::locate(m, id)
-                        .and_then(|(_, g)| g)
-                        .is_some_and(|g| ids.contains(&g))
-                })
-                .map(|(id, _)| id.to_string())
-                .collect()
-        };
+        let objects_in = |ids: &[String]| tx.objects_in_groups(ids);
         let mut changed = vec![self.id.clone()];
         match self.contents {
             GroupContents::MoveToParent => {

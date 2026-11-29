@@ -70,7 +70,9 @@ impl ObjectAttr {
 
 /// The kind and Group of the Object `id`.
 pub(super) fn locate(m: &Manifest, id: &str) -> Option<(ObjectKind, Option<String>)> {
-    let kind = m.objects().into_iter().find(|(i, _)| *i == id)?.1;
+    let kind = ObjectKind::ALL
+        .into_iter()
+        .find(|k| crate::validate::has_kind(m, *k, id))?;
     let group = match kind {
         ObjectKind::Table => m.tables[id].group.clone(),
         ObjectKind::View => m.views[id].group.clone(),
@@ -132,13 +134,7 @@ impl Command for AddObject {
             Some(id) => id.clone(),
             None => tx.suggest_id(name.unwrap_or(self.kind.as_str())),
         };
-        if tx
-            .project()
-            .manifest
-            .objects()
-            .iter()
-            .any(|(i, _)| *i == id)
-        {
+        if crate::validate::is_object(&tx.project().manifest, &id) {
             return Err(diag(
                 codes::ALREADY_EXISTS,
                 format!("an Object with Id `{id}` already exists"),
