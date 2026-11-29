@@ -217,7 +217,11 @@ pub(crate) fn plan_read(
     plan
 }
 
-pub(crate) fn apply_field_ids(plan: &mut Plan, fields: &[crate::MarkedField], keys: &[crate::MarkedKey]) {
+pub(crate) fn apply_field_ids(
+    plan: &mut Plan,
+    fields: &[crate::MarkedField],
+    keys: &[crate::MarkedKey],
+) {
     // (object id, db names) of every table in the Plan
     for ci in 0..plan.changes.len() {
         let Change::AddObject(obj) = &plan.changes[ci] else {

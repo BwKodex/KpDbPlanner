@@ -175,7 +175,10 @@ fn different_attributes_merge_and_the_same_attribute_is_a_conflict() {
     edit_project(&dir, "length = 80", "length = 90");
     let (out, _, status) = sync(&dir, &["--check"]);
     assert_eq!(status, 1, "{out}");
-    assert!(out.contains("conflict [customer/field:name/length]"), "{out}");
+    assert!(
+        out.contains("conflict [customer/field:name/length]"),
+        "{out}"
+    );
     let (out, err, status) = sync(&dir, &["--yes"]);
     assert_eq!(status, 1, "unresolved conflict: {out}{err}");
     // the unconflicted change went to the code; the conflicted one stayed
@@ -184,7 +187,10 @@ fn different_attributes_merge_and_the_same_attribute_is_a_conflict() {
     assert!(cfg.contains("HasMaxLength(90)"), "{cfg}");
     assert!(manifest(&dir).contains("length = 70"));
     // settle it for the code
-    let (out, err, status) = sync(&dir, &["--yes", "--resolve", "customer/field:name/length=code"]);
+    let (out, err, status) = sync(
+        &dir,
+        &["--yes", "--resolve", "customer/field:name/length=code"],
+    );
     assert_eq!(status, 0, "{out}{err}");
     assert!(manifest(&dir).contains("length = 60"));
     let (out, _, _) = sync(&dir, &["--check"]);
@@ -227,7 +233,10 @@ fn a_table_new_in_the_project_is_generated() {
     let (out, err, status) = sync(&dir, &["--check"]);
     assert_eq!(status, 0, "{out}{err}");
     assert!(out.contains("code (Product.g.cs): add"), "{out}");
-    assert!(!dir.join("ef/Product.g.cs").exists(), "check writes nothing");
+    assert!(
+        !dir.join("ef/Product.g.cs").exists(),
+        "check writes nothing"
+    );
     let (out, err, status) = sync(&dir, &["--yes"]);
     assert_eq!(status, 0, "{out}{err}");
     assert!(read(&dir, "Product.g.cs").contains("// kpdb:product"));
@@ -271,7 +280,11 @@ fn a_table_new_in_hand_written_code_is_imported_on_confirmation_and_not_generate
     // confirming imports it
     let (out, err, status) = run(&dir, &["sync", "ef", "--path", "ef"], "y\n");
     assert_eq!(status, 0, "{out}{err}");
-    assert!(manifest(&dir).contains("[tables.tag]"), "{}", manifest(&dir));
+    assert!(
+        manifest(&dir).contains("[tables.tag]"),
+        "{}",
+        manifest(&dir)
+    );
     assert!(manifest(&dir).contains("length = 20"));
     // declared twice if generated: the hand-written class stays the only one
     assert!(!dir.join("ef/Tag.g.cs").exists());
@@ -282,7 +295,8 @@ fn a_table_new_in_hand_written_code_is_imported_on_confirmation_and_not_generate
     assert!(out.contains("Nothing to sync"), "{out}");
 }
 
-const EMAIL: &str = "\n[tables.customer.fields.email]\ntype = \"string\"\nlength = 80\nnullable = true\n";
+const EMAIL: &str =
+    "\n[tables.customer.fields.email]\ntype = \"string\"\nlength = 80\nnullable = true\n";
 
 #[test]
 fn a_deletion_in_the_project_reaches_the_code_only_with_allow_delete() {
@@ -306,7 +320,12 @@ fn a_deletion_in_the_project_reaches_the_code_only_with_allow_delete() {
 #[test]
 fn a_deletion_in_the_code_reaches_the_project_only_with_allow_delete() {
     let dir = synced();
-    edit_code(&dir, "Customer.g.cs", "    // kpdb:customer.email\n    public string? Email { get; set; }\n", "");
+    edit_code(
+        &dir,
+        "Customer.g.cs",
+        "    // kpdb:customer.email\n    public string? Email { get; set; }\n",
+        "",
+    );
     edit_code(
         &dir,
         "CustomerConfiguration.g.cs",
@@ -345,7 +364,10 @@ fn unmapped_constructs_are_reported_and_their_objects_never_altered_or_removed()
         "        ConfigureExtra(builder);",
         "        builder.HasDiscriminator<string>(\"Kind\");\n\n        ConfigureExtra(builder);",
     );
-    let invoice = (read(&dir, "Invoice.g.cs"), read(&dir, "InvoiceConfiguration.g.cs"));
+    let invoice = (
+        read(&dir, "Invoice.g.cs"),
+        read(&dir, "InvoiceConfiguration.g.cs"),
+    );
     // another change goes through meanwhile, even with deletions allowed
     edit_project(&dir, "length = 40", "length = 50");
     let (out, err, status) = sync(&dir, &["--yes", "--allow-delete"]);
@@ -354,7 +376,10 @@ fn unmapped_constructs_are_reported_and_their_objects_never_altered_or_removed()
     assert!(out.contains("KP1467"), "the Object is kept: {out}");
     assert!(read(&dir, "CustomerConfiguration.g.cs").contains("HasMaxLength(50)"));
     assert_eq!(
-        (read(&dir, "Invoice.g.cs"), read(&dir, "InvoiceConfiguration.g.cs")),
+        (
+            read(&dir, "Invoice.g.cs"),
+            read(&dir, "InvoiceConfiguration.g.cs")
+        ),
         invoice,
         "unmapped files are never rewritten"
     );
@@ -395,6 +420,199 @@ fn a_failed_apply_leaves_files_and_baseline_unchanged() {
         baseline
     );
     assert_eq!(read(&dir, "Extra"), "i am a file");
+}
+
+/// What the EF import does not give back as exported: a unique constraint
+/// (reads as a unique index), enum value db strings, a foreign key without
+/// `on_delete`, and Groups (namespaces).
+const GAPS: &str = r#"format_version = 1
+name = "shop"
+
+[groups.sales]
+
+[tables.customer]
+group = "sales"
+primary_key = ["id"]
+
+[tables.customer.fields.id]
+type = "integer"
+
+[tables.customer.fields.email]
+type = "string"
+length = 80
+
+[tables.customer.unique.uq_customer_email]
+fields = ["email"]
+
+[tables.invoice]
+group = "sales"
+primary_key = ["id"]
+
+[tables.invoice.fields.id]
+type = "integer"
+
+[tables.invoice.fields.customer_id]
+type = "integer"
+
+[tables.invoice.fields.status]
+type = "enum"
+enum = "invoice_status"
+
+[tables.invoice.foreign_keys.fk_customer]
+fields = ["customer_id"]
+references = "customer"
+
+[enums.invoice_status.values.open]
+value = "O"
+
+[enums.invoice_status.values.paid_in_full]
+value = "P"
+"#;
+
+fn gaps() -> PathBuf {
+    let dir = project_with(GAPS);
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(
+        !out.contains("project:") && !out.contains("code ("),
+        "{out}"
+    );
+    dir
+}
+
+#[test]
+fn what_the_import_does_not_round_trip_is_not_a_difference() {
+    let dir = gaps();
+    let (out, _, status) = sync(&dir, &["--check"]);
+    assert_eq!(status, 0, "{out}");
+    assert!(out.contains("Nothing to sync"), "{out}");
+    // one real change is the only change: no spurious updates for the
+    // unique constraint, the enum, the foreign key or the namespace
+    let path = "Sales/CustomerConfiguration.g.cs";
+    edit_code(&dir, path, "HasMaxLength(80)", "HasMaxLength(100)");
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(out.contains("Sync plan for EF (`ef`): 1 changes"), "{out}");
+    let m = manifest(&dir);
+    assert!(m.contains("length = 100"), "{m}");
+    assert!(
+        m.contains("[tables.customer.unique.uq_customer_email]"),
+        "{m}"
+    );
+    assert!(!m.contains("indexes"), "{m}");
+    assert!(m.contains("value = \"P\""), "{m}");
+    assert!(!m.contains("on_delete"), "{m}");
+}
+
+#[test]
+fn a_unique_constraint_dropped_in_code_is_a_deletion_not_a_silent_change() {
+    let dir = gaps();
+    edit_code(
+        &dir,
+        "Sales/CustomerConfiguration.g.cs",
+        "\n            .IsUnique();",
+        ";",
+    );
+    let (out, err, status) = sync(&dir, &["--check"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(out.contains("remove unique uq_customer_email"), "{out}");
+    assert!(out.contains("add index uq_customer_email"), "{out}");
+}
+
+#[test]
+fn a_member_added_to_an_enum_in_code_reaches_the_project() {
+    let dir = gaps();
+    edit_code(
+        &dir,
+        "InvoiceStatus.g.cs",
+        "    PaidInFull,\n",
+        "    PaidInFull,\n    Void,\n",
+    );
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    let m = manifest(&dir);
+    assert!(m.contains("[enums.invoice_status.values.void]"), "{m}");
+    assert!(m.contains("value = \"P\""), "existing db strings stay: {m}");
+}
+
+#[test]
+fn moving_a_table_to_another_group_moves_its_owned_files() {
+    let dir = gaps();
+    edit_project(
+        &dir,
+        "[tables.customer]\ngroup = \"sales\"",
+        "[groups.crm]\n\n[tables.customer]\ngroup = \"crm\"",
+    );
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(!dir.join("ef/Sales/Customer.g.cs").exists());
+    assert!(!dir.join("ef/Sales/CustomerConfiguration.g.cs").exists());
+    assert!(read(&dir, "Crm/Customer.g.cs").contains("namespace Shop.Crm;"));
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "{out}");
+}
+
+#[test]
+fn a_formatting_only_edit_of_an_owned_file_is_left_alone() {
+    let dir = synced();
+    edit_code(
+        &dir,
+        "Customer.g.cs",
+        "// kpdb:customer\n",
+        "// kpdb:customer\n// a note\n",
+    );
+    let before = read(&dir, "Customer.g.cs");
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert_eq!(read(&dir, "Customer.g.cs"), before);
+}
+
+#[test]
+fn the_json_output_has_the_django_shape() {
+    let dir = synced();
+    edit_code(
+        &dir,
+        "CustomerConfiguration.g.cs",
+        "HasMaxLength(40)",
+        "HasMaxLength(60)",
+    );
+    edit_project(&dir, "length = 80", "length = 90");
+    let (out, err, status) = sync(&dir, &["--json", "--check"]);
+    assert_eq!(status, 0, "{out}{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["ok"], true);
+    assert_eq!(v["applied"], false);
+    assert_eq!(v["code_path"], "ef");
+    assert_eq!(v["project_changes"][0]["id"], "customer");
+    assert_eq!(v["code_changes"][0]["id"], "customer");
+    assert_eq!(v["code_changes"][0]["file"], "Customer.g.cs");
+}
+
+#[test]
+fn the_code_folder_defaults_to_the_only_ef_source() {
+    let dir = project_with(&format!(
+        "{MANIFEST}\n[sources.code]\nkind = \"ef\"\ndialect = \"postgresql\"\npath = \"ef\"\n"
+    ));
+    let (out, err, status) = run(&dir, &["sync", "ef", "--check"], "");
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(out.contains("Nothing to sync"), "{out}");
+    let (out, _, status) = run(&project(), &["sync", "ef", "--check"], "");
+    assert_eq!(status, 1, "{out}");
+}
+
+#[test]
+fn a_project_change_to_a_hand_declared_table_is_reported_not_carried() {
+    let dir = synced();
+    fs::write(dir.join("ef/Tag.cs"), TAG).unwrap();
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    edit_project(&dir, "length = 20", "length = 25");
+    let (out, err, status) = sync(&dir, &["--yes", "--allow-delete"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(out.contains("KP1462"), "{out}");
+    assert_eq!(read(&dir, "Tag.cs"), TAG);
+    assert!(!dir.join("ef/Tag.g.cs").exists());
+    assert!(manifest(&dir).contains("length = 25"));
 }
 
 const HAND_WRITTEN: &str = "namespace Shop;\n\npublic partial class Customer\n{\n    // hand-written, not for kpdb\n    public string Label => Name + \" <\" + Email + \">\";\n}\n";

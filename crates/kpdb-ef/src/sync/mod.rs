@@ -68,6 +68,7 @@ use kpdb_core::{Diagnostic, Severity};
 use serde::Serialize;
 
 use crate::CsFile;
+use apply::OWNED_HEADER;
 
 /// Diagnostic codes of EF sync (KP1460-KP1499).
 pub mod codes {
@@ -213,14 +214,13 @@ fn code_root(session: &Session, opts: &SyncOptions) -> Result<(String, PathBuf),
                 .collect();
             match sources.as_slice() {
                 [(_, s)] if s.path.is_some() => s.path.clone().unwrap_or_default(),
-                [] => {
-                    return Err(bad(
-                        "no code folder: pass `--path`, or add a `kind = \"ef\"` Source with a `path`".into(),
-                    ))
-                }
+                [] => return Err(bad(
+                    "no code folder: pass `--path`, or add a `kind = \"ef\"` Source with a `path`"
+                        .into(),
+                )),
                 _ => {
                     return Err(bad(
-                        "cannot tell which EF folder to sync: pass `--path`".into(),
+                        "cannot tell which EF folder to sync: pass `--path`".into()
                     ))
                 }
             }
@@ -326,12 +326,20 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
         .objects
         .iter()
         .map(|(id, s)| (id, s))
-        .chain(project_side.lens.objects.iter().map(|(id, o)| (id, &o.state)))
+        .chain(
+            project_side
+                .lens
+                .objects
+                .iter()
+                .map(|(id, o)| (id, &o.state)),
+        )
         .filter(|(_, s)| {
             s.elements
                 .get("")
                 .and_then(|a| a.get("db_name"))
-                .is_some_and(|v| matches!(v, kpdb_core::merge::Val::Str(n) if unmapped_names.contains(n)))
+                .is_some_and(
+                    |v| matches!(v, kpdb_core::merge::Val::Str(n) if unmapped_names.contains(n)),
+                )
         })
         .map(|(id, _)| id.clone())
         .collect();
@@ -545,6 +553,51 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
             }
         }
     }
+
+    // Owned files the Project's layout puts elsewhere (an Object moved to
+    // another Group changes its folder and namespace, which are no part of
+    // what is compared) or that are missing or stale.
+    blocked.extend(hand_ids.iter().cloned());
+    let skip = |text: &str, path: &str| {
+        left_alone.contains(path)
+            || owner_of(text).is_some_and(|o| blocked.contains(&o) || unmapped_ids.contains(&o))
+    };
+    let on_disk: BTreeSet<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    let exported: BTreeSet<&str> = export.files.iter().map(|g| g.path.as_str()).collect();
+    let mut layout: Vec<CodeChange> = Vec::new();
+    for g in export
+        .files
+        .iter()
+        .filter(|g| !on_disk.contains(g.path.as_str()))
+    {
+        if skip(&g.content, &g.path) {
+            continue;
+        }
+        layout.push(CodeChange {
+            id: owner_of(&g.content).unwrap_or_default(),
+            file: g.path.clone(),
+            description: "write file".into(),
+        });
+    }
+    for f in files
+        .iter()
+        .filter(|f| is_owned_path(&f.path) && f.text.starts_with(OWNED_HEADER))
+        .filter(|f| !exported.contains(f.path.as_str()) && !skip(&f.text, &f.path))
+    {
+        layout.push(CodeChange {
+            id: owner_of(&f.text).unwrap_or_default(),
+            file: f.path.clone(),
+            description: "remove file".into(),
+        });
+    }
+    // a stale file of an Object the Project deleted is the deletion itself
+    layout.retain(|l| {
+        l.id.is_empty()
+            || !code_changes
+                .iter()
+                .any(|c| c.id == l.id && c.description == "add")
+    });
+    code_changes.extend(layout);
 
     let mut plan = Plan::empty();
     plan.source = crate::KIND.into();

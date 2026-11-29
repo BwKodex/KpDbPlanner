@@ -1,7 +1,11 @@
-//! `kpdb sync django`: a three-way merge between the Project, the Django
-//! code and the stored Baseline (`sync/django.sync.toml`). The Plan is
-//! shown first; it is applied on confirmation (`--yes`, or answering `y`),
-//! and `--check` writes nothing.
+//! `kpdb sync django` and `kpdb sync ef`: a three-way merge between the
+//! Project, the code and the stored Baseline (`sync/<target>.sync.toml`).
+//! The Plan is shown first; it is applied on confirmation (`--yes`, or
+//! answering `y`), and `--check` writes nothing. Both targets share the
+//! flags and the behaviour below; they differ in how code is written (see
+//! `kpdb_sync_django::sync` and `kpdb_ef::sync`): Django patches the user's
+//! `models.py`, EF regenerates its fully owned `*.g.cs` files and never
+//! touches hand-written partial files.
 //!
 //! * changes to different attributes merge on their own; the same attribute
 //!   changed differently is a conflict, reported in the Plan and left alone

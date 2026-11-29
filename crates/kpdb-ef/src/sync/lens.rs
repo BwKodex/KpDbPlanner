@@ -337,7 +337,11 @@ fn known_elements(
 ///   keeps its Id in the Project, whatever its db name slugs to;
 /// * enum values are keyed by the Project's value keys (the code spells
 ///   them in PascalCase), and carry no label: the db strings are not read.
-fn normalise(lens: &mut Lens, real: Option<&Project>, base: Option<&BTreeMap<String, ObjectState>>) {
+fn normalise(
+    lens: &mut Lens,
+    real: Option<&Project>,
+    base: Option<&BTreeMap<String, ObjectState>>,
+) {
     for (id, o) in lens.objects.iter_mut() {
         let known = known_elements(real, base, id);
         let keys: Vec<String> = o.state.elements.keys().cloned().collect();
@@ -354,7 +358,12 @@ fn normalise(lens: &mut Lens, real: Option<&Project>, base: Option<&BTreeMap<Str
                 Some(Val::Str(n)) => n.as_str(),
                 _ => own,
             };
-            if let Some((target, _)) = known.iter().find(|(_, n)| n == name) {
+            // a plain index never becomes a unique constraint
+            let is_unique = a.get("unique") == Some(&Val::Bool(true));
+            if let Some((target, _)) = known
+                .iter()
+                .find(|(t, n)| n == name && (is_unique || t.starts_with("index:")))
+            {
                 if target != k {
                     renames.push((k.clone(), target.clone()));
                 }
