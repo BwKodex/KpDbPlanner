@@ -161,6 +161,7 @@ fn field_class(f: &Field, is_pk: bool) -> (&'static str, Vec<String>) {
         "uuid" => ("UUIDField", vec![]),
         "json" => ("JSONField", vec![]),
         "boolean" => ("BooleanField", vec![]),
+        "enum" => ("CharField", vec![]),
         _ => ("TextField", vec![]),
     }
 }
@@ -370,7 +371,31 @@ fn field_line(
             ("ForeignKey", a, attr)
         }
         None => {
-            let (c, a) = field_class(f, is_pk);
+            let (c, mut a) = field_class(f, is_pk);
+            if let Some(e) = f
+                .enum_ref
+                .as_ref()
+                .filter(|_| f.ty == "enum")
+                .and_then(|e| gen.project.manifest.enums.get(e))
+            {
+                let values: Vec<(&str, &str)> = e
+                    .values
+                    .iter()
+                    .map(|(k, v)| {
+                        (
+                            v.value.as_deref().unwrap_or(k),
+                            v.display_name.as_deref().unwrap_or(k),
+                        )
+                    })
+                    .collect();
+                let width = values.iter().map(|(v, _)| v.chars().count()).max();
+                a.push(format!("max_length={}", width.unwrap_or(1).max(1)));
+                let choices: Vec<String> = values
+                    .iter()
+                    .map(|(v, l)| format!("({}, {})", py_str(v), py_str(l)))
+                    .collect();
+                a.push(format!("choices=[{}]", choices.join(", ")));
+            }
             (c, a, attr_name(fid))
         }
     };
