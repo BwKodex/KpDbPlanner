@@ -158,8 +158,8 @@ pub fn rebase_layouts(
 
 /// [`rebase_layouts`] for several Objects or Groups moving to the same
 /// `new_group` in one command. Each Layout is serialised, parsed and
-/// resolved once, however many Ids move (resolving costs about 10 ms at
-/// 5,000 Tables; doing it per Id made a 20-Table bulk move take 0.8 s), and
+/// resolved once, however many Ids move (resolving cost 7-13 ms at
+/// 5,000 Tables; doing it per Id made a 20-Table bulk move take 0.5 s), and
 /// every Id's new relative position comes from that one resolution, so an
 /// auto-placed Object that moves next to another one does not shift when the
 /// other gets its stored position.

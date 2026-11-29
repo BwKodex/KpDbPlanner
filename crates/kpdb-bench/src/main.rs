@@ -18,17 +18,18 @@
 //!   this work they were 0.18-0.22 s and 165-390 ms, so a regression to
 //!   whole-Project work fails the build.
 //! * Commands that touch a whole Layout (moving an Object between Groups,
-//!   collapsing a Group, a drag step) measured 17-64 ms before #53 and 9-14 ms
-//!   after (release, 2023 laptop; the Layout is parsed once and cached, no
-//!   quadratic Group scans, one resolution per command). They are gated at
-//!   the product budget, 50 ms: shared CI runners are 2-3x slower than that
-//!   laptop, so the gate keeps about 3x headroom. `MoveObject`, which used
-//!   to be just over 50 ms (44-64 ms), is 12-14 ms locally.
+//!   collapsing a Group, a drag step) measured 17-44 ms before #53 and 9-14 ms
+//!   after (release, 2023 laptop, same machine and conditions: the Layout is
+//!   parsed once and cached, no quadratic Group scans, one resolution per
+//!   command). They are gated at the product budget, 50 ms: shared CI runners
+//!   are 2-3x slower than that laptop, so the gate keeps about 3x headroom.
+//!   `MoveObject`, which was just under the old 50 ms product budget at
+//!   43-44 ms here (44-56 ms when #30 measured it), is 12-14 ms.
 //! * Bulk commands that move many Objects while a Layout exists (20 Tables;
 //!   deleting a Group with 125 Tables) resolve the Layout once per command
-//!   since #53 (they re-resolved it per moved Object and took 0.77-1.0 s):
+//!   since #53 (they re-resolved it per moved Object and took 0.52-0.64 s):
 //!   now 25-35 ms locally, gated at 125 ms (3.5x headroom) - far below the
-//!   0.8 s a regression to per-Object resolution costs.
+//!   0.5 s a regression to per-Object resolution costs.
 //! * Every measurement is the best (minimum) of several repetitions, which
 //!   rejects scheduler noise but still fails when the code is genuinely
 //!   slower.

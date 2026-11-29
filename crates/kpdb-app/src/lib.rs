@@ -91,7 +91,6 @@ mod gestures;
 mod plan_ui;
 pub mod recovery;
 pub mod restore;
-pub mod scene_bin;
 mod scene_delta;
 mod sections;
 pub mod settings;
