@@ -1,102 +1,156 @@
 {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KpDbPlanner Project manifest (format_version 1)",
+  "type": "object",
+  "properties": {
+    "format_version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "generator": {
+      "description": "The tool that last wrote the manifest, e.g. `kpdb 0.1.0`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "dialects": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "groups": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Group"
+      }
+    },
+    "tables": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Table"
+      }
+    },
+    "views": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/View"
+      }
+    },
+    "procedures": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Procedure"
+      }
+    },
+    "triggers": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Trigger"
+      }
+    },
+    "sequences": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Sequence"
+      }
+    },
+    "enums": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Enum"
+      }
+    }
+  },
+  "required": [
+    "format_version"
+  ],
+  "additionalProperties": {
+    "$ref": "#/$defs/Raw"
+  },
   "$defs": {
-    "Check": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Raw"
-      },
+    "Group": {
+      "type": "object",
       "properties": {
-        "db_name": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "expression": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "expression"
-      ],
-      "type": "object"
-    },
-    "Default": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Raw"
-      },
-      "description": "A Field default: exactly one of `value`, `expression`, `sequence`\n(checked by validation, so a bad default is a located Diagnostic).",
-      "properties": {
-        "expression": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "sequence": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "value": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Literal"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "type": "object"
-    },
-    "Enum": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Raw"
-      },
-      "description": "An enum: keyed values, in file order.",
-      "properties": {
-        "comment": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "db_name": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "display_name": {
           "type": [
             "string",
             "null"
           ]
         },
+        "comment": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "groups": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Group"
+          }
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Raw"
+      }
+    },
+    "Raw": {
+      "description": "An unknown key's value, kept as written (TOML datetimes are not modelled).",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer",
+          "format": "int64"
+        },
+        {
+          "type": "number",
+          "format": "double"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Raw"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Raw"
+          }
+        }
+      ]
+    },
+    "Table": {
+      "type": "object",
+      "properties": {
         "group": {
           "type": [
             "string",
             "null"
           ]
         },
-        "values": {
-          "additionalProperties": {
-            "$ref": "#/$defs/EnumValue"
-          },
-          "type": "object"
-        }
-      },
-      "type": "object"
-    },
-    "EnumValue": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Raw"
-      },
-      "description": "One enum value. `value` is what the database stores (default: the key).",
-      "properties": {
-        "comment": {
+        "db_name": {
           "type": [
             "string",
             "null"
@@ -108,39 +162,192 @@
             "null"
           ]
         },
-        "value": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "type": "object"
-    },
-    "Field": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Raw"
-      },
-      "properties": {
-        "bits": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
         "comment": {
           "type": [
             "string",
             "null"
           ]
         },
+        "primary_key": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "unique": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Unique"
+          }
+        },
+        "indexes": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Index"
+          }
+        },
+        "checks": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Check"
+          }
+        },
+        "fields": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Field"
+          }
+        },
+        "foreign_keys": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ForeignKey"
+          }
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Raw"
+      }
+    },
+    "Unique": {
+      "type": "object",
+      "properties": {
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
         "db_name": {
           "type": [
             "string",
             "null"
           ]
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Raw"
+      }
+    },
+    "Index": {
+      "type": "object",
+      "properties": {
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "unique": {
+          "type": "boolean",
+          "default": false
+        },
+        "db_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Raw"
+      }
+    },
+    "Check": {
+      "type": "object",
+      "properties": {
+        "expression": {
+          "type": "string"
+        },
+        "db_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "expression"
+      ],
+      "additionalProperties": {
+        "$ref": "#/$defs/Raw"
+      }
+    },
+    "Field": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "bits": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "unsigned": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "length": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "precision": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "scale": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "timezone": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enum": {
+          "description": "For `enum` Fields: the Id of the enum Object that defines the values.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nullable": {
+          "type": "boolean",
+          "default": false
+        },
+        "identity": {
+          "type": "boolean",
+          "default": false
+        },
+        "native": {
+          "description": "Native types, keyed by Dialect name; win over the Logical type.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
         },
         "default": {
           "anyOf": [
@@ -152,71 +359,21 @@
             }
           ]
         },
+        "db_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "display_name": {
           "type": [
             "string",
             "null"
           ]
         },
-        "enum": {
-          "description": "For `enum` Fields: the Id of the enum Object that defines the values.",
+        "comment": {
           "type": [
             "string",
-            "null"
-          ]
-        },
-        "identity": {
-          "default": false,
-          "type": "boolean"
-        },
-        "length": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "native": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "default": {},
-          "description": "Native types, keyed by Dialect name; win over the Logical type.",
-          "type": "object"
-        },
-        "nullable": {
-          "default": false,
-          "type": "boolean"
-        },
-        "precision": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "scale": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "timezone": {
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "type": {
-          "type": "string"
-        },
-        "unsigned": {
-          "type": [
-            "boolean",
             "null"
           ]
         }
@@ -224,24 +381,77 @@
       "required": [
         "type"
       ],
-      "type": "object"
-    },
-    "ForeignKey": {
       "additionalProperties": {
         "$ref": "#/$defs/Raw"
-      },
+      }
+    },
+    "Default": {
+      "description": "A Field default: exactly one of `value`, `expression`, `sequence`\n(checked by validation, so a bad default is a located Diagnostic).",
+      "type": "object",
       "properties": {
-        "db_name": {
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Literal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expression": {
           "type": [
             "string",
             "null"
           ]
         },
+        "sequence": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Raw"
+      }
+    },
+    "Literal": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer",
+          "format": "int64"
+        },
+        {
+          "type": "number",
+          "format": "double"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "ForeignKey": {
+      "type": "object",
+      "properties": {
         "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "references": {
+          "type": "string"
+        },
+        "references_fields": {
+          "type": "array",
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "default": []
         },
         "on_delete": {
           "type": [
@@ -255,35 +465,32 @@
             "null"
           ]
         },
-        "references": {
-          "type": "string"
-        },
-        "references_fields": {
-          "default": [],
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
+        "db_name": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "fields",
         "references"
       ],
-      "type": "object"
-    },
-    "Group": {
       "additionalProperties": {
         "$ref": "#/$defs/Raw"
-      },
+      }
+    },
+    "View": {
+      "description": "A view; `depends_on` lists the Ids of the Objects it reads from.",
+      "type": "object",
       "properties": {
-        "color": {
+        "group": {
           "type": [
             "string",
             "null"
           ]
         },
-        "comment": {
+        "db_name": {
           "type": [
             "string",
             "null"
@@ -295,70 +502,52 @@
             "null"
           ]
         },
-        "groups": {
-          "additionalProperties": {
-            "$ref": "#/$defs/Group"
-          },
-          "type": "object"
-        }
-      },
-      "type": "object"
-    },
-    "Index": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Raw"
-      },
-      "properties": {
-        "db_name": {
+        "comment": {
           "type": [
             "string",
             "null"
           ]
         },
-        "fields": {
-          "default": [],
+        "depends_on": {
+          "type": "array",
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "default": []
         },
-        "unique": {
-          "default": false,
-          "type": "boolean"
+        "definition": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
-      "type": "object"
-    },
-    "Literal": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "format": "int64",
-          "type": "integer"
-        },
-        {
-          "format": "double",
-          "type": "number"
-        },
-        {
-          "type": "string"
-        }
-      ]
+      "additionalProperties": {
+        "$ref": "#/$defs/Raw"
+      }
     },
     "Procedure": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Raw"
-      },
+      "type": "object",
       "properties": {
-        "comment": {
+        "group": {
           "type": [
             "string",
             "null"
           ]
         },
         "db_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "display_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "comment": {
           "type": [
             "string",
             "null"
@@ -369,195 +558,17 @@
             "string",
             "null"
           ]
-        },
-        "display_name": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "group": {
-          "type": [
-            "string",
-            "null"
-          ]
         }
       },
-      "type": "object"
-    },
-    "Raw": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "format": "int64",
-          "type": "integer"
-        },
-        {
-          "format": "double",
-          "type": "number"
-        },
-        {
-          "type": "string"
-        },
-        {
-          "items": {
-            "$ref": "#/$defs/Raw"
-          },
-          "type": "array"
-        },
-        {
-          "additionalProperties": {
-            "$ref": "#/$defs/Raw"
-          },
-          "type": "object"
-        }
-      ],
-      "description": "An unknown key's value, kept as written (TOML datetimes are not modelled)."
-    },
-    "Sequence": {
       "additionalProperties": {
         "$ref": "#/$defs/Raw"
-      },
-      "properties": {
-        "comment": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "cycle": {
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "db_name": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "display_name": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "group": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "increment": {
-          "format": "int64",
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "max_value": {
-          "format": "int64",
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "min_value": {
-          "format": "int64",
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "start": {
-          "format": "int64",
-          "type": [
-            "integer",
-            "null"
-          ]
-        }
-      },
-      "type": "object"
-    },
-    "Table": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Raw"
-      },
-      "properties": {
-        "checks": {
-          "additionalProperties": {
-            "$ref": "#/$defs/Check"
-          },
-          "type": "object"
-        },
-        "comment": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "db_name": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "display_name": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "fields": {
-          "additionalProperties": {
-            "$ref": "#/$defs/Field"
-          },
-          "type": "object"
-        },
-        "foreign_keys": {
-          "additionalProperties": {
-            "$ref": "#/$defs/ForeignKey"
-          },
-          "type": "object"
-        },
-        "group": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "indexes": {
-          "additionalProperties": {
-            "$ref": "#/$defs/Index"
-          },
-          "type": "object"
-        },
-        "primary_key": {
-          "default": [],
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "unique": {
-          "additionalProperties": {
-            "$ref": "#/$defs/Unique"
-          },
-          "type": "object"
-        }
-      },
-      "type": "object"
+      }
     },
     "Trigger": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Raw"
-      },
       "description": "A trigger on one Table.",
+      "type": "object",
       "properties": {
-        "comment": {
+        "group": {
           "type": [
             "string",
             "null"
@@ -569,26 +580,13 @@
             "null"
           ]
         },
-        "definition": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "display_name": {
           "type": [
             "string",
             "null"
           ]
         },
-        "events": {
-          "default": [],
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "group": {
+        "comment": {
           "type": [
             "string",
             "null"
@@ -602,64 +600,42 @@
             "string",
             "null"
           ]
-        }
-      },
-      "required": [
-        "table"
-      ],
-      "type": "object"
-    },
-    "Unique": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Raw"
-      },
-      "properties": {
-        "db_name": {
-          "type": [
-            "string",
-            "null"
-          ]
         },
-        "fields": {
-          "default": [],
+        "events": {
+          "type": "array",
           "items": {
             "type": "string"
           },
-          "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "View": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Raw"
-      },
-      "description": "A view; `depends_on` lists the Ids of the Objects it reads from.",
-      "properties": {
-        "comment": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "db_name": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "default": []
         },
         "definition": {
           "type": [
             "string",
             "null"
           ]
+        }
+      },
+      "required": [
+        "table"
+      ],
+      "additionalProperties": {
+        "$ref": "#/$defs/Raw"
+      }
+    },
+    "Sequence": {
+      "type": "object",
+      "properties": {
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
-        "depends_on": {
-          "default": [],
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
+        "db_name": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "display_name": {
           "type": [
@@ -667,92 +643,116 @@
             "null"
           ]
         },
+        "comment": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "start": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "increment": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "min_value": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_value": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "cycle": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Raw"
+      }
+    },
+    "Enum": {
+      "description": "An enum: keyed values, in file order.",
+      "type": "object",
+      "properties": {
         "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "db_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "display_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "comment": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "values": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/EnumValue"
+          }
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Raw"
+      }
+    },
+    "EnumValue": {
+      "description": "One enum value. `value` is what the database stores (default: the key).",
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "display_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "comment": {
           "type": [
             "string",
             "null"
           ]
         }
       },
-      "type": "object"
+      "additionalProperties": {
+        "$ref": "#/$defs/Raw"
+      }
     }
-  },
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "additionalProperties": {
-    "$ref": "#/$defs/Raw"
-  },
-  "properties": {
-    "dialects": {
-      "default": [],
-      "items": {
-        "type": "string"
-      },
-      "type": "array"
-    },
-    "enums": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Enum"
-      },
-      "type": "object"
-    },
-    "format_version": {
-      "format": "uint32",
-      "minimum": 0,
-      "type": "integer"
-    },
-    "generator": {
-      "description": "The tool that last wrote the manifest, e.g. `kpdb 0.1.0`.",
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "groups": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Group"
-      },
-      "type": "object"
-    },
-    "name": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "procedures": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Procedure"
-      },
-      "type": "object"
-    },
-    "sequences": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Sequence"
-      },
-      "type": "object"
-    },
-    "tables": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Table"
-      },
-      "type": "object"
-    },
-    "triggers": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Trigger"
-      },
-      "type": "object"
-    },
-    "views": {
-      "additionalProperties": {
-        "$ref": "#/$defs/View"
-      },
-      "type": "object"
-    }
-  },
-  "required": [
-    "format_version"
-  ],
-  "title": "KpDbPlanner Project manifest (format_version 1)",
-  "type": "object"
+  }
 }
