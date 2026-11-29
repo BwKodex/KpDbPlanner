@@ -1,0 +1,10 @@
+[package]
+name = "kpdb-sync-django"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+kpdb-core = { path = "../kpdb-core" }
+tree-sitter = "0.25"
+tree-sitter-python = "0.25"
