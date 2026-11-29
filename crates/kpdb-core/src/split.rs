@@ -304,6 +304,7 @@ impl Loader<'_> {
                 triggers: gf.triggers,
                 sequences: gf.sequences,
                 enums: gf.enums,
+                targets: Default::default(),
                 extra: IndexMap::new(),
             };
             self.check_membership(&mut own, idx, Some(&name));
