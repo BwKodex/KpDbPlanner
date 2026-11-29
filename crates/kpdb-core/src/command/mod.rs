@@ -8,11 +8,15 @@
 //! structural error. Writing to disk is a separate, explicit step
 //! ([`Session::save`]).
 
+mod constraint;
 mod edit;
 mod field;
 mod session;
 mod table;
 
+pub use constraint::{
+    AddCheck, AddIndex, AddUnique, ConstraintKind, DeleteConstraint, SetPrimaryKey,
+};
 pub use field::{AddField, DeleteField, EditField, FieldEdit};
 pub use session::{
     Applied, FilePatch, IdReservations, NoReservations, Patch, Rejected, SaveError, Session, Tx,
