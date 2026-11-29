@@ -491,6 +491,8 @@
       }
     }
   ],
+  "conflicts": [],
+  "renames": [],
   "diagnostics": [
     {
       "severity": "warning",

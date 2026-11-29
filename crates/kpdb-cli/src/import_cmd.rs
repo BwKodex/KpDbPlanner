@@ -2,6 +2,22 @@
 //! on confirmation (`--yes`, or answering `y`). `--check` shows the Plan and
 //! writes nothing.
 //!
+//! Re-importing a Source merges it with the Project (a three-way merge
+//! against the Source's Baseline). What the Source changed is applied;
+//! what only the Project holds is never touched. Two things need a decision:
+//!
+//! * renames: a removed Object plus a new one that look alike are listed as
+//!   a suggestion. `--accept-rename ID=NAME` (repeatable, NAME is
+//!   `schema.name` or `name`) or `--accept-renames` (all suggestions) keep
+//!   the Id, comments and Layout entries;
+//! * conflicts: the same attribute changed on both sides.
+//!   `--resolve KEY=source|project` (repeatable; KEY as shown in the Plan),
+//!   or `--take-source` / `--keep-project` for all that are left.
+//!
+//! Interactively (no `--yes`, `--check` or `--json`) each suggestion and
+//! conflict is asked about. Unresolved conflicts are reported, the rest of
+//! the Plan still applies, and the exit code is 1.
+//!
 //! Exit codes: 0 when the Plan was shown (and applied, if confirmed) with no
 //! error Diagnostics; 1 when the report holds errors (a statement that
 //! failed to parse still lets the rest import), the Source cannot be used,
@@ -11,7 +27,9 @@ use std::io::{BufRead, Write};
 use std::process::ExitCode;
 
 use kpdb_core::command::{SaveError, Session};
-use kpdb_core::plan::{Change, Plan};
+use kpdb_core::import::model::QualName;
+use kpdb_core::merge::{Conflict, Resolution};
+use kpdb_core::plan::{Change, Decisions, Plan, RenameSuggestion};
 use kpdb_core::Diagnostic;
 use serde::Serialize;
 
@@ -28,6 +46,22 @@ pub struct ImportArgs {
     /// Plan is applied only with `--yes`.
     #[arg(long, short = 'y')]
     pub yes: bool,
+    /// Accept a suggested rename: `ID=NAME`, NAME being `schema.name` or
+    /// `name` as in the Source. Repeatable.
+    #[arg(long = "accept-rename", value_name = "ID=NAME")]
+    pub accept_rename: Vec<String>,
+    /// Accept every suggested rename.
+    #[arg(long)]
+    pub accept_renames: bool,
+    /// Settle a conflict: `KEY=source` or `KEY=project`. Repeatable.
+    #[arg(long = "resolve", value_name = "KEY=source|project")]
+    pub resolve: Vec<String>,
+    /// Settle every conflict not named by `--resolve` with the Source's value.
+    #[arg(long, conflicts_with = "keep_project")]
+    pub take_source: bool,
+    /// Settle every conflict not named by `--resolve` with the Project's value.
+    #[arg(long)]
+    pub keep_project: bool,
     /// Django Sources only: run `manage.py sqlmigrate` and import its SQL
     /// instead of reading the models statically. This RUNS PROJECT CODE and
     /// asks for confirmation first.
@@ -46,7 +80,11 @@ pub struct ImportArgs {
 
 /// The Plan of Source `args.source`: a Django Source goes through the
 /// Django importer, anything else through the DDL importer.
-fn make_plan(session: &Session, args: &ImportArgs) -> Result<Plan, Vec<Diagnostic>> {
+fn make_plan(
+    session: &Session,
+    args: &ImportArgs,
+    decisions: &Decisions,
+) -> Result<Plan, Vec<Diagnostic>> {
     let kind = session
         .project()
         .manifest
@@ -67,7 +105,7 @@ fn make_plan(session: &Session, args: &ImportArgs) -> Result<Plan, Vec<Diagnosti
                 id_path: None,
             }]);
         }
-        return kpdb_core::import::plan_source(session, &args.source);
+        return kpdb_core::import::plan_source_with(session, &args.source, decisions);
     }
     let mut options = kpdb_sync_django::Options::default();
     if args.run_sqlmigrate {
@@ -79,7 +117,7 @@ fn make_plan(session: &Session, args: &ImportArgs) -> Result<Plan, Vec<Diagnosti
             confirmed,
         });
     }
-    kpdb_sync_django::plan_source(session, &args.source, &options)
+    kpdb_sync_django::plan_source_with(session, &args.source, &options, decisions)
 }
 
 #[derive(Serialize)]
@@ -90,6 +128,8 @@ struct Output<'a> {
     /// Whether the Plan was written to disk.
     applied: bool,
     changes: &'a [Change],
+    conflicts: &'a [Conflict],
+    renames: &'a [RenameSuggestion],
     diagnostics: &'a [Diagnostic],
     /// Files written (empty unless applied).
     written: &'a [String],
@@ -105,6 +145,60 @@ fn confirm(question: &str) -> bool {
     matches!(line.trim().to_lowercase().as_str(), "y" | "yes")
 }
 
+fn parse_name(text: &str) -> QualName {
+    match text.split_once('.') {
+        Some((s, n)) => QualName::new(Some(s), n),
+        None => QualName::new(None, text),
+    }
+}
+
+/// The decisions given as flags.
+fn decisions_from(args: &ImportArgs) -> Result<Decisions, String> {
+    let mut d = Decisions::default();
+    for a in &args.accept_rename {
+        let (id, name) = a
+            .split_once('=')
+            .ok_or_else(|| format!("--accept-rename wants ID=NAME, got `{a}`"))?;
+        d.renames.insert(id.to_string(), parse_name(name));
+    }
+    for r in &args.resolve {
+        let (key, how) = r
+            .split_once('=')
+            .ok_or_else(|| format!("--resolve wants KEY=source|project, got `{r}`"))?;
+        let res = match how {
+            "source" => Resolution::Source,
+            "project" => Resolution::Project,
+            _ => return Err(format!("--resolve `{r}`: say `source` or `project`")),
+        };
+        d.resolutions.by_key.insert(key.to_string(), res);
+    }
+    d.resolutions.default = if args.take_source {
+        Some(Resolution::Source)
+    } else if args.keep_project {
+        Some(Resolution::Project)
+    } else {
+        None
+    };
+    Ok(d)
+}
+
+fn ask_conflict(c: &Conflict) -> Option<Resolution> {
+    print!(
+        "{}\n  [s]ource `{}` / [p]roject `{}` / leave unresolved? ",
+        c.message,
+        c.source.as_deref().unwrap_or("(none)"),
+        c.project.as_deref().unwrap_or("(none)")
+    );
+    let _ = std::io::stdout().flush();
+    let mut line = String::new();
+    std::io::stdin().lock().read_line(&mut line).ok()?;
+    match line.trim().to_lowercase().as_str() {
+        "s" | "source" => Some(Resolution::Source),
+        "p" | "project" => Some(Resolution::Project),
+        _ => None,
+    }
+}
+
 fn show(plan: &Plan, applied: bool, written: &[String], extra: &[Diagnostic], json: bool) {
     let mut diagnostics = plan.diagnostics.clone();
     diagnostics.extend(extra.iter().cloned());
@@ -115,6 +209,8 @@ fn show(plan: &Plan, applied: bool, written: &[String], extra: &[Diagnostic], js
             dialect: &plan.dialect,
             applied,
             changes: &plan.changes,
+            conflicts: &plan.conflicts,
+            renames: &plan.renames,
             diagnostics: &diagnostics,
             written,
         });
@@ -133,6 +229,15 @@ fn show(plan: &Plan, applied: bool, written: &[String], extra: &[Diagnostic], js
     for d in &diagnostics {
         print!("{}", d.render());
     }
+    if !plan.conflicts.is_empty() {
+        println!(
+            "{} conflicts left unresolved; rerun with --resolve KEY=source|project (or --take-source / --keep-project)",
+            plan.conflicts.len()
+        );
+    }
+    if !plan.renames.is_empty() {
+        println!("suggested renames not accepted; rerun with --accept-rename ID=NAME (or --accept-renames)");
+    }
 }
 
 pub fn run(args: ImportArgs) -> ExitCode {
@@ -148,14 +253,57 @@ pub fn run(args: ImportArgs) -> ExitCode {
         print_diagnostics(session.diagnostics(), json, false);
         return exit(EXIT_ERRORS);
     }
-    let plan = match make_plan(&session, &args) {
-        Ok(p) => p,
-        Err(diags) => {
-            print_diagnostics(&diags, json, false);
+    let mut decisions = match decisions_from(&args) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("error: {e}");
             return exit(EXIT_ERRORS);
         }
     };
-    let failed = plan.has_errors();
+    let interactive = !args.check && !args.yes && !json;
+    let mut plan = Plan::empty();
+    for round in 0..3 {
+        plan = match make_plan(&session, &args, &decisions) {
+            Ok(p) => p,
+            Err(diags) => {
+                print_diagnostics(&diags, json, false);
+                return exit(EXIT_ERRORS);
+            }
+        };
+        // Renames first (they change which conflicts exist), then conflicts.
+        let mut more = false;
+        if round == 0 && args.accept_renames {
+            for r in &plan.renames {
+                decisions.renames.insert(r.id.clone(), r.to.clone());
+                more = true;
+            }
+        } else if interactive && !plan.renames.is_empty() && round == 0 {
+            for r in &plan.renames {
+                if confirm(&format!(
+                    "`{}` ({}) is gone and `{}` is new ({}% alike). Same table, renamed?",
+                    r.id,
+                    r.from.display(),
+                    r.to.display(),
+                    r.similarity
+                )) {
+                    decisions.renames.insert(r.id.clone(), r.to.clone());
+                    more = true;
+                }
+            }
+        } else if interactive && !plan.conflicts.is_empty() {
+            for c in &plan.conflicts {
+                if let Some(res) = ask_conflict(c) {
+                    decisions.resolutions.by_key.insert(c.key.clone(), res);
+                    more = true;
+                }
+            }
+        }
+        if !more {
+            break;
+        }
+    }
+    // unresolved conflicts need a decision: the rest applies, the exit says so
+    let failed = plan.has_errors() || !plan.conflicts.is_empty();
     if !json {
         print!("{}", plan.render());
     }

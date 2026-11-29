@@ -2,13 +2,11 @@
 //! (statically, or through the opt-in `sqlmigrate` path), then hand the
 //! result to the shared Plan engine.
 
-use std::collections::BTreeSet;
-
 use kpdb_core::baseline::{self, Baseline};
 use kpdb_core::command::Session;
 use kpdb_core::import::ReadResult;
 use kpdb_core::plan::import::passes_filters;
-use kpdb_core::plan::{Change, Plan};
+use kpdb_core::plan::{Decisions, Plan};
 use kpdb_core::{Diagnostic, Severity};
 
 use crate::{codes, collect_py_files, read, sqlmigrate, DjangoRead};
@@ -49,6 +47,17 @@ pub fn plan_source(
     session: &Session,
     name: &str,
     options: &Options,
+) -> Result<Plan, Vec<Diagnostic>> {
+    plan_source_with(session, name, options, &Decisions::default())
+}
+
+/// [`plan_source`] with the user's answers to an earlier round (accepted
+/// renames, conflict resolutions), as for any re-import.
+pub fn plan_source_with(
+    session: &Session,
+    name: &str,
+    options: &Options,
+    decisions: &Decisions,
 ) -> Result<Plan, Vec<Diagnostic>> {
     let project = session.project();
     let bad = |m: String| error(codes::BAD_SOURCE, m);
@@ -127,36 +136,21 @@ pub fn plan_source(
         None => None,
     };
 
-    // `kpdb:<id>` markers name Ids; the Plan engine reuses the Ids a
-    // Baseline lists, so they are passed as a seed Baseline.
-    let mut seeded: BTreeSet<String> = BTreeSet::new();
-    let mut seed = existing
-        .clone()
-        .unwrap_or_else(|| Baseline::new(name, &cfg.dialect));
+    // `kpdb:<id>` markers name Ids: new Objects take them as their Id.
+    let mut decisions = decisions.clone();
     for (qn, id) in &marker_ids {
-        let Some(obj) = read_result.model.find(qn) else {
-            continue;
-        };
-        let known = seed.objects.values().any(|o| &o.name == qn);
-        if known || seed.objects.contains_key(id) || !passes_filters(cfg, qn) {
-            continue;
+        if read_result.model.find(qn).is_some() && passes_filters(cfg, qn) {
+            decisions.id_hints.insert(qn.clone(), id.clone());
         }
-        seed.objects.insert(id.clone(), obj.clone());
-        seeded.insert(id.clone());
     }
-    let mut plan = kpdb_core::plan::import::plan(project, name, cfg, read_result, Some(&seed));
-    // seeds that did not become Objects are not part of what was synced
-    let added: BTreeSet<&str> = plan
-        .changes
-        .iter()
-        .filter_map(|c| match c {
-            Change::AddObject(o) => Some(o.id.as_str()),
-            _ => None,
-        })
-        .collect();
-    plan.baseline
-        .objects
-        .retain(|id, _| !seeded.contains(id) || added.contains(id.as_str()));
+    let mut plan = kpdb_core::plan::import::plan_with(
+        project,
+        name,
+        cfg,
+        read_result,
+        existing.as_ref(),
+        &decisions,
+    );
     extra.append(&mut plan.diagnostics);
     plan.diagnostics = extra;
     Ok(plan)
