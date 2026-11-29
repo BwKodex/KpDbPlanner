@@ -6,6 +6,7 @@ import type { CommandError } from "./generated/CommandError";
 import { runPerf } from "./canvas/smokePerf";
 import { CanvasView } from "./canvas/view";
 import { Editing } from "./editing";
+import { initPrint } from "./print/dialog";
 import {
   effectiveTheme,
   loadPreference,
@@ -139,6 +140,18 @@ controller.subscribe(() => {
   drawScene();
   drawStatus();
   editing.refresh();
+});
+
+// Printing (#51): its own module (print/), which adds the toolbar button.
+initPrint({
+  scene: (t) => api.scene(t),
+  tableFields: (ids) => api.tableFields(ids),
+  summary: () => controller.state.summary,
+  selectedGroup: () => {
+    const n = controller.state.scene?.nodes.find((x) => x.id === canvas.selectedId);
+    return n?.kind === "group" ? n.id : null;
+  },
+  say,
 });
 
 // Terminal panel (#52): its own module; main only wires it in.
