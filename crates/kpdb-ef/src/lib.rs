@@ -9,6 +9,7 @@
 
 mod build;
 mod source;
+pub mod sync;
 pub mod syntax;
 pub mod tools;
 
