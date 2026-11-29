@@ -94,6 +94,11 @@ fn set_hidden(
 }
 
 #[tauri::command(async)]
+fn end_drag(core: State<AppCore>) -> Reply<()> {
+    core.end_drag()
+}
+
+#[tauri::command(async)]
 fn table_fields(core: State<AppCore>, ids: Vec<String>) -> Reply<Vec<TableFields>> {
     core.table_fields(&ids)
 }
@@ -144,6 +149,7 @@ pub fn run() {
             set_collapsed,
             set_hidden,
             table_fields,
+            end_drag,
             undo,
             redo,
             save,

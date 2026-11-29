@@ -176,6 +176,38 @@ fn field_rows_load_for_many_tables_at_once_skipping_unknown_ids() {
     assert!(AppCore::new().table_fields(&ids).is_err());
 }
 
+#[test]
+fn positions_snap_to_the_8_unit_grid() {
+    let (app, _dir) = open("snap");
+    app.move_node("t0000", 13, laid(&app, "t0000").1 as i64 + 3, false)
+        .unwrap();
+    let n = node(&scene(&app), "t0000");
+    assert_eq!(n.rel_x, 16.0);
+    assert_eq!(n.rel_y % 8.0, 0.0);
+}
+
+fn laid(app: &AppCore, id: &str) -> (f64, f64) {
+    let n = node(&scene(app), id);
+    (n.rel_x, n.rel_y)
+}
+
+#[test]
+fn ending_a_drag_makes_the_next_drag_of_the_same_node_its_own_undo_step() {
+    let (app, _dir) = open("enddrag");
+    let start = laid(&app, "t0000");
+    app.move_node("t0000", 80, 80, true).unwrap();
+    app.move_node("t0000", 96, 96, true).unwrap();
+    app.end_drag().unwrap();
+    app.move_node("t0000", 160, 160, true).unwrap();
+    app.move_node("t0000", 176, 176, true).unwrap();
+    app.end_drag().unwrap();
+    assert_eq!(laid(&app, "t0000"), (176.0, 176.0));
+    app.undo().unwrap();
+    assert_eq!(laid(&app, "t0000"), (96.0, 96.0), "second drag only");
+    app.undo().unwrap();
+    assert_eq!(laid(&app, "t0000"), start);
+}
+
 fn is_inside(s: &Scene, n: &SceneNode, group: &str) -> bool {
     let mut up = n.parent.clone();
     while let Some(p) = up {

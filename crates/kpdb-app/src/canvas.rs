@@ -125,6 +125,12 @@ impl AppCore {
         })?
     }
 
+    /// The pointer was released: the next drag of the same node starts a
+    /// new undo step instead of merging into this one.
+    pub fn end_drag(&self) -> Result<(), CommandError> {
+        self.with(|s| s.end_coalescing())
+    }
+
     /// The Field rows of each Table in `ids` that exists (others are
     /// skipped). The canvas asks for the Tables in view once it is zoomed in
     /// far enough to draw Fields; it is a cache to drop on every change.
