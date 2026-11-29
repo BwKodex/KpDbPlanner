@@ -100,13 +100,23 @@ pub fn build(models: Vec<Model>, out: &mut DjangoRead) {
                     columns: vec![c.name.clone()],
                 });
             }
+            if c.index {
+                t.indexes.push(SourceIndex {
+                    name: None,
+                    columns: vec![c.name.clone()],
+                    unique: false,
+                });
+            }
         }
+        t.unique.extend(m.unique.iter().cloned());
+        t.indexes.extend(m.indexes.iter().cloned());
+        t.checks.extend(m.checks.iter().cloned());
         tables.push(t);
     }
     for (m, t) in models.iter().zip(tables) {
         out.model.objects.push(SourceObject {
             name: QualName::new(None, &m.table),
-            comment: None,
+            comment: m.comment.clone(),
             body: ObjectBody::Table(t),
         });
     }

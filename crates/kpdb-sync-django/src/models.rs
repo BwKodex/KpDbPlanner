@@ -7,6 +7,8 @@ use tree_sitter::Node;
 use crate::pyast::{self, children, expr, line, text, Py, PyCall};
 use crate::PyFile;
 
+mod class;
+
 /// A column found in a model body, before references are resolved.
 #[derive(Debug)]
 pub struct Col {
@@ -16,6 +18,7 @@ pub struct Col {
     pub column: SourceColumn,
     pub fk: Option<Relation>,
     pub unique: bool,
+    pub index: bool,
     pub line: u32,
 }
 
@@ -39,6 +42,10 @@ pub struct Model {
     pub line: u32,
     pub cols: Vec<Col>,
     pub primary_key: Vec<String>,
+    pub comment: Option<String>,
+    pub unique: Vec<SourceUnique>,
+    pub indexes: Vec<SourceIndex>,
+    pub checks: Vec<SourceCheck>,
 }
 
 /// The app label of a `models.py` (or `models/<x>.py`): its folder's name.
@@ -183,132 +190,3 @@ pub fn walk(file: &PyFile) -> (Vec<Model>, Vec<Diagnostic>) {
     (w.models, w.diagnostics)
 }
 
-impl Walk<'_> {
-    fn class(&mut self, node: Node) {
-        let src = &self.file.text;
-        let name = node
-            .child_by_field_name("name")
-            .map(|n| text(n, src).to_string())
-            .unwrap_or_default();
-        let bases: Vec<String> = node
-            .child_by_field_name("superclasses")
-            .map(|s| children(s).iter().map(|c| text(*c, src).to_string()).collect())
-            .unwrap_or_default();
-        if !is_plain_model_base(&bases) {
-            return;
-        }
-        let Some(body) = node.child_by_field_name("body") else {
-            return;
-        };
-        let mut cols = Vec::new();
-        let mut explicit_pk = Vec::new();
-        for stmt in children(body) {
-            if stmt.kind() != "expression_statement" {
-                continue;
-            }
-            let Some(assign) = children(stmt).into_iter().find(|c| c.kind() == "assignment") else {
-                continue;
-            };
-            let (Some(left), Some(right)) = (
-                assign.child_by_field_name("left"),
-                assign.child_by_field_name("right"),
-            ) else {
-                continue;
-            };
-            if left.kind() != "identifier" {
-                continue;
-            }
-            let attr = text(left, src).to_string();
-            let Py::Call(call) = expr(right, src) else {
-                continue;
-            };
-            let kind = call.func_name();
-            let relation = matches!(kind, "ForeignKey" | "OneToOneField");
-            let column = if relation {
-                Some(SourceColumn::new("integer"))
-            } else {
-                plain_column(kind, &call)
-            };
-            let Some(mut column) = column else {
-                continue;
-            };
-            let mut fk = None;
-            if relation {
-                let target = match call.args.first().or_else(|| call.kwarg("to")) {
-                    Some(Py::Str(s) | Py::Name(s)) => s.clone(),
-                    _ => String::new(),
-                };
-                let on_delete = match call.kwarg("on_delete") {
-                    Some(Py::Name(n)) => match pyast::last_segment(n) {
-                        "CASCADE" => Some("cascade"),
-                        "SET_NULL" => Some("set_null"),
-                        "SET_DEFAULT" => Some("set_default"),
-                        "RESTRICT" => Some("restrict"),
-                        _ => None,
-                    },
-                    _ => None,
-                };
-                fk = Some(Relation {
-                    target,
-                    on_delete: on_delete.map(String::from),
-                    to_field: call.kwarg("to_field").and_then(Py::as_str).map(String::from),
-                    constraint: !matches!(call.kwarg("db_constraint"), Some(Py::Bool(false))),
-                });
-            }
-            let pk = call.kwarg("primary_key").is_some_and(Py::is_true);
-            column.nullable = call.kwarg("null").is_some_and(Py::is_true);
-            column.default = call.kwarg("default").and_then(default_of);
-            let name = call.kwarg("db_column").and_then(Py::as_str).map_or_else(
-                || {
-                    if relation {
-                        format!("{attr}_id")
-                    } else {
-                        attr.clone()
-                    }
-                },
-                String::from,
-            );
-            let unique = relation && kind == "OneToOneField"
-                || call.kwarg("unique").is_some_and(Py::is_true);
-            if pk {
-                explicit_pk.push(name.clone());
-            }
-            cols.push(Col {
-                attr,
-                name,
-                column,
-                fk,
-                unique,
-                line: line(stmt),
-            });
-        }
-        if explicit_pk.is_empty() {
-            let mut id = SourceColumn::new("integer");
-            id.bits = Some(32);
-            id.identity = true;
-            id.nullable = false;
-            cols.insert(
-                0,
-                Col {
-                    attr: "id".into(),
-                    name: "id".into(),
-                    column: id,
-                    fk: None,
-                    unique: false,
-                    line: line(node),
-                },
-            );
-            explicit_pk.push("id".into());
-        }
-        let table = format!("{}_{}", self.app, name.to_lowercase());
-        self.models.push(Model {
-            app: self.app.clone(),
-            class: name,
-            table,
-            file: self.file.path.clone(),
-            line: line(node),
-            cols,
-            primary_key: explicit_pk,
-        });
-    }
-}
