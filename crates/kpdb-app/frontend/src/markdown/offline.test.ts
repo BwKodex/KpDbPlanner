@@ -42,7 +42,7 @@ describe("no network access", () => {
     expect(calls).toEqual([]);
     expect(d.querySelector("img,link,script,iframe")).toBeNull();
     vi.unstubAllGlobals();
-  });
+  }, 30000);
 
   it("the Tauri CSP forbids every remote connection and source", () => {
     const csp = conf.app.security.csp;

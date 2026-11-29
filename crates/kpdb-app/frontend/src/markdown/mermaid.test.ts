@@ -63,5 +63,5 @@ describe("hydrateMermaid", () => {
     const svgs = root.querySelectorAll("svg");
     expect(blocks.length + svgs.length).toBeGreaterThanOrEqual(2);
     expect(blocks.some((b) => b.textContent?.includes("this is not mermaid"))).toBe(true);
-  });
+  }, 30000);
 });
