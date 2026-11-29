@@ -126,7 +126,7 @@ pub(crate) fn open_split(dir: &Path, manifest_file: &str, src: &str) -> Opened {
         diags: Vec::new(),
     };
 
-    if !manifest.groups.is_empty() {
+    if let Some(first_group) = manifest.groups.keys().next().cloned() {
         let d = ld.loc.diag_in(
             0,
             Severity::Error,
@@ -134,7 +134,7 @@ pub(crate) fn open_split(dir: &Path, manifest_file: &str, src: &str) -> Opened {
             "Group directories exist, so Groups cannot also be declared in the manifest; \
              a Group is a directory with a group.toml"
                 .into(),
-            &["groups"],
+            &["groups", first_group.as_str()],
             None,
         );
         ld.diags.push(d);

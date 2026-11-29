@@ -1,0 +1,2 @@
+error[KP0124]: Group directories exist, so Groups cannot also be declared in the manifest; a Group is a directory with a group.toml
+  --> kpdb.toml:14

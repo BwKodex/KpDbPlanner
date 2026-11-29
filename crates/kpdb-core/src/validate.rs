@@ -817,9 +817,17 @@ fn walk_groups<'a>(
     seen: &mut HashSet<&'a str>,
 ) {
     for (gid, g) in groups {
+        let is_cycle = toml_path.iter().skip(1).step_by(2).any(|a| a == gid);
         toml_path.push(gid);
         cx.check_id(gid, toml_path);
-        if !seen.insert(gid) {
+        if is_cycle {
+            cx.error(
+                code::GROUP_CYCLE,
+                format!("group `{gid}` is nested inside itself; Groups form a strict tree"),
+                toml_path,
+                gid,
+            );
+        } else if !seen.insert(gid) {
             cx.error(
                 code::DUPLICATE_GROUP_ID,
                 format!("group Id `{gid}` is used more than once"),

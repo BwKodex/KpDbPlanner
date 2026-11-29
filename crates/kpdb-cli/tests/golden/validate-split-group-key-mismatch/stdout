@@ -1,0 +1,2 @@
+error[KP0122]: table `customer` says it is in group `invoicing` but is stored in Group `sales`; file location is membership
+  --> sales/group.toml:4 (customer)
