@@ -4,15 +4,24 @@
 
 use std::path::PathBuf;
 
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::dto::*;
+use crate::terminal::TerminalEvent;
+use crate::watcher::WatchEvent;
 use crate::AppCore;
 
 /// The event every window listens to: payload is a [`ChangeEvent`].
 pub const PROJECT_CHANGED: &str = "project-changed";
 /// Sent after a Project was opened or closed: payload is `ProjectSummary | null`.
 pub const PROJECT_OPENED: &str = "project-opened";
+
+/// Text a terminal printed: payload is [`TerminalOutput`].
+pub const TERMINAL_OUTPUT: &str = "terminal-output";
+/// A terminal's shell ended: payload is [`TerminalExit`].
+pub const TERMINAL_EXIT: &str = "terminal-exit";
+/// Project files changed on disk outside the app: payload is [`DiskChange`].
+pub const FILES_CHANGED: &str = "files-changed";
 
 type Reply<T> = Result<T, CommandError>;
 
@@ -27,7 +36,34 @@ fn broadcast(app: &AppHandle, ev: Reply<ChangeEvent>) -> Reply<ChangeEvent> {
 fn open_project(app: AppHandle, core: State<AppCore>, path: String) -> Reply<ProjectSummary> {
     let s = core.open_project(&PathBuf::from(path))?;
     let _ = app.emit(PROJECT_OPENED, &s);
+    watch(&app, &core);
     Ok(s)
+}
+
+/// Watch the Project folder; each batch of changes goes through the
+/// disk-change handler and is announced as `files-changed`, plus
+/// `project-changed` when the Project was reloaded. A watcher that cannot
+/// start is not fatal (the app works, edits just need a manual reload).
+fn watch(app: &AppHandle, core: &State<AppCore>) {
+    let app = app.clone();
+    let sink = std::sync::Arc::new(move |ev: WatchEvent| {
+        if let WatchEvent::Unreliable(reason) = &ev {
+            eprintln!("KPDB file watcher unreliable: {reason}"); // #32 degrades here
+        }
+        let core = app.state::<AppCore>();
+        if let Ok(change) = core.handle_disk_change() {
+            if change.files.is_empty() {
+                return;
+            }
+            if let Some(e) = &change.event {
+                let _ = app.emit(PROJECT_CHANGED, e);
+            }
+            let _ = app.emit(FILES_CHANGED, &change);
+        }
+    });
+    if let Err(e) = core.watch_project(sink) {
+        eprintln!("{}", e.diagnostics[0].message);
+    }
 }
 
 /// The Project path given on the command line, if any.
@@ -101,6 +137,57 @@ fn reload(app: AppHandle, core: State<AppCore>) -> Reply<ChangeEvent> {
     broadcast(&app, core.reload())
 }
 
+#[tauri::command(async)]
+fn open_terminal(
+    app: AppHandle,
+    core: State<AppCore>,
+    rows: u16,
+    cols: u16,
+) -> Reply<TerminalInfo> {
+    core.open_terminal(
+        rows,
+        cols,
+        std::sync::Arc::new(move |ev| match ev {
+            TerminalEvent::Output { id, data } => {
+                let _ = app.emit(TERMINAL_OUTPUT, TerminalOutput { id, data });
+            }
+            TerminalEvent::Exit { id, code } => {
+                let _ = app.emit(TERMINAL_EXIT, TerminalExit { id, code });
+            }
+        }),
+    )
+}
+
+#[tauri::command(async)]
+fn terminal_write(core: State<AppCore>, id: u32, data: String) -> Reply<()> {
+    core.terminal_write(id, &data)
+}
+
+#[tauri::command(async)]
+fn terminal_resize(core: State<AppCore>, id: u32, rows: u16, cols: u16) -> Reply<()> {
+    core.terminal_resize(id, rows, cols)
+}
+
+#[tauri::command(async)]
+fn terminal_close(core: State<AppCore>, id: u32) {
+    core.terminal_close(id);
+}
+
+#[tauri::command(async)]
+fn terminal_presets(core: State<AppCore>) -> Reply<Vec<TerminalPreset>> {
+    core.terminal_presets()
+}
+
+#[tauri::command(async)]
+fn save_terminal_preset(core: State<AppCore>, preset: TerminalPreset) -> Reply<()> {
+    core.save_terminal_preset(preset)
+}
+
+#[tauri::command(async)]
+fn delete_terminal_preset(core: State<AppCore>, name: String) -> Reply<()> {
+    core.delete_terminal_preset(&name)
+}
+
 /// Smoke test hook: with `KPDB_SMOKE` set, the frontend reports what it drew
 /// once a Project is on screen, and the app prints it and exits. Proves the
 /// webview, IPC and rendering work together without needing a display capture.
@@ -130,6 +217,13 @@ pub fn run() {
             save,
             reload,
             smoke_report,
+            open_terminal,
+            terminal_write,
+            terminal_resize,
+            terminal_close,
+            terminal_presets,
+            save_terminal_preset,
+            delete_terminal_preset,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the KpDbPlanner app");
