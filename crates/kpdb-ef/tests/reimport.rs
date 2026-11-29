@@ -1,7 +1,7 @@
 //! Re-importing an EF Source: the merge sees code changes, and never alters
 //! what the code now uses constructs of that this import cannot map.
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use kpdb_core::command::Session;
@@ -26,7 +26,7 @@ fn project(model: &str) -> PathBuf {
     dir
 }
 
-fn import_and_save(dir: &PathBuf) {
+fn import_and_save(dir: &Path) {
     let mut s = Session::open(dir).unwrap();
     let plan = plan_source(&s, "ef").unwrap();
     plan.apply(&mut s).unwrap();
