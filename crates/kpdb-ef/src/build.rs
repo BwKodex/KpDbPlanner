@@ -711,16 +711,37 @@ pub fn build(files: &[CsFile]) -> EfRead {
     } = st;
 
     let ent_names: BTreeSet<String> = ents.iter().map(|e| e.class.clone()).collect();
+    if ents.is_empty() {
+        cx.diagnostics.push(Diagnostic {
+            severity: Severity::Warning,
+            code: codes::NO_ENTITIES,
+            message: "no entity types found (no `DbSet<T>` property, `Entity<T>()` call or `IEntityTypeConfiguration<T>` class)".into(),
+            file: None,
+            line: None,
+            id_path: None,
+        });
+    }
+    let skips = unmapped_entities(&ents, &classes, &ent_names, default_schema.as_deref());
     let mut built: Vec<Built> = Vec::new();
     let mut used_enums: BTreeSet<String> = BTreeSet::new();
     for mut e in ents {
-        if e.schema.is_none() {
-            e.schema = default_schema.clone();
-        }
         let Some(c) = classes.get(&e.class) else {
             continue;
         };
-        let (table, names) = table_of(&e, c, &ent_names, &enums, &mut used_enums);
+        if let Some((code, why, line)) = skips.get(&e.class) {
+            cx.warn(
+                code,
+                format!("entity `{}` {why}; left unmapped and not imported", e.class),
+                &c.file,
+                *line,
+                None,
+            );
+            continue;
+        }
+        if e.schema.is_none() {
+            e.schema = default_schema.clone();
+        }
+        let (table, names) = table_of(&e, c, &ent_names, &enums, &mut used_enums, &classes, &mut cx);
         let name = e
             .view
             .clone()
@@ -769,6 +790,71 @@ pub fn build(files: &[CsFile]) -> EfRead {
         },
         marked: Vec::<Marked>::new(),
     }
+}
+
+/// Entities the import leaves alone, with the code, the reason and a line.
+fn unmapped_entities(
+    ents: &[EntCfg],
+    classes: &BTreeMap<String, Class>,
+    ent_names: &BTreeSet<String>,
+    default_schema: Option<&str>,
+) -> BTreeMap<String, (&'static str, String, u32)> {
+    let mut skips: BTreeMap<String, (&'static str, String, u32)> = BTreeMap::new();
+    for e in ents {
+        if let Some((code, why, line)) = &e.skip {
+            skips.insert(e.class.clone(), (code, why.clone(), *line));
+        }
+        let Some(c) = classes.get(&e.class) else {
+            continue;
+        };
+        for b in &c.bases {
+            if b.name != e.class && ent_names.contains(&b.name) {
+                skips
+                    .entry(e.class.clone())
+                    .or_insert((codes::INHERITANCE, format!("derives from `{}`", b.name), c.line));
+                let base_line = classes.get(&b.name).map_or(0, |x| x.line);
+                skips.entry(b.name.clone()).or_insert((
+                    codes::INHERITANCE,
+                    format!("is the base type of `{}`", e.class),
+                    base_line,
+                ));
+            }
+        }
+    }
+    // Table splitting: two mapped entities on one table.
+    let mut by_table: BTreeMap<(Option<String>, String), Vec<&EntCfg>> = BTreeMap::new();
+    for e in ents.iter().filter(|e| !skips.contains_key(&e.class)) {
+        let Some(c) = classes.get(&e.class) else {
+            continue;
+        };
+        let name = e
+            .view
+            .clone()
+            .or_else(|| e.table.clone())
+            .or_else(|| e.set_name.clone())
+            .unwrap_or_else(|| c.name.clone());
+        let schema = e.schema.clone().or_else(|| default_schema.map(String::from));
+        by_table.entry((schema, name)).or_default().push(e);
+    }
+    for ((_, table), group) in by_table.iter().filter(|(_, g)| g.len() > 1) {
+        for e in group {
+            let others: Vec<&str> = group
+                .iter()
+                .filter(|o| o.class != e.class)
+                .map(|o| o.class.as_str())
+                .collect();
+            let line = classes.get(&e.class).map_or(0, |c| c.line);
+            skips.insert(
+                e.class.clone(),
+                (
+                    codes::TABLE_SPLITTING,
+                    format!("shares table `{table}` with `{}` (table splitting)", others.join("`, `")),
+                    line,
+                ),
+            );
+        }
+    }
+    skips
 }
 
 /// An entity once its table is built.
@@ -845,6 +931,8 @@ fn table_of(
     ents: &BTreeSet<String>,
     enums: &BTreeMap<String, syntax::EnumDecl>,
     used_enums: &mut BTreeSet<String>,
+    classes: &BTreeMap<String, Class>,
+    cx: &mut Cx,
 ) -> (SourceTable, BTreeMap<String, String>) {
     let mut t = SourceTable::default();
     let mut names: BTreeMap<String, String> = BTreeMap::new();
@@ -855,6 +943,35 @@ fn table_of(
             continue;
         }
         let Some(col) = column(p, c, cfg, enums) else {
+            let owned = e.owned.iter().any(|(n, _)| n == &p.name)
+                || p.attrs.iter().any(|a| a.name == "ComplexType")
+                || [&p.ty.name]
+                    .into_iter()
+                    .chain(element_of(&p.ty).map(|t| &t.name))
+                    .any(|t| classes.contains_key(t) && !ents.contains(t));
+            if owned {
+                cx.warn(
+                    codes::OWNED,
+                    format!(
+                        "property `{}.{}` is an owned or complex type; not imported",
+                        c.name, p.name
+                    ),
+                    &c.file,
+                    p.line,
+                    None,
+                );
+            } else {
+                cx.warn(
+                    codes::UNMAPPED_TYPE,
+                    format!(
+                        "property `{}.{}` has type `{}`, which the model cannot express; not imported",
+                        c.name, p.name, p.ty.name
+                    ),
+                    &c.file,
+                    p.line,
+                    None,
+                );
+            }
             continue;
         };
         if col.ty == "enum" {
@@ -1104,6 +1221,16 @@ fn resolve_foreign_keys(
             continue;
         };
         let Some(&pi) = index.get(&d.principal) else {
+            cx.warn(
+                codes::UNSUPPORTED,
+                format!(
+                    "foreign key from `{}` to `{}` is not imported: `{}` is unmapped",
+                    d.dependent, d.principal, d.principal
+                ),
+                &classes[&d.dependent].file,
+                d.line,
+                None,
+            );
             continue;
         };
         let file = classes[&d.dependent].file.clone();
