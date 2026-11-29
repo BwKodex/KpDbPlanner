@@ -1,13 +1,13 @@
 //! From parsed classes to a [`SourceModel`]: which classes are entities,
 //! what the attributes and the fluent configuration say about them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use kpdb_core::import::model::*;
 use kpdb_core::import::ReadResult;
 use kpdb_core::{Diagnostic, Severity};
 
-use crate::syntax::{Attr, Class, Prop, Value};
+use crate::syntax::{Attr, Class, Prop, TypeRef, Value};
 use crate::{codes, syntax, CsFile, EfRead, Marked};
 
 struct Cx {
@@ -110,6 +110,26 @@ struct EntCfg {
     indexes: Vec<IdxCfg>,
     checks: Vec<SourceCheck>,
     props: BTreeMap<String, PropCfg>,
+    rels: Vec<RelCfg>,
+}
+
+/// `HasOne(..)` / `HasMany(..)` and what follows it.
+#[derive(Default)]
+struct RelCfg {
+    many: bool,
+    nav: Option<String>,
+    /// `HasOne<T>()`
+    target: Option<String>,
+    inverse: Option<String>,
+    many_to_many: bool,
+    fk: Vec<String>,
+    /// `HasForeignKey<T>`: the dependent type.
+    fk_type: Option<String>,
+    principal: Vec<String>,
+    name: Option<String>,
+    on_delete: Option<String>,
+    required: Option<bool>,
+    line: u32,
 }
 
 fn int(v: &Value) -> Option<u32> {
@@ -142,6 +162,7 @@ impl EntCfg {
             indexes: Vec::new(),
             checks: Vec::new(),
             props: BTreeMap::new(),
+            rels: Vec::new(),
         }
     }
 
@@ -256,6 +277,7 @@ enum Cursor {
     Entity,
     Prop(String),
     Index(usize),
+    Rel(usize),
     Other,
 }
 
@@ -396,6 +418,17 @@ impl St<'_> {
                         None => Cursor::Other,
                     };
                 }
+                "HasOne" | "HasMany" => {
+                    let many = l.name == "HasMany";
+                    self.ents[i].rels.push(RelCfg {
+                        many,
+                        nav: members(a).into_iter().next(),
+                        target: l.generic.first().map(|t| t.name.clone()),
+                        line: l.line,
+                        ..RelCfg::default()
+                    });
+                    cur = Cursor::Rel(self.ents[i].rels.len() - 1);
+                }
                 "HasComment" => {
                     let c = a.first().and_then(Value::as_str).map(String::from);
                     match &cur {
@@ -407,6 +440,33 @@ impl St<'_> {
                     Cursor::Prop(p) => {
                         let p = p.clone();
                         self.prop_call(i, &p, l);
+                    }
+                    Cursor::Rel(x) => {
+                        let r = &mut self.ents[i].rels[*x];
+                        match l.name.as_str() {
+                            "WithOne" => r.inverse = members(a).into_iter().next(),
+                            "WithMany" => {
+                                r.inverse = members(a).into_iter().next();
+                                r.many_to_many = r.many;
+                            }
+                            "HasForeignKey" => {
+                                r.fk = members(a);
+                                r.fk_type = l.generic.first().map(|t| t.name.clone());
+                            }
+                            "HasPrincipalKey" => r.principal = members(a),
+                            "HasConstraintName" => {
+                                r.name = a.first().and_then(Value::as_str).map(String::from)
+                            }
+                            "IsRequired" => {
+                                r.required = Some(!matches!(a.first(), Some(Value::Bool(false))))
+                            }
+                            "OnDelete" => {
+                                if let Some(Value::Ident(b)) = a.first() {
+                                    r.on_delete = Some(b.rsplit('.').next().unwrap_or(b).to_string());
+                                }
+                            }
+                            _ => {}
+                        }
                     }
                     Cursor::Index(x) => {
                         let ix = &mut self.ents[i].indexes[*x];
@@ -526,27 +586,39 @@ pub fn build(files: &[CsFile]) -> EfRead {
         ..
     } = st;
 
-    let mut model = SourceModel::default();
+    let ent_names: BTreeSet<String> = ents.iter().map(|e| e.class.clone()).collect();
+    let mut built: Vec<Built> = Vec::new();
     for mut e in ents {
         if e.schema.is_none() {
             e.schema = default_schema.clone();
         }
-        let e = &e;
         let Some(c) = classes.get(&e.class) else {
             continue;
         };
+        let (table, names) = table_of(&e, c, &ent_names);
         let name = e
             .table
             .clone()
             .or_else(|| e.set_name.clone())
             .unwrap_or_else(|| c.name.clone());
-        model.objects.push(SourceObject {
-            name: QualName {
+        built.push(Built {
+            qual: QualName {
                 schema: e.schema.clone(),
                 name,
             },
             comment: e.comment.clone(),
-            body: ObjectBody::Table(table_of(e, c)),
+            table,
+            names,
+            cfg: e,
+        });
+    }
+    resolve_foreign_keys(&mut built, &classes, &ent_names, &mut cx);
+    let mut model = SourceModel::default();
+    for b in built {
+        model.objects.push(SourceObject {
+            name: b.qual,
+            comment: b.comment,
+            body: ObjectBody::Table(b.table),
         });
     }
     EfRead {
@@ -558,6 +630,67 @@ pub fn build(files: &[CsFile]) -> EfRead {
     }
 }
 
+/// An entity once its table is built.
+struct Built {
+    cfg: EntCfg,
+    qual: QualName,
+    comment: Option<String>,
+    table: SourceTable,
+    /// Property to column name.
+    names: BTreeMap<String, String>,
+}
+
+/// The collection types a navigation can use, and their element type.
+fn element_of(ty: &TypeRef) -> Option<&TypeRef> {
+    const COLLECTIONS: [&str; 9] = [
+        "ICollection",
+        "List",
+        "IList",
+        "IEnumerable",
+        "HashSet",
+        "ISet",
+        "Collection",
+        "IReadOnlyCollection",
+        "IReadOnlyList",
+    ];
+    (COLLECTIONS.contains(&ty.name.as_str()) && ty.args.len() == 1).then(|| &ty.args[0])
+}
+
+fn is_navigation(p: &Prop, ents: &BTreeSet<String>) -> bool {
+    ents.contains(&p.ty.name) || element_of(&p.ty).is_some_and(|e| ents.contains(&e.name))
+}
+
+/// The key properties of an entity: configured, or by convention.
+fn key_props(e: &EntCfg, c: &Class) -> Vec<String> {
+    if let Some(p) = &e.pk {
+        return p.clone();
+    }
+    if e.keyless {
+        return vec![];
+    }
+    let mapped = |p: &&Prop| p.public && !p.is_static && p.mappable;
+    let explicit: Vec<String> = c
+        .props
+        .iter()
+        .filter(mapped)
+        .filter(|p| e.props.get(&p.name).is_some_and(|c| c.key))
+        .map(|p| p.name.clone())
+        .collect();
+    if !explicit.is_empty() {
+        return explicit;
+    }
+    let by_name = format!("{}id", c.name.to_lowercase());
+    c.props
+        .iter()
+        .filter(mapped)
+        .find(|p| {
+            let l = p.name.to_lowercase();
+            l == "id" || l == by_name
+        })
+        .map(|p| vec![p.name.clone()])
+        .unwrap_or_default()
+}
+
 fn column_name(e: &EntCfg, p: &Prop) -> String {
     e.props
         .get(&p.name)
@@ -565,48 +698,33 @@ fn column_name(e: &EntCfg, p: &Prop) -> String {
         .unwrap_or_else(|| p.name.clone())
 }
 
-fn table_of(e: &EntCfg, c: &Class) -> SourceTable {
+fn table_of(
+    e: &EntCfg,
+    c: &Class,
+    ents: &BTreeSet<String>,
+) -> (SourceTable, BTreeMap<String, String>) {
     let mut t = SourceTable::default();
-    let mut names: BTreeMap<&str, String> = BTreeMap::new();
-    let mut keyed: Vec<&str> = Vec::new();
+    let mut names: BTreeMap<String, String> = BTreeMap::new();
     let empty = PropCfg::default();
     for p in &c.props {
         let cfg = e.props.get(&p.name).unwrap_or(&empty);
-        if !p.public || p.is_static || !p.mappable || cfg.ignored {
+        if !p.public || p.is_static || !p.mappable || cfg.ignored || is_navigation(p, ents) {
             continue;
         }
         let Some(col) = column(p, c, cfg) else {
             continue;
         };
         let cname = column_name(e, p);
-        let lower = p.name.to_lowercase();
-        if cfg.key || (lower == "id" || lower == format!("{}id", c.name.to_lowercase())) {
-            keyed.push(&p.name);
-        }
-        names.insert(&p.name, cname.clone());
+        names.insert(p.name.clone(), cname.clone());
         t.columns.insert(cname, col);
     }
-    let pk: Vec<&str> = match &e.pk {
-        Some(p) => p.iter().map(String::as_str).collect(),
-        None if e.keyless => vec![],
-        None => {
-            let explicit: Vec<&str> = keyed
-                .iter()
-                .copied()
-                .filter(|k| e.props.get(*k).is_some_and(|c| c.key))
-                .collect();
-            if explicit.is_empty() {
-                keyed.iter().take(1).copied().collect()
-            } else {
-                explicit
-            }
-        }
-    };
+    let pk = key_props(e, c);
     t.primary_key = pk.iter().filter_map(|p| names.get(p).cloned()).collect();
-    for k in &t.primary_key {
-        let prop = names.iter().find(|(_, c)| *c == k).map(|(p, _)| *p);
-        let generated = prop.and_then(|p| e.props.get(p)).and_then(|c| c.generated);
-        let col = t.columns.get_mut(k).expect("pk column");
+    for p in &pk {
+        let generated = e.props.get(p).and_then(|c| c.generated);
+        let Some(col) = names.get(p).and_then(|n| t.columns.get_mut(n)) else {
+            continue;
+        };
         col.nullable = false;
         if pk.len() == 1 && col.ty == "integer" && generated != Some(Generated::Never) {
             col.identity = true;
@@ -615,12 +733,16 @@ fn table_of(e: &EntCfg, c: &Class) -> SourceTable {
     for i in &e.indexes {
         t.indexes.push(SourceIndex {
             name: i.name.clone(),
-            columns: i.props.iter().filter_map(|p| names.get(p.as_str()).cloned()).collect(),
+            columns: i
+                .props
+                .iter()
+                .filter_map(|p| names.get(p.as_str()).cloned())
+                .collect(),
             unique: i.unique,
         });
     }
     t.checks.extend(e.checks.iter().cloned());
-    t
+    (t, names)
 }
 
 fn column(p: &Prop, c: &Class, cfg: &PropCfg) -> Option<SourceColumn> {
@@ -645,4 +767,262 @@ fn column(p: &Prop, c: &Class, cfg: &PropCfg) -> Option<SourceColumn> {
     col.native = cfg.native.clone();
     col.comment = cfg.comment.clone();
     Some(col)
+}
+
+/// A foreign key as the code says it, before columns are looked up.
+struct FkDef {
+    dependent: String,
+    /// The navigation on the dependent that points at the principal.
+    nav: Option<String>,
+    principal: String,
+    fk: Vec<String>,
+    principal_props: Vec<String>,
+    name: Option<String>,
+    on_delete: Option<String>,
+    required: Option<bool>,
+    line: u32,
+}
+
+fn delete_action(behavior: &str) -> Option<&'static str> {
+    Some(match behavior {
+        "Cascade" | "ClientCascade" => "cascade",
+        "Restrict" => "restrict",
+        "SetNull" => "set_null",
+        "NoAction" | "ClientSetNull" | "ClientNoAction" => "no_action",
+        _ => return None,
+    })
+}
+
+fn resolve_foreign_keys(
+    built: &mut [Built],
+    classes: &BTreeMap<String, Class>,
+    ent_names: &BTreeSet<String>,
+    cx: &mut Cx,
+) {
+    let index: BTreeMap<String, usize> = built
+        .iter()
+        .enumerate()
+        .map(|(i, b)| (b.cfg.class.clone(), i))
+        .collect();
+    let nav_target = |class: &str, nav: &str| -> Option<(String, bool)> {
+        let p = classes.get(class)?.props.iter().find(|p| p.name == nav)?;
+        match element_of(&p.ty) {
+            Some(e) => Some((e.name.clone(), true)),
+            None => Some((p.ty.name.clone(), false)),
+        }
+    };
+    let mut m2m: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut defs: Vec<FkDef> = Vec::new();
+
+    // Fluent relationships.
+    for b in built.iter() {
+        let e = &b.cfg;
+        let loc = classes[&e.class].file.clone();
+        for r in &e.rels {
+            if r.many_to_many {
+                let other = r
+                    .nav
+                    .as_deref()
+                    .and_then(|n| nav_target(&e.class, n))
+                    .map(|t| t.0)
+                    .unwrap_or_else(|| "?".into());
+                let pair = (e.class.clone().min(other.clone()), e.class.clone().max(other.clone()));
+                if m2m.insert(pair) {
+                    cx.warn(
+                        codes::UNSUPPORTED,
+                        format!(
+                            "many-to-many between `{}` and `{other}` (implicit join table) is not imported",
+                            e.class
+                        ),
+                        &loc,
+                        r.line,
+                        None,
+                    );
+                }
+                continue;
+            }
+            let target = r
+                .nav
+                .as_deref()
+                .and_then(|n| nav_target(&e.class, n))
+                .map(|t| t.0)
+                .or_else(|| r.target.clone());
+            let Some(target) = target else { continue };
+            let (dependent, principal, nav) = if r.many {
+                (target, e.class.clone(), r.inverse.clone())
+            } else if r.fk_type.as_deref().is_some_and(|t| t != e.class && t == target) {
+                (target, e.class.clone(), r.inverse.clone())
+            } else {
+                (e.class.clone(), target, r.nav.clone())
+            };
+            defs.push(FkDef {
+                dependent,
+                nav,
+                principal,
+                fk: r.fk.clone(),
+                principal_props: r.principal.clone(),
+                name: r.name.clone(),
+                on_delete: r.on_delete.clone(),
+                required: r.required,
+                line: r.line,
+            });
+        }
+    }
+
+    // Navigations by attribute and convention.
+    for b in built.iter() {
+        let c = &classes[&b.cfg.class];
+        for p in &c.props {
+            let ref_target = ent_names.contains(&p.ty.name).then(|| p.ty.name.clone());
+            let Some(principal) = ref_target else {
+                if let Some(el) = element_of(&p.ty).filter(|e| ent_names.contains(&e.name)) {
+                    // both sides collections: many-to-many
+                    let back = classes
+                        .get(&el.name)
+                        .is_some_and(|o| o.props.iter().any(|q| element_of(&q.ty).is_some_and(|x| x.name == c.name)));
+                    let pair = (c.name.clone().min(el.name.clone()), c.name.clone().max(el.name.clone()));
+                    if back && m2m.insert(pair) {
+                        cx.warn(
+                            codes::UNSUPPORTED,
+                            format!(
+                                "many-to-many between `{}` and `{}` (implicit join table) is not imported",
+                                c.name, el.name
+                            ),
+                            &c.file,
+                            p.line,
+                            None,
+                        );
+                    }
+                }
+                continue;
+            };
+            if !p.public || p.is_static {
+                continue;
+            }
+            if b.cfg.props.get(&p.name).is_some_and(|x| x.ignored) {
+                continue;
+            }
+            let covered = defs
+                .iter()
+                .position(|d| d.dependent == c.name && d.nav.as_deref() == Some(&p.name));
+            match covered {
+                Some(_) => {}
+                None => {
+                    let mut fk = Vec::new();
+                    for a in p.attrs.iter().filter(|a| a.name == "ForeignKey") {
+                        if let Some(Value::Str(s)) = a.args.first() {
+                            fk = s.split(',').map(|x| x.trim().to_string()).collect();
+                        }
+                    }
+                    if fk.is_empty() {
+                        // [ForeignKey("Nav")] on a key property
+                        for q in &c.props {
+                            for a in q.attrs.iter().filter(|a| a.name == "ForeignKey") {
+                                if a.args.first().and_then(Value::as_str) == Some(p.name.as_str()) {
+                                    fk.push(q.name.clone());
+                                }
+                            }
+                        }
+                    }
+                    defs.push(FkDef {
+                        dependent: c.name.clone(),
+                        nav: Some(p.name.clone()),
+                        principal,
+                        fk,
+                        principal_props: vec![],
+                        name: None,
+                        on_delete: None,
+                        required: None,
+                        line: p.line,
+                    });
+                }
+            }
+        }
+    }
+
+    // Look up the columns.
+    for d in defs {
+        let Some(&di) = index.get(&d.dependent) else {
+            continue;
+        };
+        let Some(&pi) = index.get(&d.principal) else {
+            continue;
+        };
+        let file = classes[&d.dependent].file.clone();
+        let mut fk = d.fk.clone();
+        if fk.is_empty() {
+            let pk = key_props(&built[pi].cfg, &classes[&d.principal]);
+            let nav = d.nav.clone().unwrap_or_default();
+            let mut cands = vec![format!("{nav}Id"), format!("{}Id", d.principal)];
+            for k in &pk {
+                cands.push(format!("{nav}{k}"));
+                cands.push(format!("{}{k}", d.principal));
+                cands.push(k.clone());
+            }
+            let own_key = key_props(&built[di].cfg, &classes[&d.dependent]);
+            let found = cands
+                .iter()
+                .find(|c| built[di].names.contains_key(*c) && !(own_key.contains(c) && pk.contains(c)));
+            match found {
+                Some(f) => fk = vec![f.clone()],
+                _ => {
+                    cx.warn(
+                        codes::SHADOW_KEY,
+                        format!(
+                            "navigation `{}.{nav}` to `{}` has no foreign key property (EF would add a shadow column); not imported",
+                            d.dependent, d.principal
+                        ),
+                        &file,
+                        d.line,
+                        None,
+                    );
+                    continue;
+                }
+            }
+        }
+        let cols: Option<Vec<String>> = fk
+            .iter()
+            .map(|p| built[di].names.get(p).cloned())
+            .collect();
+        let pcols: Option<Vec<String>> = d
+            .principal_props
+            .iter()
+            .map(|p| built[pi].names.get(p).cloned())
+            .collect();
+        let (Some(cols), Some(pcols)) = (cols, pcols) else {
+            cx.warn(
+                codes::UNKNOWN_MEMBER,
+                format!(
+                    "foreign key of `{}` names a property `{}` or `{}` does not define; dropped",
+                    d.dependent, d.dependent, d.principal
+                ),
+                &file,
+                d.line,
+                None,
+            );
+            continue;
+        };
+        let nullable = cols.iter().any(|c| {
+            built[di]
+                .table
+                .columns
+                .get(c)
+                .is_some_and(|c| c.nullable)
+        });
+        let required = d.required.unwrap_or(!nullable);
+        let on_delete = d
+            .on_delete
+            .as_deref()
+            .and_then(delete_action)
+            .unwrap_or(if required { "cascade" } else { "no_action" });
+        let references = built[pi].qual.clone();
+        built[di].table.foreign_keys.push(SourceForeignKey {
+            name: d.name,
+            columns: cols,
+            references,
+            references_columns: pcols,
+            on_delete: Some(on_delete.to_string()),
+            on_update: None,
+        });
+    }
 }
