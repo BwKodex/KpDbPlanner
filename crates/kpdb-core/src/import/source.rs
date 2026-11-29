@@ -10,7 +10,7 @@ use super::{codes, ReadResult, SqlFile};
 use crate::baseline::{self, Baseline};
 use crate::command::Session;
 use crate::diagnostic::{Diagnostic, Severity};
-use crate::plan::Plan;
+use crate::plan::{Decisions, Plan};
 
 /// A dialect's DDL reader.
 pub type DdlReader = fn(&[SqlFile]) -> ReadResult;
@@ -65,6 +65,16 @@ fn sql_files(path: &Path) -> std::io::Result<Vec<PathBuf>> {
 /// Source's files; writes nothing. `Err` holds Diagnostics when the Source
 /// cannot be used at all; per-statement problems are in the Plan's report.
 pub fn plan_source(session: &Session, name: &str) -> Result<Plan, Vec<Diagnostic>> {
+    plan_source_with(session, name, &Decisions::default())
+}
+
+/// [`plan_source`] with the user's answers to an earlier round: accepted
+/// renames and conflict resolutions.
+pub fn plan_source_with(
+    session: &Session,
+    name: &str,
+    decisions: &Decisions,
+) -> Result<Plan, Vec<Diagnostic>> {
     let project = session.project();
     let Some(cfg) = project.manifest.sources.get(name) else {
         let known: Vec<&str> = project
@@ -142,7 +152,14 @@ pub fn plan_source(session: &Session, name: &str) -> Result<Plan, Vec<Diagnostic
         },
         None => None,
     };
-    let mut plan = crate::plan::import::plan(project, name, cfg, read(&files), existing.as_ref());
+    let mut plan = crate::plan::import::plan_with(
+        project,
+        name,
+        cfg,
+        read(&files),
+        existing.as_ref(),
+        decisions,
+    );
     extra.append(&mut plan.diagnostics);
     plan.diagnostics = extra;
     Ok(plan)

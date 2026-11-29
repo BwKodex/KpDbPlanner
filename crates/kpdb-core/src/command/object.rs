@@ -69,7 +69,7 @@ impl ObjectAttr {
 }
 
 /// The kind and Group of the Object `id`.
-pub(super) fn locate(m: &Manifest, id: &str) -> Option<(ObjectKind, Option<String>)> {
+pub(crate) fn locate(m: &Manifest, id: &str) -> Option<(ObjectKind, Option<String>)> {
     let kind = m.objects().into_iter().find(|(i, _)| *i == id)?.1;
     let group = match kind {
         ObjectKind::Table => m.tables[id].group.clone(),
