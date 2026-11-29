@@ -6,14 +6,21 @@ import type { ChangeEvent } from "./generated/ChangeEvent";
 import type { ObjectDetails } from "./generated/ObjectDetails";
 import type { ProjectSummary } from "./generated/ProjectSummary";
 import type { Scene } from "./generated/Scene";
+import type { SceneUpdate } from "./generated/SceneUpdate";
 import type { Status } from "./generated/Status";
+import { mark, resetMarks } from "./perfMarks";
+import { applyUpdate, type Held } from "./sceneDelta";
 import type { ThemeName } from "./generated/ThemeName";
 
 /** The read side of the IPC surface (the edit commands are in `api.ts`). */
 export interface Api {
   openProject(path: string): Promise<ProjectSummary>;
   summary(): Promise<ProjectSummary>;
-  scene(theme: ThemeName): Promise<Scene>;
+  /**
+   * The scene as an update to the one held (`have` is its serial, `null` to
+   * start over): a delta of the changed nodes, or the whole scene.
+   */
+  sceneUpdate(theme: ThemeName, have: number | null): Promise<SceneUpdate>;
   objectDetails(id: string): Promise<ObjectDetails>;
 }
 
@@ -31,6 +38,11 @@ export class Controller {
   private listeners = new Set<() => void>();
   private sceneLoad: Promise<void> | null = null;
   private sceneStale = false;
+  /** The scene in `state.scene` and the serial the core knows it by. */
+  private held: Held | null = null;
+  /** Ask for a full scene next time (opened, reset, other theme): the delta cache may be stale. */
+  private startOver = true;
+  private sceneRevision = 0;
 
   constructor(
     private api: Api,
@@ -47,8 +59,14 @@ export class Controller {
   }
 
   async open(path: string): Promise<void> {
+    resetMarks();
+    mark("open:start");
     const summary = await this.api.openProject(path);
+    mark("open:summary");
     this.revision = 0;
+    this.sceneRevision = 0;
+    this.held = null;
+    this.startOver = true;
     this.selected = null;
     this.state = { summary, scene: null, details: null, status: summary.status };
     await this.refreshScene();
@@ -56,6 +74,7 @@ export class Controller {
 
   async setTheme(theme: ThemeName): Promise<void> {
     this.theme = theme;
+    this.startOver = true;
     if (this.state.summary) await this.refreshScene();
   }
 
@@ -70,6 +89,7 @@ export class Controller {
     this.revision = ev.revision;
     this.state = { ...this.state, status: ev.status };
     if (ev.reset) {
+      this.startOver = true;
       this.state = { ...this.state, summary: await this.api.summary() };
     }
     await this.refreshScene();
@@ -91,14 +111,40 @@ export class Controller {
     this.sceneLoad = (async () => {
       do {
         this.sceneStale = false;
-        const scene = await this.api.scene(this.theme);
-        this.state = { ...this.state, scene };
+        const revision = this.revision;
+        let next = await this.fetchScene();
+        if (!next) next = await this.fetchScene(true); // a delta that does not apply: start over
+        if (!next) throw new Error("the core sent a delta in reply to a request for a full scene");
+        this.held = next;
+        this.sceneRevision = revision;
+        this.state = { ...this.state, scene: next.scene };
+        mark("open:scene");
         this.notify();
       } while (this.sceneStale);
     })().finally(() => {
       this.sceneLoad = null;
     });
     return this.sceneLoad;
+  }
+
+  private async fetchScene(forceFull = false): Promise<Held | null> {
+    const full = forceFull || this.startOver || this.held === null;
+    this.startOver = false;
+    const update = await this.api.sceneUpdate(this.theme, full ? null : this.held!.serial);
+    return applyUpdate(full ? null : this.held, update);
+  }
+
+  /** Resolves once the scene shown reflects change events up to `revision` (the perf measurement waits on this). */
+  whenSceneAt(revision: number): Promise<void> {
+    if (this.sceneRevision >= revision) return Promise.resolve();
+    return new Promise((resolve) => {
+      const off = this.subscribe(() => {
+        if (this.sceneRevision >= revision) {
+          off();
+          resolve();
+        }
+      });
+    });
   }
 
   private async refreshDetails(): Promise<void> {

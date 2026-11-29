@@ -4,6 +4,7 @@ import { initArrange } from "./arrange";
 import { initTerminalPanel } from "./terminal/panel";
 import { initPlansUi } from "./plans/ui";
 import { Controller } from "./controller";
+import { mark } from "./perfMarks";
 import type { CommandError } from "./generated/CommandError";
 import { runPerf } from "./canvas/smokePerf";
 import { CanvasView } from "./canvas/view";
@@ -137,11 +138,12 @@ function drawScene() {
     fitOnNextScene = false;
     canvas.fit();
   } else canvas.sceneChanged();
+  if (scene) mark("open:drawn");
   if (viewSwitch.mode === "drilldown" && controller.state.summary) void run(drill.refresh());
   if (scene && scene.nodes.length > 0 && !perfStarted) {
     perfStarted = true;
     api.smokeMode().then((m) => {
-      if (m === "perf") void runPerf(canvas, scene, api, { w: wrap.clientWidth, h: wrap.clientHeight });
+      if (m === "perf") void runPerf(canvas, scene, api, controller, { w: wrap.clientWidth, h: wrap.clientHeight });
     });
   }
   if (scene && scene.nodes.length > 0) {

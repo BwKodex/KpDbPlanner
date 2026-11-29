@@ -16,8 +16,12 @@ use std::path::Path;
 /// they were chosen.
 pub const OPEN_BUDGET_MS: u128 = 2_000;
 pub const APPLY_BUDGET_MS: u128 = 50;
-/// Gate for commands that resolve a whole Layout; see `main.rs`.
-pub const LAYOUT_BUDGET_MS: u128 = 2 * APPLY_BUDGET_MS;
+/// Gate for commands that touch a whole Layout (a drag step, collapsing a
+/// Group, moving one Object between Groups); see `main.rs`.
+pub const LAYOUT_BUDGET_MS: u128 = APPLY_BUDGET_MS;
+/// Gate for bulk commands that move many Objects or Groups while a Layout
+/// exists (20 Tables, or the 125 Tables of a deleted Group); see `main.rs`.
+pub const BULK_LAYOUT_BUDGET_MS: u128 = 125;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Shape {

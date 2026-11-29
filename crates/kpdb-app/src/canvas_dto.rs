@@ -6,7 +6,7 @@ use ts_rs::TS;
 
 /// A Group or Object the Layout hides: listed so the user can unhide it
 /// (hidden nodes are not in the scene's drawn nodes).
-#[derive(Debug, Clone, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 pub struct HiddenItem {
     pub id: String,
     /// `group` or an Object kind.
@@ -15,7 +15,7 @@ pub struct HiddenItem {
 }
 
 /// A relationship the canvas can draw between two drawn Objects.
-#[derive(Debug, Clone, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 pub struct SceneLink {
     /// The referencing Object: the Table holding the foreign key, the view,
     /// the trigger.
@@ -31,4 +31,61 @@ pub struct SceneLink {
 pub struct TableFields {
     pub id: String,
     pub fields: Vec<crate::dto::FieldRow>,
+}
+
+/// The reply to `scene_update` (ADR 0010): the whole scene, or only the nodes
+/// that changed since the scene the frontend already holds. The frontend
+/// applies it to a cache the controller owns; it is never a second model, and
+/// a full scene replaces the cache outright.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SceneUpdate {
+    /// The whole scene. `serial` names it for the next request.
+    Full {
+        serial: u32,
+        scene: crate::dto::Scene,
+    },
+    /// The scene `base` with `nodes` replaced by these versions (by Id);
+    /// everything else, including the order of the nodes, the hidden list,
+    /// the links, the label colour and the Layout name, is unchanged. Sent
+    /// only when the set of drawn nodes is the same as in `base`.
+    Delta {
+        base: u32,
+        serial: u32,
+        nodes: Vec<crate::dto::SceneNode>,
+    },
+}
+
+impl SceneUpdate {
+    /// Apply this update to the scene the frontend holds (`current`, which
+    /// came with serial `held`) and return the new scene and its serial.
+    /// Fails when a delta does not apply to what is held: the caller then
+    /// asks again without a serial and gets a full scene. This is the
+    /// reference for the TypeScript `applyUpdate`.
+    pub fn apply_to(
+        self,
+        current: Option<crate::dto::Scene>,
+        held: Option<u32>,
+    ) -> Result<(crate::dto::Scene, u32), String> {
+        match self {
+            SceneUpdate::Full { serial, scene } => Ok((scene, serial)),
+            SceneUpdate::Delta {
+                base,
+                serial,
+                nodes,
+            } => {
+                let mut scene = current.ok_or("a delta needs a scene to apply to")?;
+                if held != Some(base) {
+                    return Err(format!("delta is for scene {base}, held {held:?}"));
+                }
+                for n in nodes {
+                    match scene.nodes.iter_mut().find(|o| o.id == n.id) {
+                        Some(slot) => *slot = n,
+                        None => return Err(format!("delta names unknown node `{}`", n.id)),
+                    }
+                }
+                Ok((scene, serial))
+            }
+        }
+    }
 }

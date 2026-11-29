@@ -25,10 +25,11 @@
 //! [`Resolved`] arrangement. It never fails: a Layout that does not parse
 //! degrades to full auto-placement plus a Diagnostic.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use indexmap::IndexMap;
 use serde::Deserialize;
@@ -563,23 +564,42 @@ fn ceil_sqrt(n: usize) -> usize {
 /// Arrange `project` with the Layout `name`, whose file holds `text` (`None`
 /// when there is no such file: everything is auto-placed).
 pub fn resolve(project: &Project, name: Option<&str>, text: Option<&str>) -> Resolved {
-    let mut diagnostics = Vec::new();
-    let mut file = LayoutFile::default();
-    if let (Some(n), Some(t)) = (name, text) {
-        match parse(&path_of(n), t) {
-            Ok(f) => file = f,
-            Err(d) => diagnostics.push(d),
-        }
+    match (name, text) {
+        (Some(n), Some(t)) => resolve_parsed(project, name, &parse(&path_of(n), t)),
+        _ => resolve_parsed(project, name, &Ok(LayoutFile::default())),
     }
+}
+
+/// [`resolve`] with the Layout file already parsed (parsing a 5,000-entry
+/// Layout costs about as much as arranging it, so callers that resolve the
+/// same text again and again parse it once). A parse error gives
+/// auto-placement and that Diagnostic, exactly as `resolve` does.
+pub fn resolve_parsed(
+    project: &Project,
+    name: Option<&str>,
+    parsed: &Result<LayoutFile, Diagnostic>,
+) -> Resolved {
+    let mut diagnostics = Vec::new();
+    let empty = LayoutFile::default();
+    let file = match parsed {
+        Ok(f) => f,
+        Err(d) => {
+            diagnostics.push(d.clone());
+            &empty
+        }
+    };
     let m = &project.manifest;
     let mut kids = BTreeMap::new();
     collect_groups(&m.groups, None, &mut kids);
+    // asked once per Object: a set, not a scan of every Group (5,000 x 250)
+    let group_ids: std::collections::HashSet<String> = kids
+        .values()
+        .flatten()
+        .filter(|(_, k)| *k == NodeKind::Group)
+        .map(|(gid, _)| gid.clone())
+        .collect();
     for (id, kind) in m.objects() {
-        let parent = object_group(m, id, kind).filter(|g| {
-            kids.values()
-                .flatten()
-                .any(|(gid, k)| gid == g && *k == NodeKind::Group)
-        });
+        let parent = object_group(m, id, kind).filter(|g| group_ids.contains(g));
         kids.entry(parent)
             .or_insert_with(Vec::new)
             .push((id.to_string(), NodeKind::Object(kind)));
@@ -601,6 +621,43 @@ pub fn resolve(project: &Project, name: Option<&str>, text: Option<&str>) -> Res
         layout: name.map(String::from),
         nodes,
         diagnostics,
+    }
+}
+
+// ------------------------------------------------------------- parse cache
+
+/// The parsed form of the Layout file that was parsed last, kept between
+/// calls. Parsing a 5,000-entry Layout takes about 7 ms, as long as
+/// arranging it, and the canvas asks for the arranged Layout on every
+/// change; a hit costs one comparison of the text (a few microseconds).
+/// Holds one file: the active Layout is the only one the canvas draws.
+#[derive(Default)]
+pub struct LayoutCache {
+    slot: Mutex<Option<CacheEntry>>,
+}
+
+struct CacheEntry {
+    path: String,
+    text: String,
+    parsed: Arc<Result<LayoutFile, Diagnostic>>,
+}
+
+impl LayoutCache {
+    /// [`parse`], remembered for the next call with the same `path` and `text`.
+    pub fn parse(&self, path: &str, text: &str) -> Arc<Result<LayoutFile, Diagnostic>> {
+        let mut slot = self.slot.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(e) = slot.as_ref() {
+            if e.path == path && e.text == text {
+                return e.parsed.clone();
+            }
+        }
+        let parsed = Arc::new(parse(path, text));
+        *slot = Some(CacheEntry {
+            path: path.to_string(),
+            text: text.to_string(),
+            parsed: parsed.clone(),
+        });
+        parsed
     }
 }
 
@@ -653,27 +710,27 @@ impl IdReservations for LayoutReservations<'_> {
 
 /// The same reservations as [`LayoutReservations`], kept between commands
 /// and updated one Layout file at a time, so a command does not parse every
-/// Layout to ask whether an Id is still in use.
+/// Layout to ask whether an Id is still in use. A changed file is only
+/// remembered (its text) until the first question about an Id: a drag
+/// rewrites the Layout on every step and never asks, and parsing a
+/// 5,000-entry Layout costs about 7 ms.
 #[derive(Default)]
 pub struct LayoutIndex {
+    state: RefCell<IndexState>,
+}
+
+#[derive(Default)]
+struct IndexState {
     by_file: BTreeMap<String, Vec<String>>,
     /// Id to (file path, description), in file path order.
     by_id: BTreeMap<String, Vec<(String, String)>>,
+    /// Files changed since they were last indexed: the new text, or `None`
+    /// when removed.
+    pending: BTreeMap<String, Option<String>>,
 }
 
-impl LayoutIndex {
-    pub fn build(texts: &BTreeMap<String, String>) -> LayoutIndex {
-        let mut ix = LayoutIndex::default();
-        for (path, text) in texts {
-            ix.update_file(path, Some(text));
-        }
-        ix
-    }
-
-    /// A file changed (`Some` text), appeared or was removed (`None`). Files
-    /// that are not Layouts are ignored; a Layout that does not parse
-    /// reserves nothing.
-    pub fn update_file(&mut self, path: &str, text: Option<&str>) {
+impl IndexState {
+    fn index_file(&mut self, path: &str, text: Option<&str>) {
         let Some(name) = name_of(path) else { return };
         if let Some(old) = self.by_file.remove(path) {
             for id in old {
@@ -700,11 +757,42 @@ impl LayoutIndex {
         }
         self.by_file.insert(path.to_string(), ids);
     }
+
+    fn flush(&mut self) {
+        for (path, text) in std::mem::take(&mut self.pending) {
+            self.index_file(&path, text.as_deref());
+        }
+    }
+}
+
+impl LayoutIndex {
+    pub fn build(texts: &BTreeMap<String, String>) -> LayoutIndex {
+        let mut ix = LayoutIndex::default();
+        for (path, text) in texts {
+            ix.update_file(path, Some(text));
+        }
+        ix
+    }
+
+    /// A file changed (`Some` text), appeared or was removed (`None`). Files
+    /// that are not Layouts are ignored; a Layout that does not parse
+    /// reserves nothing.
+    pub fn update_file(&mut self, path: &str, text: Option<&str>) {
+        if name_of(path).is_none() {
+            return;
+        }
+        self.state
+            .get_mut()
+            .pending
+            .insert(path.to_string(), text.map(String::from));
+    }
 }
 
 impl IdReservations for LayoutIndex {
     fn references(&self, id: &str) -> Vec<String> {
-        self.by_id
+        let mut st = self.state.borrow_mut();
+        st.flush();
+        st.by_id
             .get(id)
             .map(|l| l.iter().map(|(_, d)| d.clone()).collect())
             .unwrap_or_default()

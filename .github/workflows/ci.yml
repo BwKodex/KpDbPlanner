@@ -52,6 +52,12 @@ jobs:
       - name: Performance budgets
         if: matrix.os == 'ubuntu-latest'
         run: cargo run --release -p kpdb-bench
+      # What the canvas asks the core for at 5,000 Tables (summary, details
+      # on demand, scene, a drag step as move_node + a delta scene), release
+      # mode; thresholds in crates/kpdb-app/tests/canvas_perf.rs.
+      - name: Canvas core budgets (release)
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo test --release -p kpdb-app --test canvas_perf -- --ignored
       # Auto-arrange must give byte-identical output on every OS: compare it
       # with the checked-in golden files (library and CLI), then check speed
       # (5,000 Tables within 3 s) and cancel latency in release mode.
@@ -99,6 +105,17 @@ jobs:
         run: |
           npm run typecheck
           npm test
+      # Draw cost and delta-apply cost on the synthetic 5,000-Table scene,
+      # measured in Node (no webview): every frame must build in under 20 ms
+      # (locally 0.1-0.5 ms) and cull to under half the nodes. See
+      # frontend/src/canvas/perf.test.ts for how the thresholds were chosen.
+      # Ubuntu only: it needs a release build of the scene example.
+      - name: Canvas draw-cost budget (5,000 Tables)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          cargo run --release -q -p kpdb-app --example sample_project -- "$RUNNER_TEMP/full" full
+          cargo run --release -q -p kpdb-app --example scene_json -- "$RUNNER_TEMP/full" "$RUNNER_TEMP/scene.json"
+          KPDB_SCENE="$RUNNER_TEMP/scene.json" npx vitest run src/canvas/perf
       # Fails when frontend/src/generated no longer matches the Rust types.
       - name: Generated TypeScript is up to date
         run: cargo test -p kpdb-app --test generated_types
@@ -119,6 +136,70 @@ jobs:
         run: |
           cargo run -q -p kpdb-app --example sample_project -- "$RUNNER_TEMP/sample" small
           KPDB_SMOKE=1 timeout 60 xvfb-run -a target/debug/kpdb-app "$RUNNER_TEMP/sample"
+
+  # Smoothness in the real webview of each operating system (WKWebView,
+  # WebView2, WebKitGTK): `KPDB_SMOKE=perf` opens the synthetic 5,000-Table
+  # Project in a release build and prints open -> first draw, IPC, pan, zoom
+  # and drag-step timings (see canvas/smokePerf.ts and docs/perf-results.md).
+  # INFORMATIONAL AND UNRUN: only the macOS numbers in docs/perf-results.md
+  # were measured by hand; this job has never run on GitHub's runners, which
+  # are headless VMs without a GPU, so its numbers say little about a
+  # desktop. It prints the report and never fails the build.
+  webview-perf:
+    name: real-webview perf, informational (${{ matrix.os }})
+    if: github.event_name == 'push'
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: crates/kpdb-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/kpdb-app/package-lock.json
+      - name: System libraries (Linux WebKitGTK)
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev \
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb
+      - run: npm ci
+      - name: Build the app (release)
+        run: npm run tauri -- build --no-bundle
+      - name: Synthetic 5,000-Table Project
+        shell: bash
+        working-directory: .
+        run: cargo run --release -q -p kpdb-app --example sample_project -- "$RUNNER_TEMP/full" full
+      - name: Measure (Linux, virtual display)
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: .
+        run: KPDB_SMOKE=perf timeout 300 xvfb-run -a target/release/kpdb-app "$RUNNER_TEMP/full" | tee perf-report.txt
+      - name: Measure (macOS)
+        if: matrix.os == 'macos-latest'
+        working-directory: .
+        run: KPDB_SMOKE=perf timeout 300 target/release/kpdb-app "$RUNNER_TEMP/full" | tee perf-report.txt
+      - name: Measure (Windows)
+        if: matrix.os == 'windows-latest'
+        working-directory: .
+        shell: bash
+        run: KPDB_SMOKE=perf timeout 300 target/release/kpdb-app.exe "$RUNNER_TEMP/full" | tee perf-report.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webview-perf-${{ matrix.os }}
+          path: perf-report.txt
+          if-no-files-found: ignore
 
   # Slower job: the live readers against real databases (containerised
   # PostgreSQL, MySQL, MariaDB and SQL Server services; SQLite runs from

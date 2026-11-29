@@ -5,6 +5,7 @@
 import type { ChangeEvent } from "../generated/ChangeEvent";
 import type { FieldRow } from "../generated/FieldRow";
 import type { Scene } from "../generated/Scene";
+import type { SceneNode } from "../generated/SceneNode";
 import type { TableFields } from "../generated/TableFields";
 import { sceneBounds } from "../render";
 import { fitBounds, initialViewport, panBy, toWorld, zoomAt, type Point, type Viewport } from "../viewport";
@@ -42,6 +43,24 @@ const MARGIN = 300;
 /** Pointer travel (px) before a press becomes a drag. */
 const DRAG_THRESHOLD = 3;
 const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** Node lookup and children by parent, built once per scene for the drag preview. */
+const previewIndexes = new WeakMap<Scene, { byId: Map<string, SceneNode>; kids: Map<string, string[]> }>();
+function previewIndex(scene: Scene) {
+  let ix = previewIndexes.get(scene);
+  if (!ix) {
+    const kids = new Map<string, string[]>();
+    for (const c of scene.nodes) {
+      if (!c.parent) continue;
+      const l = kids.get(c.parent);
+      if (l) l.push(c.id);
+      else kids.set(c.parent, [c.id]);
+    }
+    ix = { byId: new Map(scene.nodes.map((n) => [n.id, n])), kids };
+    previewIndexes.set(scene, ix);
+  }
+  return ix;
+}
 
 interface Mover {
   id: string;
@@ -299,6 +318,27 @@ export class CanvasView {
     });
   }
 
+  /** Pan by a screen-pixel delta, as a drag of the empty canvas does (the perf measurement drives this). */
+  panBy(dx: number, dy: number) {
+    this.viewport = panBy(this.viewport, dx, dy);
+    this.afterPan();
+  }
+
+  /** Zoom around a screen point, as the wheel does (the perf measurement drives this). */
+  zoomBy(at: Point, factor: number) {
+    this.viewport = zoomAt(this.viewport, at, factor);
+    this.applyTransform();
+    this.requestRedraw(); // detail level and title position follow the zoom
+  }
+
+  /** Run a redraw that a pan or zoom queued, now. True when one was due. */
+  flushQueuedRedraw(): boolean {
+    if (!this.queued) return false;
+    this.queued = false;
+    this.redraw();
+    return true;
+  }
+
   /** After a pan: redraw only when the view leaves the margin that was drawn. */
   private afterPan() {
     this.applyTransform();
@@ -503,7 +543,7 @@ export class CanvasView {
     if (!changed && !g.sent) return;
     g.pending = positions;
     g.latest = positions;
-    g.preview = new Map(g.movers.filter((m) => !m.group).map((m) => [m.id, positions.get(m.id)!]));
+    g.preview = new Map(g.movers.map((m) => [m.id, positions.get(m.id)!]));
     this.applyPreview();
     if (this.deps.gestures && g.movers.every((m) => !m.group)) {
       const scene = this.deps.scene();
@@ -545,17 +585,40 @@ export class CanvasView {
     })();
   }
 
-  /** Show dragged Tables at their targets before the core confirms them. */
+  /**
+   * Show dragged nodes at their targets before the core confirms them. A
+   * Group's contents move with it, so a Group header drag is as immediate as
+   * a Table drag (the round trip to the core is 25-30 ms at 5,000 Tables).
+   * The offset is taken from the scene being drawn, so it shrinks to nothing
+   * as the core's answers arrive.
+   */
   private applyPreview() {
     const g = this.gesture;
-    if (!g || g.kind !== "node" || !g.preview) return;
+    const scene = this.deps.scene();
+    if (!g || g.kind !== "node" || !g.preview || !scene) return;
+    const drawn = new Map<string, Element>();
+    for (const e of this.world.querySelectorAll("[data-id]")) drawn.set(e.getAttribute("data-id")!, e);
+    const { byId, kids } = previewIndex(scene);
+    const inside = new Set<string>();
+    const shift = new Map<string, Point>();
     for (const [id, pos] of g.preview) {
-      const el = this.world.querySelector(`[data-id="${id.replace(/["\\]/g, "\\$&")}"]`);
-      const n = this.deps.scene()?.nodes.find((n) => n.id === id);
-      if (!el || !n) continue;
-      const dx = pos.x - n.rel_x;
-      const dy = pos.y - n.rel_y;
-      if (dx || dy) el.setAttribute("transform", `translate(${dx} ${dy})`);
+      const n = byId.get(id);
+      if (!n) continue;
+      const d = { x: pos.x - n.rel_x, y: pos.y - n.rel_y };
+      shift.set(id, d);
+      if (n.kind !== "group") continue;
+      const todo = [...(kids.get(id) ?? [])];
+      for (let c = todo.pop(); c !== undefined; c = todo.pop()) {
+        inside.add(c);
+        shift.set(c, d);
+        todo.push(...(kids.get(c) ?? []));
+      }
+    }
+    for (const [id, d] of shift) {
+      // a node that moves with a dragged Group follows the Group, not its own entry
+      const own = g.preview.has(id) && !inside.has(id) ? d : (shift.get(id) ?? d);
+      const el = drawn.get(id);
+      if (el && (own.x || own.y)) el.setAttribute("transform", `translate(${own.x} ${own.y})`);
     }
   }
 

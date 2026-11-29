@@ -8,8 +8,8 @@ use toml_edit::{value, DocumentMut, Table, Value};
 use super::delete::delete_objects;
 use super::edit::{diag, table_at_mut, unsupported};
 use super::field::set_or_remove;
-use super::layout::rebase_layouts;
-use super::move_object::move_object;
+use super::layout::rebase_layouts_many;
+use super::move_object::move_objects;
 use super::tree::{put_tree, take_tree};
 use super::{codes, Command, Tx};
 use crate::diagnostic::Diagnostic;
@@ -211,9 +211,7 @@ impl Command for DeleteGroup {
         match self.contents {
             GroupContents::MoveToParent => {
                 let direct = objects_in(std::slice::from_ref(&self.id));
-                for id in &direct {
-                    move_object(tx, id, parent_id.as_deref())?;
-                }
+                move_objects(tx, &direct, parent_id.as_deref())?;
                 changed.extend(direct);
                 for child in &children {
                     if tx.is_split() {
@@ -236,10 +234,11 @@ impl Command for DeleteGroup {
                         let to_parent = children_path(&parent);
                         put_tree(tx, &manifest, &to_parent, child, tree, &[&to_parent])?;
                     }
-                    let active = tx.active_layout().map(String::from);
-                    rebase_layouts(tx, child, parent_id.as_deref(), active.as_deref())?;
                     changed.push(child.clone());
                 }
+                let active = tx.active_layout().map(String::from);
+                let kids: Vec<&str> = children.iter().map(String::as_str).collect();
+                rebase_layouts_many(tx, &kids, parent_id.as_deref(), active.as_deref())?;
             }
             GroupContents::Delete { remove_references } => {
                 let doomed = objects_in(&subtree);

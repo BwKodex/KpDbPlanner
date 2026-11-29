@@ -371,7 +371,13 @@ impl Project {
 
     /// Ids from the top-level Group down to `group`; empty at the root.
     fn group_path(&self, group: Option<&str>) -> Vec<String> {
-        let flat = self.flat_groups();
+        Self::group_path_in(&self.flat_groups(), group)
+    }
+
+    /// [`Self::group_path`] over a Group list built once: `commons` asks for
+    /// every Object's path, and walking the whole Group tree per Object made
+    /// listing 5,000 Tables cost 5 ms.
+    fn group_path_in(flat: &[(&str, &Group, Option<&str>)], group: Option<&str>) -> Vec<String> {
         let mut path = Vec::new();
         let mut cur = group;
         while let Some(g) = cur {
@@ -388,13 +394,14 @@ impl Project {
     /// Every Object's shared attributes: kind order, then file order.
     fn commons(&self) -> Vec<Common<'_>> {
         let m = &self.manifest;
+        let flat = self.flat_groups();
         let mut out = Vec::new();
         for (id, t) in &m.tables {
             out.push(Common {
                 id,
                 kind: ObjectKind::Table,
                 group: t.group.as_deref(),
-                group_path: self.group_path(t.group.as_deref()),
+                group_path: Self::group_path_in(&flat, t.group.as_deref()),
                 db_name: t.db_name.as_deref(),
                 display_name: t.display_name.as_deref(),
                 comment: t.comment.as_deref(),
@@ -405,7 +412,7 @@ impl Project {
                 id,
                 kind: ObjectKind::View,
                 group: v.group.as_deref(),
-                group_path: self.group_path(v.group.as_deref()),
+                group_path: Self::group_path_in(&flat, v.group.as_deref()),
                 db_name: v.db_name.as_deref(),
                 display_name: v.display_name.as_deref(),
                 comment: v.comment.as_deref(),
@@ -416,7 +423,7 @@ impl Project {
                 id,
                 kind: ObjectKind::Procedure,
                 group: p.group.as_deref(),
-                group_path: self.group_path(p.group.as_deref()),
+                group_path: Self::group_path_in(&flat, p.group.as_deref()),
                 db_name: p.db_name.as_deref(),
                 display_name: p.display_name.as_deref(),
                 comment: p.comment.as_deref(),
@@ -427,7 +434,7 @@ impl Project {
                 id,
                 kind: ObjectKind::Trigger,
                 group: t.group.as_deref(),
-                group_path: self.group_path(t.group.as_deref()),
+                group_path: Self::group_path_in(&flat, t.group.as_deref()),
                 db_name: t.db_name.as_deref(),
                 display_name: t.display_name.as_deref(),
                 comment: t.comment.as_deref(),
@@ -438,7 +445,7 @@ impl Project {
                 id,
                 kind: ObjectKind::Sequence,
                 group: s.group.as_deref(),
-                group_path: self.group_path(s.group.as_deref()),
+                group_path: Self::group_path_in(&flat, s.group.as_deref()),
                 db_name: s.db_name.as_deref(),
                 display_name: s.display_name.as_deref(),
                 comment: s.comment.as_deref(),
@@ -449,7 +456,7 @@ impl Project {
                 id,
                 kind: ObjectKind::Enum,
                 group: e.group.as_deref(),
-                group_path: self.group_path(e.group.as_deref()),
+                group_path: Self::group_path_in(&flat, e.group.as_deref()),
                 db_name: e.db_name.as_deref(),
                 display_name: e.display_name.as_deref(),
                 comment: e.comment.as_deref(),

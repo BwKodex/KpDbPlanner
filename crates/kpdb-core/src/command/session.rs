@@ -129,6 +129,8 @@ pub struct Session {
     pub(super) texts: BTreeMap<String, String>,
     /// Where Layouts still refer to an Id, kept up to date per file.
     layout_index: crate::layout::LayoutIndex,
+    /// The parsed active Layout, kept while its text is unchanged.
+    pub(super) layout_cache: crate::layout::LayoutCache,
     /// How big files are cut into chunks for editing.
     chunking: Chunking,
     chunk_bytes: usize,
@@ -381,6 +383,7 @@ impl Session {
             disk: texts.clone(),
             texts,
             layout_index,
+            layout_cache: Default::default(),
             chunking,
             chunk_bytes,
             read_split: split,
@@ -633,6 +636,7 @@ impl Session {
         let reservations = crate::layout::Both(&file_reservations, self.reservations.as_ref());
         let mut tx = Tx {
             texts: &self.texts,
+            layout_cache: &self.layout_cache,
             chunking: &self.chunking,
             docs: BTreeMap::new(),
             created: BTreeMap::new(),
@@ -786,6 +790,7 @@ pub(super) struct Edits {
 /// becomes part of the [`Patch`].
 pub struct Tx<'a> {
     texts: &'a BTreeMap<String, String>,
+    layout_cache: &'a crate::layout::LayoutCache,
     chunking: &'a Chunking,
     docs: BTreeMap<(String, usize), DocumentMut>,
     /// Files this command created (or re-created after removing them).
@@ -997,6 +1002,25 @@ impl Tx<'_> {
     }
 
     /// The current text of a file, including edits made so far in this command.
+    /// The parsed Layout `name` as it was before this command, when the
+    /// command has not touched its file (`None` otherwise, or when there is
+    /// no such file). Kept between commands, so a drag does not parse the
+    /// Layout again for every step.
+    pub fn committed_layout(
+        &self,
+        name: &str,
+    ) -> Option<std::sync::Arc<Result<crate::layout::LayoutFile, Diagnostic>>> {
+        let path = crate::layout::path_of(name);
+        if self.created.contains_key(&path)
+            || self.removed.contains(&path)
+            || self.docs.keys().any(|(f, _)| *f == path)
+        {
+            return None;
+        }
+        let text = self.texts.get(&path)?;
+        Some(self.layout_cache.parse(&path, text))
+    }
+
     pub fn file_text(&self, path: &str) -> Option<String> {
         if let Some(d) = self.created.get(path) {
             return Some(d.to_string());
