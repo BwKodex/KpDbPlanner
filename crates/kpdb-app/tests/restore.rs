@@ -41,7 +41,9 @@ fn restore_points_are_listed_newest_first_and_only_the_latest_are_kept() {
     let (_r, project, data) = project();
     let mut last = None;
     for i in 0..restore::KEEP + 3 {
-        last = Some(restore::create(&data, &project, &["kpdb.toml".into()], &format!("n{i}")).unwrap());
+        last = Some(
+            restore::create(&data, &project, &["kpdb.toml".into()], &format!("n{i}")).unwrap(),
+        );
     }
     let all = restore::list(&data, &project);
     assert_eq!(all.len(), restore::KEEP);

@@ -125,4 +125,7 @@ dmypy.json
 
 
 # Agentic workflow
-.claude//target
+.claude/
+/target
+node_modules/
+

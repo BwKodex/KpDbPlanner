@@ -43,10 +43,7 @@ pub struct MemorySecrets(Mutex<HashMap<String, String>>);
 
 impl SecretStore for MemorySecrets {
     fn set(&self, account: &str, secret: &str) -> Result<(), String> {
-        self.0
-            .lock()
-            .unwrap()
-            .insert(account.into(), secret.into());
+        self.0.lock().unwrap().insert(account.into(), secret.into());
         Ok(())
     }
     fn get(&self, account: &str) -> Result<Option<String>, String> {

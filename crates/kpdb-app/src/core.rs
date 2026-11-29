@@ -161,6 +161,7 @@ fn scene(s: &Session, theme: ThemeName) -> Scene {
             up = resolved.nodes.get(g).and_then(|p| p.parent.as_deref());
         }
     }
+    let stats = crate::canvas::group_stats(&resolved, &names);
     let nodes = resolved
         .nodes
         .values()
@@ -183,9 +184,20 @@ fn scene(s: &Session, theme: ThemeName) -> Scene {
                 y: n.rect.y as f64,
                 w: n.rect.w as f64,
                 h: n.rect.h as f64,
+                anchor_x: n.abs_x as f64,
+                anchor_y: n.abs_y as f64,
+                rel_x: n.x as f64,
+                rel_y: n.y as f64,
                 collapsed: n.collapsed,
                 table_count: is_group
                     .then(|| table_counts.get(n.id.as_str()).copied().unwrap_or(0)),
+                group_count: is_group.then(|| stats.get(n.id.as_str()).map_or(0, |g| g.groups)),
+                object_count: is_group.then(|| stats.get(n.id.as_str()).map_or(0, |g| g.objects)),
+                preview: stats
+                    .get(n.id.as_str())
+                    .filter(|_| n.collapsed)
+                    .map(|g| g.preview.clone())
+                    .unwrap_or_default(),
                 fill: n.resolved_color.map(|c| core_theme.fill(c).to_hex()),
             }
         })
@@ -194,6 +206,8 @@ fn scene(s: &Session, theme: ThemeName) -> Scene {
         layout: resolved.layout.clone(),
         nodes,
         label_color: core_theme.label().to_hex(),
+        hidden: crate::canvas::hidden_items(&resolved, &names),
+        links: crate::canvas::links(s.project(), &resolved),
     }
 }
 
@@ -265,20 +279,33 @@ impl AppCore {
     }
 
     pub fn new() -> AppCore {
-        Self::with_settings(crate::settings::Settings::open_default())
+        Self::with_dirs(
+            crate::settings::Settings::open_default(),
+            crate::recovery::default_dir(),
+        )
     }
 
-    /// An AppCore whose app settings live in `settings` (tests use a temp file).
+    /// An AppCore whose app settings live in `settings` (tests use a temp
+    /// file); recovery snapshots go to a `recovery` folder beside it.
     pub fn with_settings(settings: crate::settings::Settings) -> AppCore {
+        let dir = settings.path().parent().map(|p| p.join("recovery"));
+        Self::with_dirs(settings, dir.unwrap_or_else(crate::recovery::default_dir))
+    }
+
+    /// An AppCore with its settings and its recovery snapshot folder given.
+    pub fn with_dirs(
+        settings: crate::settings::Settings,
+        recovery_dir: std::path::PathBuf,
+    ) -> AppCore {
         AppCore {
             session: Mutex::new(None),
             revision: AtomicU32::new(0),
-            extras: crate::app_terminal::Extras::new(settings),
+            extras: crate::app_terminal::Extras::new(settings, recovery_dir),
             plans: crate::plan_ui::PlanHost::new(),
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, Option<Session>> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Option<Session>> {
         self.session.lock().unwrap_or_else(|p| p.into_inner())
     }
 
@@ -310,7 +337,7 @@ impl AppCore {
     }
 
     /// The Layout that edits go to: the active one, else a new `default`.
-    fn edit_layout(s: &mut Session) -> String {
+    pub(crate) fn edit_layout(s: &mut Session) -> String {
         match s.active_layout() {
             Some(l) => l.to_string(),
             None => {
@@ -401,9 +428,14 @@ impl AppCore {
         })?
     }
 
-    /// Every current Diagnostic of the Project.
+    /// Every current Diagnostic of the Project, including problems with the
+    /// active Layout file (which the model's own Diagnostics do not cover).
     pub fn diagnostics(&self) -> Result<Vec<DiagnosticDto>, CommandError> {
-        self.with(|s| s.diagnostics().iter().map(dto).collect())
+        self.with(|s| {
+            let mut out: Vec<DiagnosticDto> = s.diagnostics().iter().map(dto).collect();
+            out.extend(s.layout().diagnostics.iter().map(dto));
+            out
+        })
     }
 
     pub fn summary(&self) -> Result<ProjectSummary, CommandError> {

@@ -77,11 +77,7 @@ fn sqlmigrate_is_refused_without_confirmation_and_the_interpreter_never_starts()
     let e = common::env(manifest, &[("web/manage.py", "# manage\n")]);
     let marker = e.root.path().join("python-ran");
     let fake = e.root.path().join("fake-python");
-    std::fs::write(
-        &fake,
-        format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
-    )
-    .unwrap();
+    std::fs::write(&fake, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).unwrap();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

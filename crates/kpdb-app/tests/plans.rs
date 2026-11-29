@@ -28,7 +28,9 @@ fn a_plan_is_shown_before_anything_is_written() {
         .filter(|r| r.change == "add_object")
         .collect();
     assert_eq!(adds.len(), 3);
-    assert!(adds.iter().all(|r| r.object_kind == "table" && r.selectable));
+    assert!(adds
+        .iter()
+        .all(|r| r.object_kind == "table" && r.selectable));
     assert!(adds.iter().any(|r| r.group.as_deref() == Some("hr")));
     assert!(view.rows.iter().any(|r| r.change == "add_group"));
     assert_eq!(view.kind, "import");

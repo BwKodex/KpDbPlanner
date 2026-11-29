@@ -44,7 +44,8 @@ pub use move_object::{BulkMoveObjects, MoveObject};
 pub(crate) use object::locate;
 pub use object::{AddObject, DeleteEnumValue, EditObject, ObjectAttr, SetEnumValue};
 pub use session::{
-    Applied, FilePatch, IdReservations, NoReservations, Patch, Rejected, SaveError, Session, Tx,
+    Applied, FilePatch, IdReservations, NoReservations, Patch, Rejected, Restored, SaveError,
+    Session, Tx, UnsavedFile,
 };
 pub use table::{AddTable, DeleteTable, EditTable, TableEdit};
 pub(crate) use tree::{put_tree, take_tree};

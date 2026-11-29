@@ -4,8 +4,12 @@ import { initTerminalPanel } from "./terminal/panel";
 import { initPlansUi } from "./plans/ui";
 import { Controller } from "./controller";
 import type { CommandError } from "./generated/CommandError";
+import { runPerf } from "./canvas/smokePerf";
+import { CanvasView } from "./canvas/view";
 import { Editing } from "./editing";
-import { renderScene, sceneBounds } from "./render";
+import "./external/external.css";
+import { externalApi } from "./external/api";
+import { ExternalPanel } from "./external/panel";
 import {
   effectiveTheme,
   loadPreference,
@@ -13,7 +17,6 @@ import {
   savePreference,
   type ThemePreference,
 } from "./theme";
-import { fitBounds, initialViewport, panBy, zoomAt, type Viewport } from "./viewport";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -28,8 +31,6 @@ const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 let preference: ThemePreference = loadPreference(store);
 
 const controller = new Controller(api, effectiveTheme(preference, darkQuery.matches));
-let viewport: Viewport = initialViewport();
-let selected: string | null = null;
 let fitOnNextScene = false;
 
 const editing = new Editing({
@@ -37,115 +38,64 @@ const editing = new Editing({
   getState: () => controller.state,
   report: (text, isError = false) => say(text, isError),
   selectOnCanvas: (id) => {
-    const kind = controller.state.scene?.nodes.find((n) => n.id === id)?.kind;
-    selected = kind && kind !== "group" ? id : null;
-    drawScene();
+    canvas.setSelected(id);
   },
   reveal: (id) => reveal(id),
 });
 
+// External changes, degraded mode and recovery (#32): its own module.
+const external: ExternalPanel = new ExternalPanel({
+  api: externalApi,
+  root: $("external-panel"),
+  navigate: (id) => void editing.navigate(id),
+  highlight: (ids) => canvas.setHighlight(ids),
+  report: (text, isError = false) => say(text, isError),
+  onRemoved: (ids) => {
+    if (canvas.selectedId !== null && ids.includes(canvas.selectedId)) void selectNode(null);
+  },
+});
+externalApi.onFilesChanged((c) => external.handleDiskChange(c));
+externalApi.onWatchDegraded((d) => external.handleDegraded(d.reason));
+window.addEventListener("focus", () => void external.handleFocus());
+
 // ---- canvas -------------------------------------------------------------
 
 const wrap = $("canvas-wrap");
-const SVG_NS = "http://www.w3.org/2000/svg";
-const svg = document.createElementNS(SVG_NS, "svg");
-svg.id = "canvas";
-const world = document.createElementNS(SVG_NS, "g");
-svg.appendChild(world);
-wrap.appendChild(svg);
 const empty = document.createElement("div");
 empty.id = "empty";
 empty.textContent = "Open a Project folder to see it here.";
 wrap.appendChild(empty);
 
-function applyViewport() {
-  world.setAttribute("transform", `translate(${viewport.tx} ${viewport.ty}) scale(${viewport.scale})`);
-}
+const canvas = new CanvasView(wrap, {
+  scene: () => controller.state.scene,
+  api,
+  onSelect: (id) => selectNode(id),
+  run: (p) => run(p),
+});
+window.addEventListener("resize", () => canvas.redraw());
 
+let perfStarted = false;
 function drawScene() {
   const scene = controller.state.scene;
   empty.hidden = !!controller.state.summary;
-  world.innerHTML = scene ? renderScene(scene, selected, viewport.scale) : "";
   if (scene && fitOnNextScene) {
     fitOnNextScene = false;
-    const r = svg.getBoundingClientRect();
-    viewport = fitBounds(sceneBounds(scene), { w: r.width, h: r.height }, 40);
-    world.innerHTML = renderScene(scene, selected, viewport.scale);
+    canvas.fit();
+  } else canvas.sceneChanged();
+  if (scene && scene.nodes.length > 0 && !perfStarted) {
+    perfStarted = true;
+    api.smokeMode().then((m) => {
+      if (m === "perf") void runPerf(canvas, scene, api, { w: wrap.clientWidth, h: wrap.clientHeight });
+    });
   }
-  applyViewport();
   if (scene && scene.nodes.length > 0) {
     // no-op unless the app runs under KPDB_SMOKE (see shell.rs)
-    api.smokeReport(world.querySelectorAll(".node").length, document.documentElement.dataset.theme ?? "");
+    api.smokeReport(wrap.querySelectorAll(".node").length, document.documentElement.dataset.theme ?? "");
   }
 }
-
-let redrawTimer: number | undefined;
-function redrawSoon() {
-  window.clearTimeout(redrawTimer);
-  redrawTimer = window.setTimeout(drawScene, 120); // title sizes depend on the zoom
-}
-
-svg.addEventListener(
-  "wheel",
-  (e) => {
-    e.preventDefault();
-    const r = svg.getBoundingClientRect();
-    const at = { x: e.clientX - r.left, y: e.clientY - r.top };
-    if (e.ctrlKey || e.metaKey) {
-      viewport = zoomAt(viewport, at, Math.exp(-e.deltaY * 0.01));
-    } else if (e.shiftKey || e.altKey) {
-      viewport = zoomAt(viewport, at, Math.exp(-e.deltaY * 0.0015));
-    } else {
-      // trackpad two-finger scroll pans; a plain wheel zooms (see below)
-      viewport = e.deltaMode === 0 && Math.abs(e.deltaX) + Math.abs(e.deltaY) < 50 && !Number.isInteger(e.deltaY)
-        ? panBy(viewport, -e.deltaX, -e.deltaY)
-        : zoomAt(viewport, at, Math.exp(-e.deltaY * 0.0015));
-    }
-    applyViewport();
-    redrawSoon();
-  },
-  { passive: false },
-);
-
-let drag: { x: number; y: number; moved: boolean } | null = null;
-svg.addEventListener("pointerdown", (e) => {
-  if (e.button !== 0) return;
-  drag = { x: e.clientX, y: e.clientY, moved: false };
-  svg.setPointerCapture(e.pointerId);
-  svg.classList.add("panning");
-});
-svg.addEventListener("pointermove", (e) => {
-  if (!drag) return;
-  const dx = e.clientX - drag.x;
-  const dy = e.clientY - drag.y;
-  if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
-  drag.x = e.clientX;
-  drag.y = e.clientY;
-  viewport = panBy(viewport, dx, dy);
-  applyViewport();
-});
-svg.addEventListener("pointerup", (e) => {
-  const wasClick = drag !== null && !drag.moved;
-  drag = null;
-  svg.classList.remove("panning");
-  if (wasClick) {
-    const id = (e.target as Element).closest("[data-id]")?.getAttribute("data-id") ?? null;
-    selectNode(id);
-  }
-});
-svg.addEventListener("dblclick", (e) => {
-  const g = (e.target as Element).closest("[data-id]");
-  if (!g || g.getAttribute("data-kind") !== "group") return;
-  const id = g.getAttribute("data-id")!;
-  const collapsed = controller.state.scene?.nodes.find((n) => n.id === id)?.collapsed ?? false;
-  run(api.setCollapsed(id, !collapsed));
-});
 
 async function selectNode(id: string | null) {
-  // Groups are inspected but not drawn as selected; Objects are both.
-  const kind = controller.state.scene?.nodes.find((n) => n.id === id)?.kind;
-  selected = kind && kind !== "group" ? id : null;
-  drawScene();
+  // The canvas draws its own selection (Groups too, for hide and collapse).
   await run(editing.inspect(id));
 }
 
@@ -153,13 +103,7 @@ async function selectNode(id: string | null) {
 function reveal(id: string) {
   const n = controller.state.scene?.nodes.find((x) => x.id === id);
   if (!n) return;
-  const r = svg.getBoundingClientRect();
-  viewport = {
-    ...viewport,
-    tx: r.width / 2 - (n.x + n.w / 2) * viewport.scale,
-    ty: r.height / 2 - (n.y + n.h / 2) * viewport.scale,
-  };
-  drawScene();
+  canvas.reveal(id);
 }
 
 // ---- toolbar, status, theme --------------------------------------------
@@ -202,23 +146,30 @@ darkQuery.addEventListener("change", () => run(controller.setTheme(applyTheme())
 
 async function openPath(path: string) {
   fitOnNextScene = true;
-  selected = null;
-  await run(Promise.all([controller.open(path), editing.inspect(null)]));
+  canvas.setSelected(null);
+  canvas.setHighlight(new Set());
+  external.reset();
+  try {
+    await Promise.all([controller.open(path), editing.inspect(null)]);
+    say("");
+    void external.offerRecovery();
+  } catch (e) {
+    // a Project that cannot be read into a model: list why instead of a canvas
+    const err = e as CommandError;
+    if (err.diagnostics) external.showOpenFailure(err);
+    say(err.diagnostics ? err.diagnostics.map((d) => `${d.code}: ${d.message}`).join("; ") : String(e), true);
+  }
 }
 $("open").addEventListener("click", async () => {
   const dir = await pickFolder({ directory: true, title: "Open a KpDbPlanner Project folder" });
   if (typeof dir === "string") await openPath(dir);
 });
-$("fit").addEventListener("click", () => {
-  const scene = controller.state.scene;
-  const r = svg.getBoundingClientRect();
-  viewport = scene ? fitBounds(sceneBounds(scene), { w: r.width, h: r.height }, 40) : initialViewport();
-  drawScene();
-});
+$("fit").addEventListener("click", () => canvas.fit());
 controller.subscribe(() => {
   drawScene();
   drawStatus();
   editing.refresh();
+  external.setStatus(controller.state.status);
 });
 
 // Import and sync (#48): its own modules; main only wires the button in.
@@ -240,16 +191,9 @@ $("terminal-toggle").addEventListener("click", () => terminalPanel.toggle());
 window.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "`") terminalPanel.toggle();
 });
-// Files changed by another program (a coding agent in the terminal). The
-// reload itself arrives as a `project-changed` event; this only tells the user.
-terminalApi.onFilesChanged((c) =>
-  say(
-    c.reloaded
-      ? `Reloaded: ${c.files.length} file(s) changed on disk.`
-      : `${c.files.length} file(s) changed on disk; you have unsaved edits, so they were not loaded.`,
-  ),
-);
-
+// Files changed by another program (a coding agent in the terminal): the
+// reload arrives as a `project-changed` event; `files-changed` is handled by
+// the external-changes panel above.
 // The event stream is the only way the frontend learns of changes.
 api.onChange((ev) => run(Promise.all([controller.handleChange(ev), editing.handleChange(ev)])));
 applyTheme();

@@ -87,7 +87,11 @@ fn an_export_target_section_is_edited_as_toml_and_validated() {
     let t = e.app.manifest_sections().unwrap().targets;
     assert_eq!(t.len(), 1);
     assert_eq!(t[0].name, "django");
-    assert!(t[0].toml.contains("default_app = \"shop\""), "{}", t[0].toml);
+    assert!(
+        t[0].toml.contains("default_app = \"shop\""),
+        "{}",
+        t[0].toml
+    );
     e.app.save().unwrap();
     assert!(common::read(&e, "kpdb.toml").contains("[targets.django]"));
 

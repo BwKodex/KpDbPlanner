@@ -54,7 +54,10 @@ fn a_saved_connection_imports_a_live_database_with_progress() {
     );
     let view = e.app.plan_view().unwrap();
     assert_eq!(
-        view.rows.iter().filter(|r| r.change == "add_object").count(),
+        view.rows
+            .iter()
+            .filter(|r| r.change == "add_object")
+            .count(),
         4
     );
     e.app.plan_apply(PlanSelection::default()).unwrap();

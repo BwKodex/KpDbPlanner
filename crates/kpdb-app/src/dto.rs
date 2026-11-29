@@ -19,6 +19,7 @@ pub fn typescript_files() -> Vec<(String, String)> {
     }
     let mut out = crate::dto_edit::edit_typescript_files();
     out.extend(crate::dto_plan::plan_typescript_files());
+    out.extend(crate::dto_external::external_typescript_files());
     out.extend(files![
         ThemeName,
         GroupNode,
@@ -32,6 +33,9 @@ pub fn typescript_files() -> Vec<(String, String)> {
         DiagnosticDto,
         ChangeEvent,
         CommandError,
+        crate::canvas_dto::HiddenItem,
+        crate::canvas_dto::SceneLink,
+        crate::canvas_dto::TableFields,
         TerminalInfo,
         TerminalOutput,
         TerminalExit,
@@ -107,9 +111,24 @@ pub struct SceneNode {
     pub y: f64,
     pub w: f64,
     pub h: f64,
+    /// The anchor in canvas coordinates. For a Group it can differ from the
+    /// drawn top-left (ADR 0006); for other Objects it equals `x`, `y`.
+    pub anchor_x: f64,
+    pub anchor_y: f64,
+    /// The anchor relative to the parent Group's anchor: the coordinates
+    /// `move_node` takes, so a drag sends `rel + delta`.
+    pub rel_x: f64,
+    pub rel_y: f64,
     pub collapsed: bool,
     /// Groups: how many Tables sit anywhere inside (for the badge and tile).
     pub table_count: Option<u32>,
+    /// Groups: direct sub-Groups.
+    pub group_count: Option<u32>,
+    /// Groups: every Object inside, of any kind.
+    pub object_count: Option<u32>,
+    /// Collapsed Groups: the names of the first few direct children, for the
+    /// tile. Empty otherwise.
+    pub preview: Vec<String>,
     /// `#rrggbb`, already mixed for the requested theme.
     pub fill: Option<String>,
 }
@@ -123,6 +142,11 @@ pub struct Scene {
     pub nodes: Vec<SceneNode>,
     /// The label colour for the theme, `#rrggbb`.
     pub label_color: String,
+    /// Groups and Objects the Layout hides, for the unhide list.
+    pub hidden: Vec<crate::canvas_dto::HiddenItem>,
+    /// Relationships between drawn Objects (foreign keys, view
+    /// dependencies, triggers). Links to anything not drawn are left out.
+    pub links: Vec<crate::canvas_dto::SceneLink>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -219,4 +243,18 @@ pub struct DiskChange {
     pub reloaded: bool,
     /// The `project-changed` payload for the reload, if one happened.
     pub event: Option<ChangeEvent>,
+    /// Objects whose definition or Group differs after the load (added ones
+    /// included): the "changed externally" list. Empty when nothing loaded.
+    pub changed_ids: Vec<String>,
+    /// Objects that existed before the load and are gone now.
+    pub removed_ids: Vec<String>,
+    /// Files waiting for a decision (see `resolve_conflicts`): every changed
+    /// file while there are unsaved edits. Never loaded or overwritten
+    /// before the user chooses.
+    pub conflicts: Vec<String>,
+    /// The subset of `conflicts` that also holds unsaved edits of ours.
+    pub unsaved: Vec<String>,
+    /// Why changed files could not be loaded (they do not parse into a
+    /// model): the last good version stays on screen. Empty normally.
+    pub load_errors: Vec<DiagnosticDto>,
 }

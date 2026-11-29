@@ -44,19 +44,34 @@
 //!   password in the OS keychain (`connections.rs`, KP1620-KP1629);
 //!   `[sources]` and `[targets]` are edited with `set_source`, `set_target`
 //!   and friends (`sections.rs`, KP1630-KP1639).
+//! * External changes, degraded mode and recovery (KP1570-KP1589, see
+//!   `external.rs`, `recovery.rs`): `files-changed` carries a [`DiskChange`]
+//!   with `changed_ids`/`removed_ids` (the "changed externally" list),
+//!   `conflicts` (files awaiting `resolve_conflicts`, per file keep mine or
+//!   take theirs) and `load_errors`; `watch-degraded` ([`WatchDegraded`])
+//!   means the watcher is unreliable, so call `check_disk` on window focus.
+//!   `pending_recovery` / `restore_recovery` / `discard_recovery` handle the
+//!   snapshots in the app's data directory. `KP1570` changed files cannot
+//!   be loaded, `KP1571` file not awaiting a decision, `KP1572` snapshot not
+//!   written, `KP1573` no snapshot, `KP1574` snapshot does not load.
 //! * Positions in `move_node` are relative to the parent Group (ADR 0006).
 //!
 //! The TypeScript types for every payload are generated from [`dto`]; see
 //! `tests/generated_types.rs`.
 
 mod app_terminal;
-mod core;
+mod canvas;
+pub mod canvas_dto;
 pub mod connections;
+mod core;
 pub mod dto;
 pub mod dto_edit;
-mod edit;
+pub mod dto_external;
 pub mod dto_plan;
+mod edit;
+mod external;
 mod plan_ui;
+pub mod recovery;
 pub mod restore;
 mod sections;
 pub mod settings;
@@ -69,6 +84,8 @@ pub mod shell;
 pub mod shell_plans;
 
 pub use crate::core::AppCore;
+pub use canvas_dto::*;
 pub use dto::*;
 pub use dto_edit::*;
+pub use dto_external::*;
 pub use dto_plan::*;

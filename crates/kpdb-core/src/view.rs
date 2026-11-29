@@ -89,7 +89,7 @@ pub struct FieldView {
 }
 
 impl FieldView {
-    fn new(id: &str, f: &Field) -> Self {
+    pub fn new(id: &str, f: &Field) -> Self {
         FieldView {
             id: id.into(),
             ty: f.ty.clone(),

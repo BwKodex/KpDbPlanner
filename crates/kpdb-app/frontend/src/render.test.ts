@@ -12,12 +12,19 @@ const node = (o: Partial<SceneNode>): SceneNode => ({
   y: 0,
   w: 100,
   h: 50,
+  anchor_x: 0,
+  anchor_y: 0,
+  rel_x: 0,
+  rel_y: 0,
   collapsed: false,
   table_count: null,
+  group_count: null,
+  object_count: null,
+  preview: [],
   fill: null,
   ...o,
 });
-const scene = (nodes: SceneNode[]): Scene => ({ layout: "main", nodes, label_color: "#112233" });
+const scene = (nodes: SceneNode[]): Scene => ({ layout: "main", nodes, label_color: "#112233", hidden: [], links: [] });
 
 describe("renderScene", () => {
   it("draws every node with its id, in order, and marks the selected one", () => {

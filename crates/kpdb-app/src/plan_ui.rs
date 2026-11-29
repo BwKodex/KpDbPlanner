@@ -187,9 +187,7 @@ impl AppCore {
             .read()
             .unwrap()
             .clone()
-            .or_else(|| {
-                crate::settings::default_path().and_then(|p| p.parent().map(PathBuf::from))
-            })
+            .or_else(|| crate::settings::default_path().and_then(|p| p.parent().map(PathBuf::from)))
             .unwrap_or_else(|| std::env::temp_dir().join("kpdb-app-data"))
     }
 
@@ -364,7 +362,8 @@ impl AppCore {
         progress(0, 0, "planning");
         let decisions = Decisions::default();
         let prefs = Preferences::default();
-        let planned = self.with(|s| compute(s, req, &decisions, &prefs, read.as_ref(), &*runner))?
+        let planned = self
+            .with(|s| compute(s, req, &decisions, &prefs, read.as_ref(), &*runner))?
             .map_err(|d| cmd_err(&d))?;
         // the user may have cancelled while it planned: drop the result
         if job.cancel.is_cancelled() {
@@ -477,8 +476,13 @@ impl AppCore {
             let mut files = s.files();
             files.extend(code_files(cur));
             let label = format!("{} {}", cur.request.kind, cur.request.name);
-            let rp = crate::restore::create(&self.data_dir(), s.dir(), &files, &label)
-                .map_err(|e| error(RESTORE_FAILED, &format!("cannot make a restore point, nothing was applied: {e}")))?;
+            let rp =
+                crate::restore::create(&self.data_dir(), s.dir(), &files, &label).map_err(|e| {
+                    error(
+                        RESTORE_FAILED,
+                        &format!("cannot make a restore point, nothing was applied: {e}"),
+                    )
+                })?;
 
             let (changed, written, diagnostics) = match &cur.planned {
                 Planned::Import(plan) => {
@@ -499,11 +503,19 @@ impl AppCore {
                 }
                 Planned::Django(p) => {
                     let a = p.apply(s).map_err(|d| cmd_err(&d))?;
-                    (Vec::new(), a.written, a.diagnostics.iter().map(dto).collect())
+                    (
+                        Vec::new(),
+                        a.written,
+                        a.diagnostics.iter().map(dto).collect(),
+                    )
                 }
                 Planned::Ef(p) => {
                     let a = p.apply(s).map_err(|d| cmd_err(&d))?;
-                    (Vec::new(), a.written, a.diagnostics.iter().map(dto).collect())
+                    (
+                        Vec::new(),
+                        a.written,
+                        a.diagnostics.iter().map(dto).collect(),
+                    )
                 }
             };
             // A sync commits the Project files and the code together by
@@ -598,7 +610,10 @@ fn check_request(s: &Session, req: &PlanRequest) -> Result<(), CommandError> {
                     )
                 })?;
             if let Some(run) = req.run_code.as_deref() {
-                let fits = matches!((run, kind.as_str()), ("sqlmigrate", "django") | ("ef_tools", "ef"));
+                let fits = matches!(
+                    (run, kind.as_str()),
+                    ("sqlmigrate", "django") | ("ef_tools", "ef")
+                );
                 if !fits {
                     return Err(error(
                         RUN_CODE_MISMATCH,
@@ -725,7 +740,6 @@ fn code_files(cur: &StoredPlan) -> Vec<String> {
     set.into_iter().collect()
 }
 
-
 fn view(s: &Session, cur: &StoredPlan) -> PlanView {
     use kpdb_core::merge::Conflict;
     let known: HashMap<String, (String, Option<String>)> = s
@@ -755,7 +769,11 @@ fn view(s: &Session, cur: &StoredPlan) -> PlanView {
                 ..
             } => {
                 let (k, g) = lookup(id);
-                ("relink_object", k, if *move_group { group.clone() } else { g })
+                (
+                    "relink_object",
+                    k,
+                    if *move_group { group.clone() } else { g },
+                )
             }
             _ => ("change", "table".to_string(), None),
         };
@@ -801,7 +819,11 @@ fn view(s: &Session, cur: &StoredPlan) -> PlanView {
         match &cur.planned {
             Planned::Import(p) => (
                 p.dialect.clone(),
-                p.changes.iter().enumerate().map(|(i, c)| row(i, c)).collect(),
+                p.changes
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| row(i, c))
+                    .collect(),
                 p.renames
                     .iter()
                     .map(|r| RenameDto {
@@ -824,9 +846,12 @@ fn view(s: &Session, cur: &StoredPlan) -> PlanView {
                     .map(|(i, c)| row(i, c))
                     .collect();
                 let n = rows.len();
-                rows.extend(p.code_changes.iter().enumerate().map(|(i, c)| {
-                    code_row(&c.id, &c.file, &c.description, n + i)
-                }));
+                rows.extend(
+                    p.code_changes
+                        .iter()
+                        .enumerate()
+                        .map(|(i, c)| code_row(&c.id, &c.file, &c.description, n + i)),
+                );
                 (
                     String::new(),
                     rows,
@@ -843,9 +868,12 @@ fn view(s: &Session, cur: &StoredPlan) -> PlanView {
                     .map(|(i, c)| row(i, c))
                     .collect();
                 let n = rows.len();
-                rows.extend(p.code_changes.iter().enumerate().map(|(i, c)| {
-                    code_row(&c.id, &c.file, &c.description, n + i)
-                }));
+                rows.extend(
+                    p.code_changes
+                        .iter()
+                        .enumerate()
+                        .map(|(i, c)| code_row(&c.id, &c.file, &c.description, n + i)),
+                );
                 (
                     String::new(),
                     rows,
