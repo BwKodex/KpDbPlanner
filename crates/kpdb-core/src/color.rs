@@ -20,11 +20,16 @@ impl Rgb {
 
     /// This colour mixed toward white by `percent` (0-100), rounding half up.
     pub fn lightened(self, percent: u32) -> Rgb {
-        let f = |c: u8| {
-            let c = u32::from(c);
-            (c + ((255 - c) * percent + 50) / 100) as u8
+        self.mixed(Rgb(255, 255, 255), percent)
+    }
+
+    /// This colour mixed toward `other` by `percent` (0-100), rounding half
+    /// up. Integer arithmetic only.
+    pub fn mixed(self, other: Rgb, percent: u32) -> Rgb {
+        let f = |a: u8, b: u8| {
+            ((u32::from(a) * (100 - percent) + u32::from(b) * percent + 50) / 100) as u8
         };
-        Rgb(f(self.0), f(self.1), f(self.2))
+        Rgb(f(self.0, other.0), f(self.1, other.1), f(self.2, other.2))
     }
 }
 
@@ -116,21 +121,126 @@ pub mod codes {
     pub const INVALID_GROUP_COLOR: &str = "KP0950";
     /// A Layout entry's `color` is not a colour (warning; it is ignored).
     pub const INVALID_LAYOUT_COLOR: &str = "KP0951";
+    /// A colour has too little contrast with the light theme's label
+    /// (warning).
+    pub const LOW_CONTRAST_LIGHT: &str = "KP0952";
+    /// A colour has too little contrast with the dark theme's label
+    /// (warning).
+    pub const LOW_CONTRAST_DARK: &str = "KP0953";
+}
+
+/// The two themes a Group colour is drawn under.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Theme {
+    Light,
+    Dark,
+}
+
+/// The label colour in the light theme: near-black.
+pub const LABEL_LIGHT_THEME: Rgb = Rgb(0x1f, 0x23, 0x28);
+/// The label colour in the dark theme: near-white.
+pub const LABEL_DARK_THEME: Rgb = Rgb(0xf0, 0xf6, 0xfc);
+/// The page surface of the light theme.
+pub const SURFACE_LIGHT_THEME: Rgb = Rgb(0xff, 0xff, 0xff);
+/// The page surface of the dark theme.
+pub const SURFACE_DARK_THEME: Rgb = Rgb(0x0d, 0x11, 0x17);
+/// How far a Group colour is mixed toward the theme's surface when it is
+/// drawn as a fill, so one colour suits both themes.
+pub const SURFACE_MIX_PERCENT: u32 = 40;
+/// The least contrast ratio a label needs (WCAG AA for normal text).
+pub const MIN_CONTRAST: f64 = 4.5;
+
+impl Theme {
+    pub const ALL: [Theme; 2] = [Theme::Light, Theme::Dark];
+
+    /// The colour of Group labels in this theme.
+    pub fn label(self) -> Rgb {
+        match self {
+            Theme::Light => LABEL_LIGHT_THEME,
+            Theme::Dark => LABEL_DARK_THEME,
+        }
+    }
+
+    /// The fill a Group colour is drawn with in this theme: the colour mixed
+    /// 40% toward the theme's surface (paler in the light theme, deeper in
+    /// the dark one). Labels sit on this fill, and contrast is checked
+    /// against it.
+    pub fn fill(self, c: Rgb) -> Rgb {
+        let surface = match self {
+            Theme::Light => SURFACE_LIGHT_THEME,
+            Theme::Dark => SURFACE_DARK_THEME,
+        };
+        c.mixed(surface, SURFACE_MIX_PERCENT)
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Theme::Light => "light",
+            Theme::Dark => "dark",
+        }
+    }
+
+    fn code(self) -> &'static str {
+        match self {
+            Theme::Light => codes::LOW_CONTRAST_LIGHT,
+            Theme::Dark => codes::LOW_CONTRAST_DARK,
+        }
+    }
+}
+
+fn luminance(c: Rgb) -> f64 {
+    let lin = |v: u8| {
+        let v = f64::from(v) / 255.0;
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 * lin(c.2)
+}
+
+/// WCAG contrast ratio of two colours (1 to 21).
+pub fn contrast(a: Rgb, b: Rgb) -> f64 {
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+/// Whether the label of `theme` is hard to read on Group colour `c` as
+/// that theme draws it.
+pub fn is_low_contrast(c: Rgb, theme: Theme) -> bool {
+    contrast(theme.fill(c), theme.label()) < MIN_CONTRAST
+}
+
+fn low_contrast_message(what: &str, c: Rgb, theme: Theme) -> String {
+    format!(
+        "{what} {c} has too little contrast ({:.1}, at least {MIN_CONTRAST} needed) with its label in the {} theme",
+        contrast(theme.fill(c), theme.label()),
+        theme.name()
+    )
 }
 
 /// Validate a Group's own colour for Project validation. `report` is the
-/// validator's error sink: `(code, message, toml path, id)`.
+/// validator's sink: `(severity, code, message, toml path, id)`.
 pub(crate) fn check_group(
     color: Option<&str>,
     id: &str,
     toml_path: &mut Vec<&str>,
-    report: &mut dyn FnMut(&'static str, String, &[&str], &str),
+    report: &mut dyn FnMut(crate::Severity, &'static str, String, &[&str], &str),
 ) {
-    if let Some(Err(msg)) = color.map(parse) {
-        toml_path.push("color");
-        report(codes::INVALID_GROUP_COLOR, msg, toml_path, id);
-        toml_path.pop();
+    use crate::Severity;
+    let Some(color) = color else { return };
+    toml_path.push("color");
+    match parse(color) {
+        Err(msg) => report(Severity::Error, codes::INVALID_GROUP_COLOR, msg, toml_path, id),
+        Ok(c) => {
+            for t in Theme::ALL.into_iter().filter(|t| is_low_contrast(c, *t)) {
+                let msg = low_contrast_message(&format!("the colour of Group `{id}`"), c, t);
+                report(Severity::Warning, t.code(), msg, toml_path, id);
+            }
+        }
     }
+    toml_path.pop();
 }
 
 // ------------------------------------------------------------ resolution
@@ -188,6 +298,45 @@ pub(crate) fn resolve_nodes(
                 NodeKind::Object(_) => c,
             });
         let resolved = explicit.or(inherited);
+        if node.kind == NodeKind::Group {
+            let override_c = node.color.as_deref().and_then(|c| parse(c).ok());
+            let own_c = own.contains_key(id.as_str());
+            let parent_c = node
+                .parent
+                .as_deref()
+                .and_then(|p| nodes.get(p))
+                .and_then(|p| p.resolved_color);
+            for t in Theme::ALL {
+                let msg = match (override_c, resolved) {
+                    // a Layout override is reported with the Layout; a Group's
+                    // own colour with the Project (see `check_group`)
+                    (Some(c), _) if is_low_contrast(c, t) => {
+                        low_contrast_message(&format!("the Layout colour of Group `{id}`"), c, t)
+                    }
+                    // an inherited colour is reported where it starts to fail
+                    (None, Some(c))
+                        if !own_c
+                            && is_low_contrast(c, t)
+                            && parent_c.is_some_and(|p| !is_low_contrast(p, t)) =>
+                    {
+                        low_contrast_message(
+                            &format!("the colour of Group `{id}`, inherited and lightened,"),
+                            c,
+                            t,
+                        )
+                    }
+                    _ => continue,
+                };
+                diags.push(crate::Diagnostic {
+                    severity: crate::Severity::Warning,
+                    code: t.code(),
+                    message: msg,
+                    file: layout.map(crate::layout::path_of),
+                    line: None,
+                    id_path: Some(id.clone()),
+                });
+            }
+        }
         nodes.get_index_mut(i).expect("in range").1.resolved_color = resolved;
     }
     diags
