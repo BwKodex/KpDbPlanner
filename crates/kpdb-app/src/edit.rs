@@ -14,13 +14,15 @@ use kpdb_core::command::{Command, Session};
 use kpdb_core::model::{Literal, ObjectKind};
 use kpdb_core::view::Shown;
 
-use crate::core::{dto, error, save_error, NOT_FOUND};
-use crate::dto::{ChangeEvent, CommandError, DiagnosticDto};
+use crate::core::{error, save_error, NOT_FOUND};
+use crate::dto::{ChangeEvent, CommandError};
 use crate::dto_edit::*;
 use crate::AppCore;
 
 /// An edit's attribute or value is not understood.
 pub const BAD_EDIT: &str = "KP1530";
+/// An app setting could not be written.
+pub const SETTINGS_WRITE: &str = "KP1531";
 
 fn bad(message: String) -> CommandError {
     error(BAD_EDIT, &message)
@@ -649,31 +651,18 @@ impl AppCore {
         })?
     }
 
-    /// A setting of the app (not of any Project); see `AppSettings`.
+    /// A setting of the app (not of any Project): see `settings::Settings`.
+    /// Known keys: `autosave` (bool).
     pub fn get_setting(&self, key: &str) -> Option<serde_json::Value> {
-        self.settings.get(key)
+        self.settings().get(key)
     }
 
     pub fn set_setting(&self, key: &str, value: serde_json::Value) -> Result<(), CommandError> {
-        self.settings.set(key, value).map_err(|m| CommandError {
-            diagnostics: vec![DiagnosticDto {
-                severity: "error".into(),
-                code: "KP1531".into(),
-                message: m,
-                file: None,
-                line: None,
-                id_path: None,
-            }],
+        self.settings().set(key, &value).map_err(|e| {
+            error(
+                SETTINGS_WRITE,
+                &format!("cannot save the setting `{key}`: {e}"),
+            )
         })
     }
-
-    /// Where the app keeps its settings file (the shell calls this once).
-    pub fn attach_settings(&self, path: &std::path::Path) {
-        self.settings.attach(path);
-    }
-}
-
-#[allow(unused)]
-fn _use(d: &kpdb_core::Diagnostic) -> DiagnosticDto {
-    dto(d)
 }

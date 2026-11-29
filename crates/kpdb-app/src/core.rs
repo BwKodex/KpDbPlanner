@@ -10,7 +10,6 @@ use kpdb_core::model::ObjectKind;
 use kpdb_core::Diagnostic;
 
 use crate::dto::*;
-use crate::settings::AppSettings;
 
 /// No Project is open.
 pub const NO_PROJECT: &str = "KP1500";
@@ -24,7 +23,8 @@ pub const SAVE_CONFLICT: &str = "KP1502";
 pub struct AppCore {
     session: Mutex<Option<Session>>,
     revision: AtomicU32,
-    pub(crate) settings: AppSettings,
+    /// Terminal tabs, app settings and the file watcher: see `app_terminal.rs`.
+    pub(crate) extras: crate::app_terminal::Extras,
 }
 
 impl Default for AppCore {
@@ -263,10 +263,15 @@ impl AppCore {
     }
 
     pub fn new() -> AppCore {
+        Self::with_settings(crate::settings::Settings::open_default())
+    }
+
+    /// An AppCore whose app settings live in `settings` (tests use a temp file).
+    pub fn with_settings(settings: crate::settings::Settings) -> AppCore {
         AppCore {
             session: Mutex::new(None),
             revision: AtomicU32::new(0),
-            settings: AppSettings::in_memory(),
+            extras: crate::app_terminal::Extras::new(settings),
         }
     }
 

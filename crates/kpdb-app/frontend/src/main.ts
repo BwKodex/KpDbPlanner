@@ -1,5 +1,6 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { api } from "./api";
+import { api, terminalApi } from "./api";
+import { initTerminalPanel } from "./terminal/panel";
 import { Controller } from "./controller";
 import type { CommandError } from "./generated/CommandError";
 import { Editing } from "./editing";
@@ -218,6 +219,27 @@ controller.subscribe(() => {
   drawStatus();
   editing.refresh();
 });
+
+// Terminal panel (#52): its own module; main only wires it in.
+const terminalPanel = initTerminalPanel({
+  container: $("terminal-panel"),
+  api: terminalApi,
+  isProjectOpen: () => !!controller.state.summary,
+  say,
+});
+$("terminal-toggle").addEventListener("click", () => terminalPanel.toggle());
+window.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "`") terminalPanel.toggle();
+});
+// Files changed by another program (a coding agent in the terminal). The
+// reload itself arrives as a `project-changed` event; this only tells the user.
+terminalApi.onFilesChanged((c) =>
+  say(
+    c.reloaded
+      ? `Reloaded: ${c.files.length} file(s) changed on disk.`
+      : `${c.files.length} file(s) changed on disk; you have unsaved edits, so they were not loaded.`,
+  ),
+);
 
 // The event stream is the only way the frontend learns of changes.
 api.onChange((ev) => run(Promise.all([controller.handleChange(ev), editing.handleChange(ev)])));

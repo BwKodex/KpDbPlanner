@@ -90,6 +90,8 @@ export class Editing {
       this.autosave.observe(this.deps.getState().status);
     });
     doc.addEventListener("keydown", (e) => {
+      // the terminal keeps every key (Ctrl+S is flow control there)
+      if ((e.target as HTMLElement | null)?.closest?.("#terminal-panel")) return;
       const action = shortcutAction({
         key: e.key,
         ctrlKey: e.ctrlKey,

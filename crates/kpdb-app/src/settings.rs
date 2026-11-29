@@ -1,90 +1,101 @@
-//! App settings: per-user preferences that belong to the machine, never to
-//! a Project (so they never reach git). A small generic key/value store
-//! kept as one JSON file in the app's config directory.
+//! App settings: a generic key/value store kept as one JSON file in the OS
+//! config directory (never in a Project, so a Project stays portable and
+//! diff-clean). Anything per-user and per-machine goes here: terminal
+//! presets (#52), the autosave option (#31), and so on.
 //!
-//! Keys are dotted names, owned by the feature that uses them:
-//!
-//! * `autosave` (bool): save after every edit (#31).
-//! * `terminal.presets` (array): terminal presets (#52 stores its here).
-//!
-//! The store is generic on purpose: a feature adds a key, not a new file.
-//! Writes are atomic (temp file, then rename). A missing or corrupt file
-//! reads as empty and is replaced on the next write.
+//! API: [`Settings::open`] a file (or [`Settings::open_default`]), then
+//! [`get`](Settings::get) / [`set`](Settings::set) / [`remove`](Settings::remove)
+//! by key with any serde type. Each feature owns its keys; keep them
+//! namespaced (`terminal.presets`). Writes are atomic (temp file, rename). A
+//! missing or corrupt file reads as empty; the next `set` replaces it.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::Mutex;
 
+use serde::de::DeserializeOwned;
+use serde::Serialize;
 use serde_json::{Map, Value};
 
-struct Inner {
-    /// `None`: kept in memory only (tests, and before the shell has told us
-    /// where the config directory is).
-    path: Option<PathBuf>,
-    values: Map<String, Value>,
+pub struct Settings {
+    path: PathBuf,
+    values: Mutex<Map<String, Value>>,
 }
 
-pub struct AppSettings {
-    inner: Mutex<Inner>,
+/// `<OS config dir>/KpDbPlanner/settings.json`: `%APPDATA%` on Windows,
+/// `~/Library/Application Support` on macOS, `$XDG_CONFIG_HOME` or
+/// `~/.config` elsewhere. `None` when no home directory can be found.
+pub fn default_path() -> Option<PathBuf> {
+    let base = if cfg!(windows) {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support"))
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+    };
+    base.map(|b| b.join("KpDbPlanner").join("settings.json"))
 }
 
-fn read_values(path: &Path) -> Map<String, Value> {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|t| serde_json::from_str::<Map<String, Value>>(&t).ok())
-        .unwrap_or_default()
-}
-
-impl AppSettings {
-    pub fn in_memory() -> AppSettings {
-        AppSettings {
-            inner: Mutex::new(Inner {
-                path: None,
-                values: Map::new(),
-            }),
+impl Settings {
+    pub fn open(path: &Path) -> Settings {
+        let values = std::fs::read_to_string(path)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .and_then(|v| match v {
+                Value::Object(m) => Some(m),
+                _ => None,
+            })
+            .unwrap_or_default();
+        Settings {
+            path: path.to_path_buf(),
+            values: Mutex::new(values),
         }
     }
 
-    /// The store kept in the JSON file at `path` (created on first write).
-    pub fn open(path: &Path) -> AppSettings {
-        let s = AppSettings::in_memory();
-        s.attach(path);
-        s
+    /// The store at [`default_path`]; without a home directory, a file in
+    /// the temp directory (settings then do not outlive the machine's temp
+    /// cleaning, which beats failing to start).
+    pub fn open_default() -> Settings {
+        Settings::open(
+            &default_path().unwrap_or_else(|| std::env::temp_dir().join("kpdb-settings.json")),
+        )
     }
 
-    /// Switch to the file at `path`, replacing what is held in memory by
-    /// what the file holds. The Tauri shell calls this once at startup.
-    pub fn attach(&self, path: &Path) {
-        let mut inner = self.lock();
-        inner.values = read_values(path);
-        inner.path = Some(path.to_path_buf());
+    pub fn get<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
+        let values = self.values.lock().unwrap_or_else(|p| p.into_inner());
+        values
+            .get(key)
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
     }
 
-    fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(|p| p.into_inner())
+    pub fn set<T: Serialize>(&self, key: &str, value: &T) -> std::io::Result<()> {
+        let v = serde_json::to_value(value).map_err(std::io::Error::other)?;
+        self.update(|m| {
+            m.insert(key.to_string(), v);
+        })
     }
 
-    pub fn get(&self, key: &str) -> Option<Value> {
-        self.lock().values.get(key).cloned()
+    pub fn remove(&self, key: &str) -> std::io::Result<()> {
+        self.update(|m| {
+            m.remove(key);
+        })
     }
 
-    /// Set `key` and write the file. On a write failure the in-memory value
-    /// is still set, and the error says why it was not saved.
-    pub fn set(&self, key: &str, value: Value) -> Result<(), String> {
-        let mut inner = self.lock();
-        inner.values.insert(key.to_string(), value);
-        let Some(path) = &inner.path else {
-            return Ok(());
-        };
-        let text = serde_json::to_string_pretty(&inner.values).map_err(|e| e.to_string())?;
-        write_atomic(path, &text).map_err(|e| format!("cannot write {}: {e}", path.display()))
+    fn update(&self, f: impl FnOnce(&mut Map<String, Value>)) -> std::io::Result<()> {
+        let mut values = self.values.lock().unwrap_or_else(|p| p.into_inner());
+        let mut next = values.clone();
+        f(&mut next);
+        if let Some(dir) = self.path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let tmp = self.path.with_extension("json.tmp");
+        let text = serde_json::to_string_pretty(&Value::Object(next.clone()))
+            .map_err(std::io::Error::other)?;
+        std::fs::write(&tmp, text)?;
+        std::fs::rename(&tmp, &self.path)?;
+        *values = next;
+        Ok(())
     }
-}
-
-fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, path)
 }

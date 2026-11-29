@@ -20,6 +20,7 @@
         <input id="autosave" type="checkbox" /> Autosave
       </label>
       <span id="dirty" hidden>Unsaved changes</span>
+      <button id="terminal-toggle" type="button" title="Show or hide the terminal (Ctrl+`)">Terminal</button>
       <span id="title"></span>
       <button id="problems" type="button" title="Show or hide the problems panel"></button>
       <button id="theme" type="button" title="Theme: follows the system, or force light or dark"></button>
@@ -29,6 +30,7 @@
       <aside id="details" hidden></aside>
     </main>
     <section id="problems-panel" hidden aria-label="Problems"></section>
+    <section id="terminal-panel" hidden aria-label="Terminal"></section>
     <div id="message" role="status"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

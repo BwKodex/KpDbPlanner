@@ -21,16 +21,28 @@
 //!   unknown Object, `KP1502` save refused because files changed on disk.
 //!   Editing (KP1530-KP1549): `KP1530` an edit's attribute or value is not
 //!   understood (the command layer's own codes explain structural refusals).
+//! * Terminal (KP1550-KP1569, see `app_terminal.rs`): `open_terminal`
+//!   starts a shell tab in the Project root and returns its id; output and
+//!   exit then arrive as the events `terminal-output` / `terminal-exit`
+//!   (payloads [`TerminalOutput`], [`TerminalExit`]); input goes back with
+//!   `terminal_write`, `terminal_resize`, `terminal_close`. Presets are app
+//!   settings (`terminal_presets`, `save_terminal_preset`,
+//!   `delete_terminal_preset`), never Project files. The shell watches the
+//!   Project folder; real changes on disk emit `files-changed` ([`DiskChange`])
+//!   and, if the Project was reloaded, `project-changed` with `reset`.
 //! * Positions in `move_node` are relative to the parent Group (ADR 0006).
 //!
 //! The TypeScript types for every payload are generated from [`dto`]; see
 //! `tests/generated_types.rs`.
 
+mod app_terminal;
 mod core;
 pub mod dto;
 pub mod dto_edit;
 mod edit;
-mod settings;
+pub mod settings;
+pub mod terminal;
+pub mod watcher;
 
 #[cfg(feature = "shell")]
 pub mod shell;
@@ -38,4 +50,3 @@ pub mod shell;
 pub use crate::core::AppCore;
 pub use dto::*;
 pub use dto_edit::*;
-pub use settings::AppSettings;
