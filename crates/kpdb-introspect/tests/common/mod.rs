@@ -1,4 +1,7 @@
 #![allow(dead_code)]
+pub mod equiv;
+pub mod mssql;
+pub mod mysql;
 pub mod pg;
 
 use std::path::{Path, PathBuf};
