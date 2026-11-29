@@ -186,6 +186,37 @@ fn field_class(f: &Field, is_pk: bool) -> (&'static str, Vec<String>) {
     }
 }
 
+/// A class docstring for a comment, indented as a class body line; empty
+/// when there is no comment.
+fn docstring(comment: Option<&str>) -> String {
+    let Some(c) = comment else {
+        return String::new();
+    };
+    let body = c.replace('\\', "\\\\").replace('"', "\\\"");
+    let mut lines = body.lines();
+    let mut out = format!("    \"\"\"{}", lines.next().unwrap_or(""));
+    for l in lines {
+        out.push('\n');
+        if !l.is_empty() {
+            out.push_str("    ");
+        }
+        out.push_str(l);
+    }
+    out.push_str("\"\"\"\n");
+    out
+}
+
+/// `verbose_name` and its plural, for a display name; Django's own plural
+/// guess ("Notess") is wrong for most display names.
+fn verbose_names(display: Option<&str>) -> String {
+    display.map_or(String::new(), |d| {
+        format!(
+            "        verbose_name = {0}\n        verbose_name_plural = {0}\n",
+            py_str(d)
+        )
+    })
+}
+
 /// A Python list of attribute-name strings for Field Ids.
 fn attr_list(fields: &[String]) -> String {
     let items: Vec<String> = fields.iter().map(|f| py_str(&attr_name(f))).collect();
@@ -201,14 +232,17 @@ impl Gen<'_> {
             format!("view `{id}` has no column list in the Project; its unmanaged model has no fields, so Django will assume an `id` column"),
         );
         format!(
-            "class {}(models.Model):  # kpdb:{id}\n\n    class Meta:\n        managed = False\n        db_table = {}\n",
+            "class {}(models.Model):  # kpdb:{id}\n{}\n    class Meta:\n        managed = False\n        db_table = {}\n{}",
             class_name(id),
-            py_str(v.db_name.as_deref().unwrap_or(id))
+            docstring(v.comment.as_deref()),
+            py_str(v.db_name.as_deref().unwrap_or(id)),
+            verbose_names(v.display_name.as_deref())
         )
     }
 
     fn model_block(&mut self, id: &str, t: &Table) -> String {
         let mut out = format!("class {}(models.Model):  # kpdb:{id}\n", class_name(id));
+        out.push_str(&docstring(t.comment.as_deref()));
         let fks = self.fk_columns(id, t);
         for (fid, f) in &t.fields {
             out.push_str(&field_line(self, id, fid, f, &t.primary_key, fks.get(fid)));
@@ -237,6 +271,10 @@ impl Gen<'_> {
             "        db_table = {}\n",
             py_str(t.db_name.as_deref().unwrap_or(id))
         ));
+        if let Some(c) = &t.comment {
+            out.push_str(&format!("        db_table_comment = {}\n", py_str(c)));
+        }
+        out.push_str(&verbose_names(t.display_name.as_deref()));
         let table_db = t.db_name.as_deref().unwrap_or(id).replace('-', "_");
         let name = |cid: &str, db: &Option<String>| {
             py_str(
@@ -448,6 +486,12 @@ fn field_line(
                 py_str(e)
             ));
         }
+    }
+    if let Some(d) = &f.display_name {
+        args.push(format!("verbose_name={}", py_str(d)));
+    }
+    if let Some(c) = &f.comment {
+        args.push(format!("db_comment={}", py_str(c)));
     }
     args.push(format!(
         "db_column={}",
