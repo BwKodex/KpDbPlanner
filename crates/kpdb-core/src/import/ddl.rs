@@ -1132,8 +1132,7 @@ fn routine_note(text: &str) -> Option<String> {
     }
     let mut kind = None;
     let mut name = None;
-    let mut rest = words.peekable();
-    while let Some(w) = rest.next() {
+    for w in words {
         let u = w.to_uppercase();
         if kind.is_none() {
             match u.as_str() {

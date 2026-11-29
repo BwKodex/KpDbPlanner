@@ -1,0 +1,15 @@
+Plan for source `shop` (sqlite): 3 changes
+  add table `customer` at the root [customer]: 7 fields, primary key (id), 2 other constraints
+  add table `order` at the root [order]: 3 fields, primary key (id), 1 other constraints, 1 foreign keys
+  add view `open_orders` at the root [open_orders]: reads order
+Imported source `shop`: 3 changes
+  wrote kpdb.toml
+  wrote sync/shop.baseline.toml
+warning[KP1200]: storage options of table `order` (STRICT) are not imported (the model cannot express them)
+  --> db/schema.sql:16 (order)
+warning[KP1200]: expression or filtered index `ix_big_customers`: not imported (the model cannot express it)
+  --> db/schema.sql:22
+warning[KP1200]: trigger `order_ai`: not imported (the model cannot express it)
+  --> db/schema.sql:24
+warning[KP1200]: virtual table `note_search` (fts5): not imported (the model cannot express it)
+  --> db/schema.sql:28

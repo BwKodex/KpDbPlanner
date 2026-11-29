@@ -232,9 +232,11 @@ fn strip_storage(toks: &[Tok]) -> Stripped {
         } else if t.is_word("TEXTIMAGE_ON") || t.is_word("FILESTREAM_ON") {
             let j = skip_space(toks, i + 1);
             cut = Some((j + 1, None));
-        } else if t.is_word("CLUSTERED") || t.is_word("NONCLUSTERED") {
-            cut = Some((i + 1, Some(t.text.to_uppercase())));
-        } else if t.is_word("ROWGUIDCOL") || t.is_word("SPARSE") {
+        } else if t.is_word("CLUSTERED")
+            || t.is_word("NONCLUSTERED")
+            || t.is_word("ROWGUIDCOL")
+            || t.is_word("SPARSE")
+        {
             cut = Some((i + 1, Some(t.text.to_uppercase())));
         } else if t.is_word("NOT") {
             // NOT FOR REPLICATION

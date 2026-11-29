@@ -78,18 +78,17 @@ fn split_partitioning(text: &str) -> Option<(String, String)> {
     let chars: Vec<(usize, char)> = text.char_indices().collect();
     let mut depth = 0i32;
     let mut quote: Option<char> = None;
+    let mut escaped = false;
     for (n, &(i, c)) in chars.iter().enumerate() {
-        match quote {
-            Some(q) => {
-                if c == '\\' && q != '`' {
-                    continue;
-                }
-                if c == q {
-                    quote = None;
-                }
-                continue;
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' && q != '`' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
             }
-            None => {}
+            continue;
         }
         match c {
             '\'' | '"' | '`' => quote = Some(c),
