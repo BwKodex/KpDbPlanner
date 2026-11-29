@@ -27,9 +27,9 @@ export function sceneBounds(scene: Scene): Bounds | null {
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
-function renderNode(n: SceneNode, scene: Scene, selected: boolean, scale: number): string {
+function renderNode(n: SceneNode, scene: Scene, selected: boolean, scale: number, changed: boolean): string {
   const isGroup = n.kind === "group";
-  const cls = `node ${isGroup ? "group" : "table"}${selected ? " selected" : ""}`;
+  const cls = `node ${isGroup ? "group" : "table"}${selected ? " selected" : ""}${changed ? " changed-ext" : ""}`;
   const fill = n.fill ? ` fill="${esc(n.fill)}"` : "";
   let out = `<g class="${cls}" data-id="${esc(n.id)}" data-kind="${esc(n.kind)}"><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="4"${fill}/>`;
   if (isGroup) {
@@ -43,6 +43,12 @@ function renderNode(n: SceneNode, scene: Scene, selected: boolean, scale: number
   return out + "</g>";
 }
 
-export function renderScene(scene: Scene, selectedId: string | null, scale: number): string {
-  return scene.nodes.map((n) => renderNode(n, scene, n.id === selectedId, scale)).join("");
+/** `highlight`: Ids of Objects changed externally, drawn with `changed-ext` for a moment. */
+export function renderScene(
+  scene: Scene,
+  selectedId: string | null,
+  scale: number,
+  highlight?: ReadonlySet<string>,
+): string {
+  return scene.nodes.map((n) => renderNode(n, scene, n.id === selectedId, scale, highlight?.has(n.id) ?? false)).join("");
 }

@@ -1,0 +1,73 @@
+/* external changes, degraded mode, recovery (#32) */
+#external-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+#external-panel[hidden] {
+  display: none;
+}
+#external-panel > div {
+  padding: 6px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#external-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex-basis: 100%;
+}
+#external-panel .ext-conflicts li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 2px 0;
+}
+#external-panel .ext-conflicts .note {
+  flex: 1;
+  color: var(--muted);
+}
+#external-panel .ext-changed ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+#external-panel .ext-changed .removed {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+#external-panel button.link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+}
+#external-panel .ext-conflicts,
+#external-panel .ext-recovery {
+  background: color-mix(in srgb, #bf8700 14%, transparent);
+}
+#external-panel .ext-open-failure,
+#external-panel .ext-load-errors,
+#external-panel .ext-errors {
+  background: color-mix(in srgb, #d1242f 12%, transparent);
+}
+#external-panel .ext-degraded {
+  background: color-mix(in srgb, #9a6700 12%, transparent);
+}
+.node.changed-ext rect {
+  stroke: var(--accent);
+  stroke-width: 3;
+  animation: changed-ext-pulse 1s ease-in-out 3;
+}
+@keyframes changed-ext-pulse {
+  50% {
+    stroke-opacity: 0.35;
+  }
+}
