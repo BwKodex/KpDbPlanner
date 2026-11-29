@@ -1,0 +1,10 @@
+error[KP0117]: Id `customer` is already used by a table; Object Ids are unique across the whole Project
+  --> kpdb.toml:11 (customer)
+error[KP0118]: view `customer` depends on `ghost_table`: it is not an Object
+  --> kpdb.toml:12 (customer)
+error[KP0119]: trigger `t` is on table `ghost_table`, which does not exist
+  --> kpdb.toml:15 (t)
+error[KP0120]: field `status` uses enum `ghost_enum`, which does not exist
+  --> kpdb.toml:6 (customer.status)
+error[KP0121]: default sequence `ghost_seq` does not exist
+  --> kpdb.toml:9 (customer.id)

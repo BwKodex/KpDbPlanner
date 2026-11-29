@@ -1,0 +1,7 @@
+sequence customer_no
+  display name: customer_no
+  db name: customer_no
+  group: billing
+  start: 1000
+  increment: 5
+  cycle: false

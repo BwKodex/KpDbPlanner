@@ -1,0 +1,7 @@
+view open_invoice
+  display name: Open invoices
+  db name: v_open_invoice
+  group: billing
+  comment: Invoices not yet paid.
+  depends on: invoice, customer
+  definition: select * from invoice

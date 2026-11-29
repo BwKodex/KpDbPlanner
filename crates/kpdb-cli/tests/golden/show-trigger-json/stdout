@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "kind": "trigger",
+  "id": "invoice_audit",
+  "group": "billing",
+  "db_name": "invoice_audit",
+  "display_name": "invoice_audit",
+  "table": "invoice",
+  "timing": "after",
+  "events": [
+    "insert",
+    "update"
+  ],
+  "definition": "insert into audit values (new.id)"
+}

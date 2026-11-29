@@ -1,0 +1,5 @@
+procedure close_month
+  display name: Close month
+  db name: close_month
+  group: billing
+  definition: call close_month()

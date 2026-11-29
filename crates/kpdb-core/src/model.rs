@@ -1,7 +1,7 @@
 //! The in-memory Project model, deserialised straight from the manifest.
 
 use indexmap::IndexMap;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Unknown keys are kept (and warned about), never rejected.
 pub type Extra = IndexMap<String, Raw>;
@@ -291,7 +291,7 @@ pub struct Default {
     pub extra: Extra,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Literal {
     Bool(bool),

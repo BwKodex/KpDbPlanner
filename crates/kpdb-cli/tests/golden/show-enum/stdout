@@ -1,0 +1,8 @@
+enum customer_status
+  display name: customer_status
+  db name: customer_status
+  group: billing
+  values:
+    active  value=active  display=Active
+    closed  value=C  comment=No longer a customer.
+    banned  value=banned
