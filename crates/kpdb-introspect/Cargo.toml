@@ -8,6 +8,8 @@ description = "Live database readers (heavy driver dependencies live here, not i
 [dependencies]
 kpdb-core = { path = "../kpdb-core" }
 postgres = "0.19"
+postgres-native-tls = "0.5"
+native-tls = "0.2"
 rusqlite = { version = "0.37", features = ["bundled"] }
 sqlparser = "0.64.0"
 

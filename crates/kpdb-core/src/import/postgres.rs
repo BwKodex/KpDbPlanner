@@ -1040,3 +1040,42 @@ fn is_copy_stdin(stmt: &str) -> bool {
     let u = stmt.trim_start().to_uppercase();
     u.starts_with("COPY ") && u.contains("FROM STDIN")
 }
+
+/// What [`apply_native_type`] learned besides the Logical type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TypeMapping {
+    /// The type is not modelled: the column is a string with the native type.
+    pub unknown: bool,
+    /// The type is a `serial` family type (an identity column).
+    pub serial: bool,
+}
+
+/// For live readers (`kpdb-introspect`): map a type as PostgreSQL prints it
+/// (`format_type`, e.g. `character varying(20)`) onto `col`, with the same
+/// rules as the DDL reader so both give the same Project.
+pub fn apply_native_type(text: &str, col: &mut SourceColumn) -> TypeMapping {
+    let m = map_type(text);
+    m.apply(col);
+    TypeMapping {
+        unknown: m.unknown,
+        serial: m.serial,
+    }
+}
+
+/// For live readers: a column default as `pg_get_expr` prints it, read with
+/// the DDL reader's rules. `schema` qualifies an unqualified `nextval` name.
+pub fn default_from_text(text: &str, schema: &str) -> SourceDefault {
+    let parsed = Parser::new(&PostgreSqlDialect {})
+        .try_with_sql(text)
+        .and_then(|mut p| p.parse_expr());
+    let reader = Reader {
+        schema: schema.to_string(),
+        ..Reader::default()
+    };
+    match parsed {
+        Ok(e) => reader.column_default(&e),
+        Err(_) => SourceDefault::Expression {
+            text: text.to_string(),
+        },
+    }
+}

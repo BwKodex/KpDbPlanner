@@ -1,0 +1,149 @@
+//! The PostgreSQL reader. Needs a server: set `KPDB_TEST_PG_URL` and run
+//! `cargo test -p kpdb-introspect -- --ignored`.
+mod common;
+
+use common::pg::TestDb;
+use common::*;
+use kpdb_core::import::model::*;
+use kpdb_introspect::postgres_reader::PostgresReader;
+
+/// The schema of the #39 golden case `import-pg-basic`, reused as is.
+fn shop_ddl() -> String {
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../kpdb-cli/tests/golden/import-pg-basic/project/db/schema.sql");
+    std::fs::read_to_string(p).unwrap()
+}
+
+fn shop_db() -> TestDb {
+    let db = TestDb::new();
+    db.run("CREATE SCHEMA billing");
+    db.run(&shop_ddl());
+    db
+}
+
+#[test]
+#[ignore = "needs KPDB_TEST_PG_URL"]
+fn catalog_gives_tables_keys_types_defaults_and_comments() {
+    let db = shop_db();
+    let r = read_all(&mut PostgresReader::connect(&db.url).unwrap());
+
+    let customer = match &r
+        .model
+        .find(&QualName::new(Some("public"), "customer"))
+        .unwrap()
+        .body
+    {
+        ObjectBody::Table(t) => t,
+        b => panic!("{b:?}"),
+    };
+    assert_eq!(customer.primary_key, vec!["id"]);
+    let id = &customer.columns["id"];
+    assert_eq!(
+        (id.ty.as_str(), id.bits, id.identity, id.nullable),
+        ("integer", Some(32), true, false)
+    );
+    assert_eq!(id.default, None, "an identity column has no default");
+    assert_eq!(customer.columns["email"].length, Some(255));
+    assert_eq!(
+        customer.columns["created_at"].default,
+        Some(SourceDefault::Expression {
+            text: "now()".into()
+        })
+    );
+    assert_eq!(
+        customer.columns["email"].comment.as_deref(),
+        Some("Login and contact address.")
+    );
+    assert_eq!(
+        r.model
+            .find(&QualName::new(Some("public"), "customer"))
+            .unwrap()
+            .comment
+            .as_deref(),
+        Some("People who buy things.")
+    );
+
+    let order = table(&r, "Order");
+    let oid = &order.columns["id"];
+    assert_eq!((oid.bits, oid.identity), (Some(64), true), "bigserial");
+    assert_eq!(
+        oid.default, None,
+        "serial's nextval default is the identity"
+    );
+    let status = &order.columns["status"];
+    assert_eq!(status.ty, "enum");
+    assert_eq!(
+        status.user_type,
+        Some(QualName::new(Some("public"), "order_status"))
+    );
+    assert_eq!(
+        status.default,
+        Some(SourceDefault::Str {
+            value: "new".into()
+        })
+    );
+    assert_eq!(
+        order.columns["ticket"].default,
+        Some(SourceDefault::Sequence {
+            name: QualName::new(Some("public"), "ticket_seq")
+        })
+    );
+    assert_eq!(order.columns["meta"].native.as_deref(), Some("jsonb"));
+    assert_eq!(order.indexes.len(), 1);
+    assert_eq!(order.indexes[0].name.as_deref(), Some("order_customer_idx"));
+    assert_eq!(
+        order.foreign_keys[0].references,
+        QualName::new(Some("public"), "customer")
+    );
+    assert_eq!(order.foreign_keys[0].on_delete.as_deref(), Some("cascade"));
+}
+
+#[test]
+#[ignore = "needs KPDB_TEST_PG_URL"]
+fn enums_sequences_and_view_dependencies_come_from_the_catalog() {
+    let db = shop_db();
+    let r = read_all(&mut PostgresReader::connect(&db.url).unwrap());
+    match &r
+        .model
+        .find(&QualName::new(Some("public"), "order_status"))
+        .unwrap()
+        .body
+    {
+        ObjectBody::Enum { values } => assert_eq!(values, &["new", "paid", "shipped"]),
+        b => panic!("{b:?}"),
+    }
+    match &obj(&r, "ticket_seq").body {
+        ObjectBody::Sequence {
+            start, increment, ..
+        } => {
+            assert_eq!((*start, *increment), (Some(1000), Some(1)))
+        }
+        b => panic!("{b:?}"),
+    }
+    // the sequences behind `serial` columns are not objects of their own
+    assert!(r
+        .model
+        .objects
+        .iter()
+        .all(|o| !o.name.name.ends_with("_id_seq")));
+    match &obj(&r, "open_orders").body {
+        ObjectBody::View(v) => {
+            assert_eq!(
+                v.depends_on,
+                vec![
+                    QualName::new(Some("public"), "Order"),
+                    QualName::new(Some("public"), "customer")
+                ]
+            );
+            assert!(v.definition.as_deref().unwrap().contains("customer"));
+        }
+        b => panic!("{b:?}"),
+    }
+    // objects of an extension (pgcrypto, in the DDL) are not imported
+    assert!(r
+        .model
+        .objects
+        .iter()
+        .all(|o| !o.name.name.starts_with("pg")));
+    assert!(r.diagnostics.is_empty(), "{:?}", r.diagnostics);
+}

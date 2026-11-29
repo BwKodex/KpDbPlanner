@@ -1,4 +1,6 @@
 #![allow(dead_code)]
+pub mod pg;
+
 use std::path::{Path, PathBuf};
 
 use kpdb_core::import::model::*;
