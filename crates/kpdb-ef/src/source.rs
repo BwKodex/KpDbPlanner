@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use kpdb_core::baseline::{self, Baseline};
 use kpdb_core::command::{slugify, Session};
 use kpdb_core::import::codes as import_codes;
-use kpdb_core::import::model::{ObjectBody, QualName};
+use kpdb_core::import::model::QualName;
 use kpdb_core::model::SourceConfig;
 use kpdb_core::plan::{import as planner, Change, NewBody, Plan};
 use kpdb_core::{Diagnostic, Severity};
@@ -64,7 +64,10 @@ fn cs_files(path: &Path) -> std::io::Result<Vec<PathBuf>> {
 }
 
 /// The manifest entry of Source `name`, checked to be an EF Source.
-pub(crate) fn config<'a>(session: &'a Session, name: &str) -> Result<&'a SourceConfig, Vec<Diagnostic>> {
+pub(crate) fn config<'a>(
+    session: &'a Session,
+    name: &str,
+) -> Result<&'a SourceConfig, Vec<Diagnostic>> {
     let project = session.project();
     let Some(cfg) = project.manifest.sources.get(name) else {
         return Err(bad(format!("no source named `{name}` in the manifest")));
@@ -94,7 +97,7 @@ pub(crate) fn existing_baseline(
     extra: &mut Vec<Diagnostic>,
 ) -> Option<Baseline> {
     let text = session.file_text(&baseline::path_for(name))?;
-    match Baseline::parse(&text) {
+    match Baseline::parse(text) {
         Ok(b) => Some(b),
         Err(e) => {
             extra.push(Diagnostic {
@@ -174,13 +177,7 @@ fn plan_read(
         }
     }
     let seeds: Vec<String> = seeded.objects.keys().cloned().collect();
-    let mut plan = planner::plan(
-        session.project(),
-        name,
-        cfg,
-        ef.read,
-        Some(&seeded),
-    );
+    let mut plan = planner::plan(session.project(), name, cfg, ef.read, Some(&seeded));
     // Seeds the plan did not use stay out of the written Baseline.
     plan.baseline.objects.retain(|id, _| {
         !seeds.contains(id)
@@ -193,11 +190,7 @@ fn plan_read(
     plan
 }
 
-fn apply_field_ids(
-    plan: &mut Plan,
-    fields: &[crate::MarkedField],
-    keys: &[crate::MarkedKey],
-) {
+fn apply_field_ids(plan: &mut Plan, fields: &[crate::MarkedField], keys: &[crate::MarkedKey]) {
     // (object id, db names) of every table in the Plan
     for ci in 0..plan.changes.len() {
         let Change::AddObject(obj) = &plan.changes[ci] else {
@@ -226,10 +219,7 @@ fn apply_field_ids(
                 else {
                     continue;
                 };
-                if old == f.id
-                    || slugify(&f.id) != f.id
-                    || t.fields.iter().any(|x| x.id == f.id)
-                {
+                if old == f.id || slugify(&f.id) != f.id || t.fields.iter().any(|x| x.id == f.id) {
                     continue;
                 }
                 for x in &mut t.fields {
@@ -253,7 +243,10 @@ fn apply_field_ids(
                     .columns
                     .iter()
                     .filter_map(|c| {
-                        t.fields.iter().find(|x| &x.db_name == c).map(|x| x.id.clone())
+                        t.fields
+                            .iter()
+                            .find(|x| &x.db_name == c)
+                            .map(|x| x.id.clone())
                     })
                     .collect();
                 if slugify(&k.id) != k.id || t.foreign_keys.iter().any(|f| f.id == k.id) {
@@ -271,7 +264,11 @@ fn apply_field_ids(
                 let NewBody::Table(t) = &mut o.body else {
                     continue;
                 };
-                for fk in t.foreign_keys.iter_mut().filter(|f| f.references == table_id) {
+                for fk in t
+                    .foreign_keys
+                    .iter_mut()
+                    .filter(|f| f.references == table_id)
+                {
                     for x in fk.references_fields.iter_mut().filter(|x| **x == old) {
                         *x = new.clone();
                     }
@@ -279,5 +276,4 @@ fn apply_field_ids(
             }
         }
     }
-    let _ = ObjectBody::Enum { values: vec![] };
 }

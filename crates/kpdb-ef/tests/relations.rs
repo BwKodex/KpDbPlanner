@@ -101,7 +101,11 @@ public class Ctx : DbContext {
     assert_eq!(fk.on_delete.as_deref(), Some("restrict"));
 
     let i = table(&r, "Invoices");
-    let cols: Vec<_> = i.foreign_keys.iter().map(|f| f.columns[0].as_str()).collect();
+    let cols: Vec<_> = i
+        .foreign_keys
+        .iter()
+        .map(|f| f.columns[0].as_str())
+        .collect();
     assert_eq!(cols, ["OwnerRef", "AltRef"]);
 }
 
@@ -148,5 +152,8 @@ public class Ctx : DbContext {
     );
     assert_eq!(codes(&r), ["KP1413", "KP1415"], "{:?}", r.diagnostics);
     assert!(table(&r, "Posts").foreign_keys.is_empty());
-    assert_eq!(table(&r, "Posts").columns.keys().collect::<Vec<_>>(), ["Id"]);
+    assert_eq!(
+        table(&r, "Posts").columns.keys().collect::<Vec<_>>(),
+        ["Id"]
+    );
 }

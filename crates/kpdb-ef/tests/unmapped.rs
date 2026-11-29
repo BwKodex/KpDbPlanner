@@ -4,7 +4,11 @@ use common::*;
 use kpdb_core::import::model::*;
 
 fn names(r: &kpdb_core::import::ReadResult) -> Vec<String> {
-    r.model.objects.iter().map(|o| o.name.name.clone()).collect()
+    r.model
+        .objects
+        .iter()
+        .map(|o| o.name.name.clone())
+        .collect()
 }
 
 #[test]
@@ -66,7 +70,12 @@ public class Ctx : DbContext {
 }
 "#,
     );
-    assert_eq!(codes(&r), ["KP1411", "KP1411", "KP1411"], "{:?}", r.diagnostics);
+    assert_eq!(
+        codes(&r),
+        ["KP1411", "KP1411", "KP1411"],
+        "{:?}",
+        r.diagnostics
+    );
     assert_eq!(
         table(&r, "People").columns.keys().collect::<Vec<_>>(),
         ["Id", "Name"]
@@ -131,7 +140,12 @@ public class Ctx : DbContext {
     );
     assert_eq!(names(&r), ["Owners"]);
     assert!(table(&r, "Owners").foreign_keys.is_empty());
-    assert_eq!(codes(&r), ["KP1410", "KP1410", "KP1413"], "{:?}", r.diagnostics);
+    assert_eq!(
+        codes(&r),
+        ["KP1410", "KP1410", "KP1413"],
+        "{:?}",
+        r.diagnostics
+    );
 }
 
 #[test]

@@ -83,12 +83,22 @@ fn the_tools_path_warns_and_runs_nothing_unless_confirmed() {
     let dir = project();
     let fake = fake_dotnet(&dir);
     // --yes applies the Plan; it does not confirm running project code
-    let (out, code) = run(&dir, &["import", "shop", "--run-ef-tools", "--yes"], "n\n", Some(&fake));
+    let (out, code) = run(
+        &dir,
+        &["import", "shop", "--run-ef-tools", "--yes"],
+        "n\n",
+        Some(&fake),
+    );
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("will build and run your project"), "{out}");
     assert!(!dir.join("ran").exists(), "the tools must not have run");
     // JSON mode cannot ask
-    let (out, code) = run(&dir, &["import", "shop", "--run-ef-tools", "--json"], "", Some(&fake));
+    let (out, code) = run(
+        &dir,
+        &["import", "shop", "--run-ef-tools", "--json"],
+        "",
+        Some(&fake),
+    );
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("KP1440"), "{out}");
     assert!(!dir.join("ran").exists());
@@ -101,13 +111,22 @@ fn confirming_runs_the_tools_and_imports_their_script() {
     let fake = fake_dotnet(&dir);
     let (out, code) = run(
         &dir,
-        &["import", "shop", "--run-ef-tools", "--confirm-run-project-code", "--yes"],
+        &[
+            "import",
+            "shop",
+            "--run-ef-tools",
+            "--confirm-run-project-code",
+            "--yes",
+        ],
         "",
         Some(&fake),
     );
     assert_eq!(code, 0, "{out}");
     assert!(dir.join("ran").exists());
-    assert!(out.contains("KP1441"), "the warning is part of the report: {out}");
+    assert!(
+        out.contains("KP1441"),
+        "the warning is part of the report: {out}"
+    );
     let toml = fs::read_to_string(dir.join("kpdb.toml")).unwrap();
     assert!(toml.contains("[tables.people]"), "{toml}");
     assert!(!toml.contains("[tables.customers]"), "{toml}");
@@ -121,6 +140,16 @@ fn the_tools_flag_needs_an_ef_source() {
         "format_version = 1\n\n[sources.shop]\nkind = \"ddl\"\ndialect = \"postgresql\"\npath = \"src\"\n",
     )
     .unwrap();
-    let (out, code) = run(&dir, &["import", "shop", "--run-ef-tools", "--confirm-run-project-code"], "", None);
+    let (out, code) = run(
+        &dir,
+        &[
+            "import",
+            "shop",
+            "--run-ef-tools",
+            "--confirm-run-project-code",
+        ],
+        "",
+        None,
+    );
     assert_eq!(code, 1, "{out}");
 }

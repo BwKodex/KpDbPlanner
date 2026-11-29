@@ -222,7 +222,8 @@ impl EntCfg {
                     },
                 }),
                 "CheckConstraint" => {
-                    if let (Some(Value::Str(n)), Some(Value::Str(e))) = (a.args.first(), a.args.get(1))
+                    if let (Some(Value::Str(n)), Some(Value::Str(e))) =
+                        (a.args.first(), a.args.get(1))
                     {
                         self.checks.push(SourceCheck {
                             name: Some(n.clone()),
@@ -250,9 +251,15 @@ impl EntCfg {
                         }
                     }
                     "Precision" => {
-                        cfg.precision = a.args.first().and_then(int).map(|p| (p, a.args.get(1).and_then(int)))
+                        cfg.precision = a
+                            .args
+                            .first()
+                            .and_then(int)
+                            .map(|p| (p, a.args.get(1).and_then(int)))
                     }
-                    "Comment" => cfg.comment = a.args.first().and_then(Value::as_str).map(String::from),
+                    "Comment" => {
+                        cfg.comment = a.args.first().and_then(Value::as_str).map(String::from)
+                    }
                     "DatabaseGenerated" => {
                         if let Some(Value::Ident(o)) = a.args.first() {
                             cfg.generated = match o.rsplit('.').next() {
@@ -511,8 +518,11 @@ impl St<'_> {
                     }
                     cur = Cursor::Entity;
                 }
-                "HasBaseType" | "HasDiscriminator" | "UseTphMappingStrategy"
-                | "UseTptMappingStrategy" | "UseTpcMappingStrategy" => {
+                "HasBaseType"
+                | "HasDiscriminator"
+                | "UseTphMappingStrategy"
+                | "UseTptMappingStrategy"
+                | "UseTpcMappingStrategy" => {
                     self.ents[i].skip.get_or_insert((
                         codes::INHERITANCE,
                         format!("uses inheritance (`{}`)", l.name),
@@ -586,7 +596,8 @@ impl St<'_> {
                             }
                             "OnDelete" => {
                                 if let Some(Value::Ident(b)) = a.first() {
-                                    r.on_delete = Some(b.rsplit('.').next().unwrap_or(b).to_string());
+                                    r.on_delete =
+                                        Some(b.rsplit('.').next().unwrap_or(b).to_string());
                                 }
                             }
                             _ => {}
@@ -595,7 +606,9 @@ impl St<'_> {
                     Cursor::Index(x) => {
                         let ix = &mut self.ents[i].indexes[*x];
                         match l.name.as_str() {
-                            "IsUnique" => ix.unique = !matches!(a.first(), Some(Value::Bool(false))),
+                            "IsUnique" => {
+                                ix.unique = !matches!(a.first(), Some(Value::Bool(false)))
+                            }
                             "HasDatabaseName" => {
                                 ix.name = a.first().and_then(Value::as_str).map(String::from)
                             }
@@ -616,12 +629,12 @@ impl St<'_> {
             "HasColumnName" => cfg.column = s,
             "HasColumnType" => cfg.native = s,
             "HasMaxLength" => cfg.max_len = a.first().and_then(int),
-            "HasPrecision" => cfg.precision = a.first().and_then(int).map(|p| (p, a.get(1).and_then(int))),
+            "HasPrecision" => {
+                cfg.precision = a.first().and_then(int).map(|p| (p, a.get(1).and_then(int)))
+            }
             "IsRequired" => cfg.required = Some(!matches!(a.first(), Some(Value::Bool(false)))),
             "HasDefaultValue" => cfg.default = a.first().and_then(default_of),
-            "HasDefaultValueSql" => {
-                cfg.default = s.map(|text| SourceDefault::Expression { text })
-            }
+            "HasDefaultValueSql" => cfg.default = s.map(|text| SourceDefault::Expression { text }),
             "ValueGeneratedNever" => cfg.generated = Some(Generated::Never),
             "ValueGeneratedOnAdd" => cfg.generated = Some(Generated::OnAdd),
             _ => {}
@@ -761,7 +774,15 @@ pub fn build(files: &[CsFile]) -> EfRead {
         if e.schema.is_none() {
             e.schema = default_schema.clone();
         }
-        let (table, names) = table_of(&e, c, &ent_names, &enums, &mut used_enums, &classes, &mut cx);
+        let (table, names) = table_of(
+            &e,
+            c,
+            &ent_names,
+            &enums,
+            &mut used_enums,
+            &classes,
+            &mut cx,
+        );
         let name = e
             .view
             .clone()
@@ -787,13 +808,15 @@ pub fn build(files: &[CsFile]) -> EfRead {
         marked.push(Marked {
             id: id.clone(),
             name: b.qual.clone(),
-            kind: if b.cfg.view.is_some() { "view" } else { "table" },
+            kind: if b.cfg.view.is_some() {
+                "view"
+            } else {
+                "table"
+            },
         });
         for p in &classes[&b.cfg.class].props {
-            let (Some(col), Some(f)) = (
-                b.names.get(&p.name),
-                member_marker(&p.comments, Some(id)),
-            ) else {
+            let (Some(col), Some(f)) = (b.names.get(&p.name), member_marker(&p.comments, Some(id)))
+            else {
                 continue;
             };
             fields.push(MarkedField {
@@ -870,9 +893,11 @@ fn unmapped_entities(
         };
         for b in &c.bases {
             if b.name != e.class && ent_names.contains(&b.name) {
-                skips
-                    .entry(e.class.clone())
-                    .or_insert((codes::INHERITANCE, format!("derives from `{}`", b.name), c.line));
+                skips.entry(e.class.clone()).or_insert((
+                    codes::INHERITANCE,
+                    format!("derives from `{}`", b.name),
+                    c.line,
+                ));
                 let base_line = classes.get(&b.name).map_or(0, |x| x.line);
                 skips.entry(b.name.clone()).or_insert((
                     codes::INHERITANCE,
@@ -894,7 +919,10 @@ fn unmapped_entities(
             .or_else(|| e.table.clone())
             .or_else(|| e.set_name.clone())
             .unwrap_or_else(|| c.name.clone());
-        let schema = e.schema.clone().or_else(|| default_schema.map(String::from));
+        let schema = e
+            .schema
+            .clone()
+            .or_else(|| default_schema.map(String::from));
         by_table.entry((schema, name)).or_default().push(e);
     }
     for ((_, table), group) in by_table.iter().filter(|(_, g)| g.len() > 1) {
@@ -909,7 +937,10 @@ fn unmapped_entities(
                 e.class.clone(),
                 (
                     codes::TABLE_SPLITTING,
-                    format!("shares table `{table}` with `{}` (table splitting)", others.join("`, `")),
+                    format!(
+                        "shares table `{table}` with `{}` (table splitting)",
+                        others.join("`, `")
+                    ),
                     line,
                 ),
             );
@@ -1026,7 +1057,7 @@ fn table_of(
                     codes::UNMAPPED_TYPE,
                     format!(
                         "property `{}.{}` has type `{}`, which the model cannot express; not imported",
-                        c.name, p.name, p.ty.name
+                        c.name, p.name, p.ty.display()
                     ),
                     &c.file,
                     p.line,
@@ -1163,7 +1194,10 @@ fn resolve_foreign_keys(
                     .and_then(|n| nav_target(&e.class, n))
                     .map(|t| t.0)
                     .unwrap_or_else(|| "?".into());
-                let pair = (e.class.clone().min(other.clone()), e.class.clone().max(other.clone()));
+                let pair = (
+                    e.class.clone().min(other.clone()),
+                    e.class.clone().max(other.clone()),
+                );
                 if m2m.insert(pair) {
                     cx.warn(
                         codes::UNSUPPORTED,
@@ -1185,9 +1219,11 @@ fn resolve_foreign_keys(
                 .map(|t| t.0)
                 .or_else(|| r.target.clone());
             let Some(target) = target else { continue };
-            let (dependent, principal, nav) = if r.many {
-                (target, e.class.clone(), r.inverse.clone())
-            } else if r.fk_type.as_deref().is_some_and(|t| t != e.class && t == target) {
+            let key_on_target = r.many
+                || r.fk_type
+                    .as_deref()
+                    .is_some_and(|t| t != e.class && t == target);
+            let (dependent, principal, nav) = if key_on_target {
                 (target, e.class.clone(), r.inverse.clone())
             } else {
                 (e.class.clone(), target, r.nav.clone())
@@ -1214,10 +1250,15 @@ fn resolve_foreign_keys(
             let Some(principal) = ref_target else {
                 if let Some(el) = element_of(&p.ty).filter(|e| ent_names.contains(&e.name)) {
                     // both sides collections: many-to-many
-                    let back = classes
-                        .get(&el.name)
-                        .is_some_and(|o| o.props.iter().any(|q| element_of(&q.ty).is_some_and(|x| x.name == c.name)));
-                    let pair = (c.name.clone().min(el.name.clone()), c.name.clone().max(el.name.clone()));
+                    let back = classes.get(&el.name).is_some_and(|o| {
+                        o.props
+                            .iter()
+                            .any(|q| element_of(&q.ty).is_some_and(|x| x.name == c.name))
+                    });
+                    let pair = (
+                        c.name.clone().min(el.name.clone()),
+                        c.name.clone().max(el.name.clone()),
+                    );
                     if back && m2m.insert(pair) {
                         cx.warn(
                             codes::UNSUPPORTED,
@@ -1307,9 +1348,9 @@ fn resolve_foreign_keys(
                 cands.push(k.clone());
             }
             let own_key = key_props(&built[di].cfg, &classes[&d.dependent]);
-            let found = cands
-                .iter()
-                .find(|c| built[di].names.contains_key(*c) && !(own_key.contains(c) && pk.contains(c)));
+            let found = cands.iter().find(|c| {
+                built[di].names.contains_key(*c) && !(own_key.contains(c) && pk.contains(c))
+            });
             match found {
                 Some(f) => fk = vec![f.clone()],
                 _ => {
@@ -1327,10 +1368,8 @@ fn resolve_foreign_keys(
                 }
             }
         }
-        let cols: Option<Vec<String>> = fk
-            .iter()
-            .map(|p| built[di].names.get(p).cloned())
-            .collect();
+        let cols: Option<Vec<String>> =
+            fk.iter().map(|p| built[di].names.get(p).cloned()).collect();
         let pcols: Option<Vec<String>> = d
             .principal_props
             .iter()
@@ -1349,13 +1388,9 @@ fn resolve_foreign_keys(
             );
             continue;
         };
-        let nullable = cols.iter().any(|c| {
-            built[di]
-                .table
-                .columns
-                .get(c)
-                .is_some_and(|c| c.nullable)
-        });
+        let nullable = cols
+            .iter()
+            .any(|c| built[di].table.columns.get(c).is_some_and(|c| c.nullable));
         let required = d.required.unwrap_or(!nullable);
         let on_delete = d
             .on_delete

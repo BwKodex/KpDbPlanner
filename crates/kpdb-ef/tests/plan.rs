@@ -114,9 +114,18 @@ public partial class ShopContext : DbContext {
     s.save().unwrap();
     let toml = fs::read_to_string(dir.join("kpdb.toml")).unwrap();
     assert!(toml.contains("[tables.client.fields.client_id]"), "{toml}");
-    assert!(toml.contains("[tables.invoice.fields.invoice_no]"), "{toml}");
-    assert!(toml.contains("[tables.invoice.fields.client_ref]"), "{toml}");
-    assert!(toml.contains("[tables.invoice.foreign_keys.fk_client]"), "{toml}");
+    assert!(
+        toml.contains("[tables.invoice.fields.invoice_no]"),
+        "{toml}"
+    );
+    assert!(
+        toml.contains("[tables.invoice.fields.client_ref]"),
+        "{toml}"
+    );
+    assert!(
+        toml.contains("[tables.invoice.foreign_keys.fk_client]"),
+        "{toml}"
+    );
     assert!(toml.contains("fields = [\"client_ref\"]"), "{toml}");
     assert!(toml.contains("primary_key = [\"invoice_no\"]"), "{toml}");
     let again = Session::open(&dir).unwrap();
@@ -138,7 +147,11 @@ path = "nowhere"
 "#;
     let dir = project(&[("kpdb.toml", manifest)]);
     let s = Session::open(&dir).unwrap();
-    for (name, needle) in [("nopath", "no `path`"), ("gone", "cannot read"), ("x", "no source")] {
+    for (name, needle) in [
+        ("nopath", "no `path`"),
+        ("gone", "cannot read"),
+        ("x", "no source"),
+    ] {
         let err = plan_source(&s, name).unwrap_err();
         assert_eq!(err[0].code, "KP1104");
         assert!(err[0].message.contains(needle), "{:?}", err[0]);

@@ -1,0 +1,7 @@
+format_version = 1
+name = "shop"
+
+[sources.ef]
+kind = "ef"
+dialect = "postgresql"
+path = "Shop"

@@ -12,6 +12,21 @@ pub struct TypeRef {
     pub args: Vec<TypeRef>,
 }
 
+impl TypeRef {
+    /// The type as written, e.g. `List<string>?`.
+    pub fn display(&self) -> String {
+        let mut out = self.name.clone();
+        if !self.args.is_empty() {
+            let a: Vec<String> = self.args.iter().map(TypeRef::display).collect();
+            out.push_str(&format!("<{}>", a.join(", ")));
+        }
+        if self.nullable {
+            out.push('?');
+        }
+        out
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Value {
     Str(String),
@@ -417,9 +432,15 @@ fn block_chains(block: Node, src: &str) -> Vec<Chain> {
 fn attrs_of(n: Node, src: &str) -> Vec<Attr> {
     let mut out = Vec::new();
     let mut c = n.walk();
-    for list in n.named_children(&mut c).filter(|l| l.kind() == "attribute_list") {
+    for list in n
+        .named_children(&mut c)
+        .filter(|l| l.kind() == "attribute_list")
+    {
         let mut k = list.walk();
-        for a in list.named_children(&mut k).filter(|a| a.kind() == "attribute") {
+        for a in list
+            .named_children(&mut k)
+            .filter(|a| a.kind() == "attribute")
+        {
             let raw = a
                 .child_by_field_name("name")
                 .map(|x| last_segment(text(x, src)))
@@ -529,7 +550,9 @@ fn method(n: Node, src: &str) -> Option<Method> {
     if let Some(pl) = n.child_by_field_name("parameters") {
         let mut c = pl.walk();
         for p in pl.named_children(&mut c) {
-            if let (Some(t), Some(nm)) = (p.child_by_field_name("type"), p.child_by_field_name("name")) {
+            if let (Some(t), Some(nm)) =
+                (p.child_by_field_name("type"), p.child_by_field_name("name"))
+            {
                 params.push((type_ref(t, src), text(nm, src).to_string()));
             }
         }

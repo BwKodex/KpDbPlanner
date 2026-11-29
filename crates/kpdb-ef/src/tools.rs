@@ -6,13 +6,13 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use kpdb_core::command::Session;
 use kpdb_core::import::{self, ReadResult, SqlFile};
 use kpdb_core::plan::{import as planner, Plan};
-use kpdb_core::command::Session;
 use kpdb_core::{Diagnostic, Severity};
 
-use crate::source::{bad, config, existing_baseline};
 use crate::codes;
+use crate::source::{bad, config, existing_baseline};
 
 /// What the user must be told before confirming.
 pub const WARNING: &str = "This will build and run your project: `dotnet ef migrations script` \
