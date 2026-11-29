@@ -78,6 +78,60 @@ export interface TileInput {
   overlap: number;
 }
 
+export interface NumberedTile extends Tile {
+  /** 1-based, row-major among the pages that are printed. */
+  page: number;
+}
+
+export interface PageNumbering {
+  /** The tiles that have something on them, numbered. */
+  pages: NumberedTile[];
+  /** Empty tiles, which are not printed. */
+  blank: Tile[];
+}
+
+const overlaps = (t: Rect, r: Rect) =>
+  r.x < t.x + t.w - EPS && r.x + r.w > t.x + EPS && r.y < t.y + t.h - EPS && r.y + r.h > t.y + EPS;
+
+/** Numbers the tiles that have at least one of `rects` on them, so empty
+ *  stretches of a sparse diagram cost no paper. The overview and the page
+ *  footers both use these numbers. An empty scope keeps its first tile. */
+export function numberPages(grid: TileGrid, rects: Rect[]): PageNumbering {
+  const used = new Set<number>();
+  const first = grid.tiles[0];
+  const second = grid.tiles[1] ?? first;
+  const rowStride = grid.cols;
+  // Tiles are a regular lattice: find the candidate span of each rectangle
+  // by division, then confirm with a real overlap test (the overlap bands
+  // make neighbours share ground).
+  const stepX = grid.cols > 1 ? second.x - first.x : Infinity;
+  const stepY = grid.rows > 1 ? grid.tiles[rowStride].y - first.y : Infinity;
+  const span = (lo: number, hi: number, origin: number, step: number, n: number) => {
+    if (!Number.isFinite(step)) return [0, n - 1];
+    const a = Math.max(0, Math.floor((lo - origin) / step) - 1);
+    const b = Math.min(n - 1, Math.floor((hi - origin) / step) + 1);
+    return [a, b];
+  };
+  for (const r of rects) {
+    const [c0, c1] = span(r.x, r.x + r.w, first.x, stepX, grid.cols);
+    const [r0, r1] = span(r.y, r.y + r.h, first.y, stepY, grid.rows);
+    for (let row = r0; row <= r1; row++) {
+      for (let col = c0; col <= c1; col++) {
+        const i = row * rowStride + col;
+        if (!used.has(i) && overlaps(grid.tiles[i], r)) used.add(i);
+      }
+    }
+  }
+  if (used.size === 0) used.add(0);
+  const pages: NumberedTile[] = [];
+  const blank: Tile[] = [];
+  grid.tiles.forEach((t, i) => {
+    if (used.has(i)) pages.push({ ...t, page: pages.length + 1 });
+    else blank.push(t);
+  });
+  return { pages, blank };
+}
+
 // ---- text size ----------------------------------------------------------
 
 /** What a readable printout can show: Group titles with Table boxes, or

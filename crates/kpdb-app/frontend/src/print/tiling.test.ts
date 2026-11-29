@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detailLevel } from "../canvas/lod";
-import { pageLayout, smallestTextPt, suggestedScale, tileGrid } from "./tiling";
+import { numberPages, pageLayout, smallestTextPt, suggestedScale, tileGrid } from "./tiling";
 
 describe("page layout", () => {
   it("knows A4, A3 and Letter in CSS px (96 per inch), either orientation", () => {
@@ -40,6 +40,37 @@ describe("tile grid", () => {
     const g = tileGrid({ bounds: { x: 5, y: 5, w: 500, h: 500 }, scale: 1, content, overlap: 50 });
     expect(g.tiles.length).toBe(1);
     expect(g.tiles[0].x).toBe(5);
+  });
+});
+
+describe("page numbering", () => {
+  const content = { w: 100, h: 100 };
+  const bounds = { x: 0, y: 0, w: 300, h: 300 }; // 3 x 3 tiles at overlap 0
+  const grid = tileGrid({ bounds, scale: 1, content, overlap: 0 });
+  const r = (x: number, y: number, w = 10, h = 10) => ({ x, y, w, h });
+
+  it("numbers only tiles with something on them, row by row", () => {
+    const n = numberPages(grid, [r(250, 10), r(10, 150), r(10, 10)]);
+    expect(n.pages.map((p) => [p.page, p.row, p.col])).toEqual([
+      [1, 0, 0],
+      [2, 0, 2],
+      [3, 1, 0],
+    ]);
+    expect(n.blank.length).toBe(6);
+  });
+
+  it("puts something that crosses a tile edge on both pages", () => {
+    const n = numberPages(grid, [r(95, 10, 10, 10)]);
+    expect(n.pages.map((p) => p.col)).toEqual([0, 1]);
+  });
+
+  it("ignores a rectangle that only touches a tile's edge", () => {
+    const n = numberPages(grid, [r(90, 10, 10, 10)]); // ends exactly where tile 1 starts
+    expect(n.pages.map((p) => p.col)).toEqual([0]);
+  });
+
+  it("always keeps one page for an empty scope", () => {
+    expect(numberPages(grid, []).pages.length).toBe(1);
   });
 });
 
