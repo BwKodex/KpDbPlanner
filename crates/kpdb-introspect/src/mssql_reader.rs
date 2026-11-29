@@ -39,7 +39,7 @@ use tokio::net::TcpStream;
 use tokio::runtime::Runtime;
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 
-use crate::readonly::{check, Engine};
+use crate::readonly::{check, Dialect};
 use crate::{codes, diag, CatalogReader, Control, Filter, IntrospectError, Progress, ReadOptions};
 
 pub const DIALECT: &str = "mssql";
@@ -173,7 +173,7 @@ impl MssqlReader {
 
     /// Run a read-only statement.
     fn rows(&mut self, sql: &str) -> Result<Vec<Row>, IntrospectError> {
-        check(Engine::Mssql, sql)?;
+        check(Dialect::Mssql, sql)?;
         self.rt
             .block_on(async {
                 self.client

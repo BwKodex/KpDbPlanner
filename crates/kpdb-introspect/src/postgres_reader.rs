@@ -21,7 +21,7 @@ use kpdb_core::Severity;
 use postgres::types::ToSql;
 use postgres::{Client, IsolationLevel, Row, Transaction};
 
-use crate::readonly::{check, Engine};
+use crate::readonly::{check, Dialect};
 use crate::{codes, diag, CatalogReader, Control, Filter, IntrospectError, Progress, ReadOptions};
 
 pub const DIALECT: &str = "postgresql";
@@ -63,7 +63,7 @@ impl PostgresReader {
 impl PostgresReader {
     /// Whether the server reports the session as read-only.
     pub fn session_is_read_only(&mut self) -> Result<bool, IntrospectError> {
-        check(Engine::Postgres, "SHOW transaction_read_only")?;
+        check(Dialect::Postgres, "SHOW transaction_read_only")?;
         let row = self
             .client
             .query_one("SHOW transaction_read_only", &[])
@@ -87,7 +87,7 @@ fn rows(
     sql: &str,
     params: &[&(dyn ToSql + Sync)],
 ) -> Result<Vec<Row>, IntrospectError> {
-    check(Engine::Postgres, sql)?;
+    check(Dialect::Postgres, sql)?;
     tx.query(sql, params).map_err(q)
 }
 

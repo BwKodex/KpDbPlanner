@@ -20,7 +20,7 @@ use sqlparser::ast::{ColumnOption, Statement, TableConstraint};
 use sqlparser::dialect::SQLiteDialect;
 use sqlparser::parser::Parser;
 
-use crate::readonly::{check, Engine};
+use crate::readonly::{check, Dialect};
 use crate::{codes, diag, CatalogReader, Control, Filter, IntrospectError, Progress, ReadOptions};
 
 pub const DIALECT: &str = "sqlite";
@@ -64,7 +64,7 @@ impl SqliteReader {
         params: impl Params,
         f: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
     ) -> Result<Vec<T>, IntrospectError> {
-        check(Engine::Sqlite, sql)?;
+        check(Dialect::Sqlite, sql)?;
         let mut st = self.conn.prepare_cached(sql).map_err(q)?;
         let out = st
             .query_map(params, f)
