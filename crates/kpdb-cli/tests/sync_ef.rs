@@ -207,6 +207,135 @@ fn prefer_project_settles_every_conflict_in_favour_of_the_project() {
     assert!(manifest(&dir).contains("length = 70"));
 }
 
+const PRODUCT: &str = r#"
+[tables.product]
+primary_key = ["id"]
+
+[tables.product.fields.id]
+type = "integer"
+identity = true
+
+[tables.product.fields.title]
+type = "string"
+length = 30
+"#;
+
+#[test]
+fn a_table_new_in_the_project_is_generated() {
+    let dir = synced();
+    fs::write(dir.join("kpdb.toml"), manifest(&dir) + PRODUCT).unwrap();
+    let (out, err, status) = sync(&dir, &["--check"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(out.contains("code (Product.g.cs): add"), "{out}");
+    assert!(!dir.join("ef/Product.g.cs").exists(), "check writes nothing");
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(read(&dir, "Product.g.cs").contains("// kpdb:product"));
+    assert!(read(&dir, "ShopDbContext.g.cs").contains("Product"));
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "{out}");
+}
+
+const TAG: &str = r#"using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Shop;
+
+public class Tag
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = null!;
+}
+
+public class TagConfiguration : IEntityTypeConfiguration<Tag>
+{
+    public void Configure(EntityTypeBuilder<Tag> builder)
+    {
+        builder.ToTable("tag");
+        builder.HasKey(e => e.Id);
+        builder.Property(e => e.Name).HasMaxLength(20).IsRequired();
+    }
+}
+"#;
+
+#[test]
+fn a_table_new_in_hand_written_code_is_imported_on_confirmation_and_not_generated() {
+    let dir = synced();
+    fs::write(dir.join("ef/Tag.cs"), TAG).unwrap();
+    // the Plan is shown first; declining writes nothing
+    let (out, _, status) = run(&dir, &["sync", "ef", "--path", "ef"], "n\n");
+    assert_eq!(status, 1, "{out}");
+    assert!(out.contains("project: add table"), "{out}");
+    assert!(out.contains("Apply 1 changes?"), "{out}");
+    assert!(!manifest(&dir).contains("tables.tag"));
+    // confirming imports it
+    let (out, err, status) = run(&dir, &["sync", "ef", "--path", "ef"], "y\n");
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(manifest(&dir).contains("[tables.tag]"), "{}", manifest(&dir));
+    assert!(manifest(&dir).contains("length = 20"));
+    // declared twice if generated: the hand-written class stays the only one
+    assert!(!dir.join("ef/Tag.g.cs").exists());
+    assert_eq!(read(&dir, "Tag.cs"), TAG);
+    assert!(out.contains("KP1463"), "{out}");
+    let (out, _, status) = sync(&dir, &["--check"]);
+    assert_eq!(status, 0, "{out}");
+    assert!(out.contains("Nothing to sync"), "{out}");
+}
+
+const EMAIL: &str = "\n[tables.customer.fields.email]\ntype = \"string\"\nlength = 80\nnullable = true\n";
+
+#[test]
+fn a_deletion_in_the_project_reaches_the_code_only_with_allow_delete() {
+    let dir = synced();
+    edit_project(&dir, EMAIL, "");
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(out.contains("KP1461"), "{out}");
+    assert!(read(&dir, "Customer.g.cs").contains("Email"));
+    // still pending next time
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("KP1461"), "{out}");
+    let (out, err, status) = sync(&dir, &["--yes", "--allow-delete"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(!read(&dir, "Customer.g.cs").contains("Email"));
+    assert!(!read(&dir, "CustomerConfiguration.g.cs").contains("Email"));
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "{out}");
+}
+
+#[test]
+fn a_deletion_in_the_code_reaches_the_project_only_with_allow_delete() {
+    let dir = synced();
+    edit_code(&dir, "Customer.g.cs", "    // kpdb:customer.email\n    public string? Email { get; set; }\n", "");
+    edit_code(
+        &dir,
+        "CustomerConfiguration.g.cs",
+        "        builder.Property(e => e.Email)\n            .HasColumnName(\"email\")\n            .HasMaxLength(80);\n\n",
+        "",
+    );
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(out.contains("KP1461"), "{out}");
+    assert!(manifest(&dir).contains("fields.email"));
+    let (out, err, status) = sync(&dir, &["--yes", "--allow-delete"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(!manifest(&dir).contains("fields.email"));
+}
+
+#[test]
+fn a_table_deleted_in_the_project_has_its_files_removed_with_allow_delete() {
+    let dir = synced();
+    let text = manifest(&dir);
+    let cut = text.find("[tables.invoice]").unwrap();
+    fs::write(dir.join("kpdb.toml"), &text[..cut]).unwrap();
+    let (out, err, status) = sync(&dir, &["--yes", "--allow-delete"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(!dir.join("ef/Invoice.g.cs").exists());
+    assert!(!dir.join("ef/InvoiceConfiguration.g.cs").exists());
+    assert!(!read(&dir, "ShopDbContext.g.cs").contains("Invoice"));
+    assert!(!read(&dir, "Customer.g.cs").contains("Invoice"));
+}
+
 const HAND_WRITTEN: &str = "namespace Shop;\n\npublic partial class Customer\n{\n    // hand-written, not for kpdb\n    public string Label => Name + \" <\" + Email + \">\";\n}\n";
 
 #[test]
