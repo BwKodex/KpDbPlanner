@@ -252,6 +252,68 @@ impl<'a> Patcher<'a> {
         Some((fi, ci, k))
     }
 
+    /// Make option `key` of the code's `Meta` say what the generated model's
+    /// says (`None`: the option is absent there, so it is removed).
+    fn meta_option(&mut self, id: &str, key: &str) -> Option<()> {
+        let (fi, ci) = self.code_class(id)?;
+        let (gfi, gci) = self.gen_class(id)?;
+        let (code, gen) = (&self.files[fi].text, &self.gen[gfi].text);
+        let class = &self.code_idx[fi][ci];
+        let want = self.gen_idx[gfi][gci]
+            .meta
+            .as_ref()
+            .and_then(|m| m.assigns.iter().find(|a| a.key == key))
+            .map(|a| gen[a.value.clone()].to_string());
+        let have = class
+            .meta
+            .as_ref()
+            .and_then(|m| m.assigns.iter().find(|a| a.key == key));
+        let edit = match (have, want) {
+            (Some(a), Some(w)) if code[a.value.clone()] != w => TextEdit { range: a.value.clone(), text: w },
+            (Some(a), None) => TextEdit { range: a.lines.clone(), text: String::new() },
+            (None, Some(w)) => match &class.meta {
+                Some(m) => {
+                    let at = m.append_at;
+                    TextEdit { range: at..at, text: format!("{}{key} = {w}\n", m.indent) }
+                }
+                None => {
+                    let at = class.lines.end;
+                    let i = &class.indent;
+                    TextEdit { range: at..at, text: format!("\n{i}class Meta:\n{i}{i}{key} = {w}\n") }
+                }
+            },
+            _ => return Some(()),
+        };
+        self.edits[fi].push(edit);
+        Some(())
+    }
+
+    /// Make the docstring say what the generated model's does.
+    fn docstring(&mut self, id: &str) -> Option<()> {
+        let (fi, ci) = self.code_class(id)?;
+        let (gfi, gci) = self.gen_class(id)?;
+        let code = &self.files[fi].text;
+        let class = &self.code_idx[fi][ci];
+        let want = self.gen_idx[gfi][gci]
+            .docstring
+            .as_ref()
+            .map(|(_, lit)| self.gen[gfi].text[lit.clone()].to_string());
+        let edit = match (&class.docstring, want) {
+            (Some((_, lit)), Some(w)) if code[lit.clone()] != w => TextEdit { range: lit.clone(), text: w },
+            (Some((stmt, _)), None) => {
+                let lines = pyedit::line_start(code, stmt.start)..pyedit::line_end_incl(code, stmt.end.saturating_sub(1));
+                TextEdit { range: lines, text: String::new() }
+            }
+            (None, Some(w)) => {
+                let at = pyedit::line_end_incl(code, class.header_end);
+                TextEdit { range: at..at, text: format!("{}{w}\n", class.indent) }
+            }
+            _ => return Some(()),
+        };
+        self.edits[fi].push(edit);
+        Some(())
+    }
+
     /// The edits the Project made to Object `id`, to be carried into its
     /// class in the code.
     pub fn object_edits(&mut self, id: &str, edits: &[Edit]) {
@@ -277,6 +339,16 @@ impl<'a> Patcher<'a> {
                         }
                         None => self.not_patched(id, format!("{} has no counterpart in a model", e.describe())),
                     }
+                }
+                Edit::Set { element, attr, .. } if element.is_empty() && attr == "db_name" => {
+                    if self.meta_option(id, "db_table").is_some() {
+                        self.note(id, fi, e);
+                    }
+                }
+                Edit::Set { element, attr, .. } if element.is_empty() && attr == "comment" => {
+                    let _ = self.docstring(id);
+                    let _ = self.meta_option(id, "db_table_comment");
+                    self.note(id, fi, e);
                 }
                 Edit::AddElement { element, .. } if element.starts_with("field:") => {
                     let fid = &element["field:".len()..];

@@ -357,3 +357,61 @@ fn fields_added_and_deleted_on_either_side_carry_over() {
     let (out, _, _) = sync(&dir, &["--check"]);
     assert!(out.contains("Nothing to sync"), "{out}");
 }
+
+#[test]
+fn db_names_and_comments_changed_in_the_project_are_patched_into_the_code() {
+    let dir = synced();
+    let code = hand_edited(&dir);
+    sync(&dir, &["--yes"]);
+    let m = manifest(&dir)
+        .replace("[tables.customer]\n", "[tables.customer]\ndb_name = \"clients\"\ncomment = \"Who buys\"\n")
+        .replace("[tables.customer.fields.name]\n", "[tables.customer.fields.name]\ndb_name = \"full_name\"\n");
+    fs::write(dir.join("kpdb.toml"), &m).unwrap();
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    let after = models(&dir);
+    assert!(after.contains("db_table = \"clients\""), "{after}");
+    assert!(after.contains("db_column=\"full_name\")  # kpdb:customer.name"), "{after}");
+    assert!(after.contains("\"\"\"Who buys\"\"\""), "{after}");
+    assert!(after.contains("def __str__") && after.contains("log = logging"), "{after}");
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "{out}");
+    let _ = code;
+}
+
+#[test]
+fn a_column_renamed_in_code_keeps_its_id_through_the_marker() {
+    let dir = synced();
+    let code = models(&dir).replace(
+        "email = models.CharField(max_length=80, null=True, db_column=\"email\")",
+        "email = models.CharField(max_length=80, null=True, db_column=\"mail\")",
+    );
+    fs::write(dir.join("web/core/models.py"), &code).unwrap();
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    let m = manifest(&dir);
+    assert!(m.contains("[tables.customer.fields.email]") && m.contains("db_name = \"mail\""), "{m}");
+    assert_eq!(models(&dir), code);
+}
+
+#[test]
+fn a_failed_apply_leaves_files_and_baseline_unchanged() {
+    let dir = synced();
+    let baseline = fs::read_to_string(dir.join("sync/django.sync.toml")).unwrap();
+    // a Project change for the code, and a new Table whose app folder cannot
+    // be created (a file is in the way)
+    let m = manifest(&dir).replace("length = 40", "length = 50")
+        + "\n[tables.tag]\nprimary_key = [\"id\"]\n\n[tables.tag.fields.id]\ntype = \"integer\"\nidentity = true\n";
+    let m = m.replace("[tables.tag]\n", "[tables.tag]\ngroup = \"extra\"\n");
+    let m = m.replace("[tables.customer]\n", "[groups.extra]\n\n[tables.customer]\n");
+    let m = m + "\n[targets.django.apps]\nextra = \"blocked/inner\"\n";
+    fs::write(dir.join("kpdb.toml"), &m).unwrap();
+    fs::write(dir.join("web/blocked"), "i am a file").unwrap();
+    let before = (models(&dir), manifest(&dir));
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 1, "{out}{err}");
+    assert!(out.contains("KP1459"), "{out}{err}");
+    assert_eq!((models(&dir), manifest(&dir)), before);
+    assert_eq!(fs::read_to_string(dir.join("sync/django.sync.toml")).unwrap(), baseline);
+    assert_eq!(fs::read_to_string(dir.join("web/blocked")).unwrap(), "i am a file");
+}
