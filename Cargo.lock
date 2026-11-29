@@ -846,6 +846,7 @@ version = "0.1.0"
 dependencies = [
  "indexmap",
  "kpdb-core",
+ "serde",
  "tree-sitter",
  "tree-sitter-c-sharp",
 ]

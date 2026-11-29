@@ -36,7 +36,7 @@ const SKIPPED_DIRS: [&str; 6] = ["bin", "obj", "migrations", ".git", ".vs", "nod
 
 /// Every `.cs` file at `path` (a file, or a folder searched recursively),
 /// in path order.
-fn cs_files(path: &Path) -> std::io::Result<Vec<PathBuf>> {
+pub(crate) fn cs_files(path: &Path) -> std::io::Result<Vec<PathBuf>> {
     if path.is_file() {
         return Ok(vec![path.to_path_buf()]);
     }
@@ -217,7 +217,7 @@ pub(crate) fn plan_read(
     plan
 }
 
-fn apply_field_ids(plan: &mut Plan, fields: &[crate::MarkedField], keys: &[crate::MarkedKey]) {
+pub(crate) fn apply_field_ids(plan: &mut Plan, fields: &[crate::MarkedField], keys: &[crate::MarkedKey]) {
     // (object id, db names) of every table in the Plan
     for ci in 0..plan.changes.len() {
         let Change::AddObject(obj) = &plan.changes[ci] else {
