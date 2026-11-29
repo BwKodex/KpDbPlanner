@@ -199,7 +199,10 @@ impl FileSource for MemSource<'_> {
         let mut names: Vec<String> = self
             .0
             .keys()
-            .filter_map(|k| k.strip_prefix(&prefix)?.strip_suffix(&format!("/{GROUP_FILE}")))
+            .filter_map(|k| {
+                k.strip_prefix(&prefix)?
+                    .strip_suffix(&format!("/{GROUP_FILE}"))
+            })
             .filter(|n| !n.contains('/'))
             .map(String::from)
             .collect();
@@ -481,9 +484,9 @@ impl Session {
             reservations: self.reservations.as_ref(),
             warnings: Vec::new(),
         };
-        let changed_ids = cmd
-            .apply(&mut tx)
-            .map_err(|d| Rejected { diagnostics: vec![d] })?;
+        let changed_ids = cmd.apply(&mut tx).map_err(|d| Rejected {
+            diagnostics: vec![d],
+        })?;
         let warnings = std::mem::take(&mut tx.warnings);
         let edited: Vec<(String, String)> = tx
             .docs
@@ -528,10 +531,20 @@ impl Session {
 
         let old_warnings = warning_keys(&self.diagnostics);
         let mut warnings = warnings;
-        warnings.extend(opened.diagnostics.iter().filter(|d| {
-            !d.is_error()
-                && !old_warnings.contains(&(d.code.to_string(), d.message.clone(), d.id_path.clone()))
-        }).cloned());
+        warnings.extend(
+            opened
+                .diagnostics
+                .iter()
+                .filter(|d| {
+                    !d.is_error()
+                        && !old_warnings.contains(&(
+                            d.code.to_string(),
+                            d.message.clone(),
+                            d.id_path.clone(),
+                        ))
+                })
+                .cloned(),
+        );
 
         let files = patch.files.iter().map(|f| f.path.clone()).collect();
         if !patch.is_empty() {
@@ -612,12 +625,13 @@ impl Tx<'_> {
     /// The editable document of a Project file.
     pub fn doc_mut(&mut self, path: &str) -> Result<&mut DocumentMut, Diagnostic> {
         if !self.docs.contains_key(path) {
-            let text = self.texts.get(path).ok_or_else(|| {
-                diag(codes::NOT_FOUND, format!("no such file `{path}`"), None)
-            })?;
-            let doc = text.parse::<DocumentMut>().map_err(|e| {
-                diag(codes::UNSUPPORTED_SHAPE, format!("{path}: {e}"), None)
-            })?;
+            let text = self
+                .texts
+                .get(path)
+                .ok_or_else(|| diag(codes::NOT_FOUND, format!("no such file `{path}`"), None))?;
+            let doc = text
+                .parse::<DocumentMut>()
+                .map_err(|e| diag(codes::UNSUPPORTED_SHAPE, format!("{path}: {e}"), None))?;
             self.docs.insert(path.to_string(), doc);
         }
         Ok(self.docs.get_mut(path).expect("just inserted"))

@@ -33,14 +33,6 @@ pub(crate) fn table_at_mut<'d>(doc: &'d mut DocumentMut, path: &[&str]) -> Optio
     Some(t)
 }
 
-pub(crate) fn table_at<'d>(doc: &'d DocumentMut, path: &[&str]) -> Option<&'d Table> {
-    let mut t = doc.as_table();
-    for seg in path {
-        t = t.get(seg)?.as_table()?;
-    }
-    Some(t)
-}
-
 /// Positioned tables of a document, in rendering order.
 fn positioned(doc: &DocumentMut) -> Vec<Vec<String>> {
     fn go(t: &Table, path: &mut Vec<String>, out: &mut Vec<(usize, Vec<String>)>) {
@@ -103,7 +95,11 @@ pub(crate) fn insert_table(
     full.push(key.to_string());
     let at = anchors
         .iter()
-        .find_map(|a| order.iter().rposition(|p| p.iter().zip(a.iter()).all(|(x, y)| x == y) && p.len() >= a.len()))
+        .find_map(|a| {
+            order
+                .iter()
+                .rposition(|p| p.iter().zip(a.iter()).all(|(x, y)| x == y) && p.len() >= a.len())
+        })
         .map_or(order.len(), |i| i + 1);
     let mut order = order;
     order.insert(at, full);

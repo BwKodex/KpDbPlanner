@@ -127,7 +127,10 @@ fn save_writes_atomically_and_refuses_to_overwrite_an_external_change() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(names, vec!["kpdb.toml".to_string()], "no temp files left");
-    assert!(s.save().unwrap().is_empty(), "nothing changed, nothing written");
+    assert!(
+        s.save().unwrap().is_empty(),
+        "nothing changed, nothing written"
+    );
 
     // someone else edits the file; our next save must not clobber it
     s.apply(&add("payment")).unwrap();
@@ -151,7 +154,10 @@ fn undo_works_across_a_save_and_an_external_reload_clears_it() {
     s.apply(&add("invoice")).unwrap();
     s.save().unwrap();
     s.undo().unwrap();
-    assert!(s.is_dirty(), "undoing past a save makes the file dirty again");
+    assert!(
+        s.is_dirty(),
+        "undoing past a save makes the file dirty again"
+    );
     s.save().unwrap();
     assert_eq!(read(&dir, "kpdb.toml"), SINGLE);
     assert!(s.can_redo());
@@ -241,7 +247,12 @@ fn in_a_split_project_a_new_table_goes_into_its_groups_file_only() {
     // reopening from disk sees the same Project
     let reopened = kpdb_core::open(&dir);
     assert!(!reopened.has_errors(), "{:?}", reopened.diagnostics);
-    assert!(reopened.project.unwrap().manifest.tables.contains_key("invoice"));
+    assert!(reopened
+        .project
+        .unwrap()
+        .manifest
+        .tables
+        .contains_key("invoice"));
 
     // unknown Group: rejected
     assert!(s

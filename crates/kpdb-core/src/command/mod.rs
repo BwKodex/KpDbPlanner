@@ -13,10 +13,10 @@ mod field;
 mod session;
 mod table;
 
+pub use field::{AddField, DeleteField, EditField, FieldEdit};
 pub use session::{
     Applied, FilePatch, IdReservations, NoReservations, Patch, Rejected, SaveError, Session, Tx,
 };
-pub use field::{AddField, DeleteField, EditField, FieldEdit};
 pub use table::{AddTable, DeleteTable, EditTable, TableEdit};
 
 /// Diagnostic codes of the command layer (KP0600-KP0699).
