@@ -52,6 +52,48 @@ pub struct Manifest {
     /// Per-Target export settings (`[targets.ef]`, ...).
     #[serde(default)]
     pub targets: Targets,
+    /// Named Sources the Project imports from (`[sources.<name>]`).
+    #[serde(default)]
+    pub sources: IndexMap<String, SourceConfig>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// `[sources.<name>]`: a named place the Project imports from. Holds no
+/// secrets; a live database is named by `connection`, stored in app settings.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+pub struct SourceConfig {
+    /// What the Source is: `ddl` (a SQL file or folder of them).
+    pub kind: String,
+    /// The Dialect of the SQL.
+    pub dialect: String,
+    /// For `ddl`: a file or folder, relative to the Project folder.
+    pub path: Option<String>,
+    /// For a live database: the connection's name in app settings.
+    pub connection: Option<String>,
+    /// Only import objects matching one of these patterns (default: all).
+    /// A pattern is matched against `schema.name`, or, when it has no `.`,
+    /// against the name in any schema; `*` matches any run of characters
+    /// and `?` one character; case-insensitive.
+    #[serde(default)]
+    pub include: Vec<String>,
+    /// Skip objects matching one of these patterns (same syntax); wins over
+    /// `include`.
+    #[serde(default)]
+    pub exclude: Vec<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// `[<kind>.<id>.source]`: where an imported Object came from.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+pub struct ObjectSource {
+    /// The name of the Source (a key of `[sources]`).
+    pub source: Option<String>,
+    pub dialect: Option<String>,
+    /// The database schema the Object lived in.
+    pub schema: Option<String>,
+    pub db_name: Option<String>,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -163,6 +205,8 @@ pub struct View {
     pub db_name: Option<String>,
     pub display_name: Option<String>,
     pub comment: Option<String>,
+    /// Where an import got this Object from.
+    pub source: Option<ObjectSource>,
     #[serde(default)]
     pub depends_on: Vec<String>,
     pub definition: Option<String>,
@@ -176,6 +220,8 @@ pub struct Procedure {
     pub db_name: Option<String>,
     pub display_name: Option<String>,
     pub comment: Option<String>,
+    /// Where an import got this Object from.
+    pub source: Option<ObjectSource>,
     pub definition: Option<String>,
     #[serde(flatten)]
     pub extra: Extra,
@@ -188,6 +234,8 @@ pub struct Trigger {
     pub db_name: Option<String>,
     pub display_name: Option<String>,
     pub comment: Option<String>,
+    /// Where an import got this Object from.
+    pub source: Option<ObjectSource>,
     pub table: String,
     pub timing: Option<String>,
     #[serde(default)]
@@ -203,6 +251,8 @@ pub struct Sequence {
     pub db_name: Option<String>,
     pub display_name: Option<String>,
     pub comment: Option<String>,
+    /// Where an import got this Object from.
+    pub source: Option<ObjectSource>,
     pub start: Option<i64>,
     pub increment: Option<i64>,
     pub min_value: Option<i64>,
@@ -219,6 +269,8 @@ pub struct Enum {
     pub db_name: Option<String>,
     pub display_name: Option<String>,
     pub comment: Option<String>,
+    /// Where an import got this Object from.
+    pub source: Option<ObjectSource>,
     #[serde(default)]
     pub values: IndexMap<String, EnumValue>,
     #[serde(flatten)]
@@ -255,6 +307,8 @@ pub struct Table {
     pub db_name: Option<String>,
     pub display_name: Option<String>,
     pub comment: Option<String>,
+    /// Where an import got this Object from.
+    pub source: Option<ObjectSource>,
     #[serde(default)]
     pub primary_key: Vec<String>,
     #[serde(default)]
