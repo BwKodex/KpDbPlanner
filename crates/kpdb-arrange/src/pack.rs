@@ -77,11 +77,7 @@ pub(crate) fn area(sizes: &[(i64, i64)], pos: &[(i64, i64)]) -> i64 {
 
 /// Order items by where the force step put them (row bands by y, then x)
 /// and shelf-pack them: the area of a grid with link-aware neighbours.
-pub(crate) fn ordered_pack(
-    sizes: &[(i64, i64)],
-    pos: &[(i64, i64)],
-    gap: i64,
-) -> Vec<(i64, i64)> {
+pub(crate) fn ordered_pack(sizes: &[(i64, i64)], pos: &[(i64, i64)], gap: i64) -> Vec<(i64, i64)> {
     let n = sizes.len();
     let cols = ceil_sqrt(n);
     let mut by_y: Vec<usize> = (0..n).collect();

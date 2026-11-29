@@ -110,10 +110,7 @@ impl ArrangePlan {
                 };
                 let n = &resolved.nodes[g];
                 if n.kind != NodeKind::Group {
-                    return Err(error(
-                        codes::NOT_A_GROUP,
-                        format!("`{g}` is not a Group"),
-                    ));
+                    return Err(error(codes::NOT_A_GROUP, format!("`{g}` is not a Group")));
                 }
                 // The Group's box keeps its top-left corner where it is.
                 Some((
@@ -171,9 +168,8 @@ impl ArrangePlan {
     /// Run the arrangement. Polls `opts.cancel` and reports `opts.progress`.
     /// Fails with KP1001 when cancelled.
     pub fn run(&self, opts: &mut Options) -> Result<ArrangeLayout, Diagnostic> {
-        let out = kpdb_arrange::arrange_with(&self.input, opts).map_err(|Cancelled| {
-            error(codes::CANCELLED, "arranging was cancelled".to_string())
-        })?;
+        let out = kpdb_arrange::arrange_with(&self.input, opts)
+            .map_err(|Cancelled| error(codes::CANCELLED, "arranging was cancelled".to_string()))?;
         let mut entries = Vec::new();
         if let (Some(r), true) = (&self.root, !self.input.keep_existing) {
             entries.push(ArrangedEntry {

@@ -35,7 +35,10 @@ fn five_thousand_tables_within_three_seconds() {
         assert!(took < Duration::from_secs(3), "{name}: {took:?}");
         assert_eq!((ov, outside), (0, 0), "{name}");
         assert!(area <= 1.25, "{name}: area {area}");
-        assert!(len <= if name == "hub-heavy" { 0.80 } else { 0.70 }, "{name}: link length {len}");
+        assert!(
+            len <= if name == "hub-heavy" { 0.80 } else { 0.70 },
+            "{name}: link length {len}"
+        );
     }
 }
 
@@ -70,5 +73,8 @@ fn cancel_responds_within_a_second() {
             println!("cancel after {delay_ms} ms: arrange had already finished");
         }
     }
-    assert!(worst < Duration::from_secs(1), "worst cancel latency {worst:?}");
+    assert!(
+        worst < Duration::from_secs(1),
+        "worst cancel latency {worst:?}"
+    );
 }

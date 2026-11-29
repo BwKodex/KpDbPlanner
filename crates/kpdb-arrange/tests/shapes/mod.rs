@@ -63,7 +63,11 @@ pub fn nested(seed: u64, target: usize, tops: usize) -> Shape {
             let sg = group(&mut s.input, &format!("sub{ti}_{si}"), Some(t));
             if r.chance(60) {
                 for li in 0..(2 + r.below(3)) {
-                    leaves.push(group(&mut s.input, &format!("leaf{ti}_{si}_{li}"), Some(sg)));
+                    leaves.push(group(
+                        &mut s.input,
+                        &format!("leaf{ti}_{si}_{li}"),
+                        Some(sg),
+                    ));
                 }
             } else {
                 leaves.push(sg);
@@ -87,7 +91,10 @@ pub fn nested(seed: u64, target: usize, tops: usize) -> Shape {
     let tables = s.tables.clone();
     let mut by_parent: std::collections::BTreeMap<Option<usize>, Vec<usize>> = Default::default();
     for &t in &tables {
-        by_parent.entry(s.input.nodes[t].parent).or_default().push(t);
+        by_parent
+            .entry(s.input.nodes[t].parent)
+            .or_default()
+            .push(t);
     }
     for &t in &tables {
         let k = if r.chance(30) { 0 } else { 1 + r.below(2) };
@@ -112,7 +119,11 @@ pub fn nested(seed: u64, target: usize, tops: usize) -> Shape {
                 near[r.below(near.len())]
             };
             if o != t {
-                s.input.links.push(Link { a: t, b: o, weight: 1 });
+                s.input.links.push(Link {
+                    a: t,
+                    b: o,
+                    weight: 1,
+                });
             }
         }
     }
@@ -137,7 +148,11 @@ pub fn flat(seed: u64, n: usize) -> Shape {
                 r.below(n)
             };
             if o != t {
-                s.input.links.push(Link { a: t, b: o, weight: 1 });
+                s.input.links.push(Link {
+                    a: t,
+                    b: o,
+                    weight: 1,
+                });
             }
         }
     }
@@ -155,7 +170,11 @@ pub fn hubby(seed: u64, target: usize, tops: usize) -> Shape {
         if r.chance(80) {
             let h = hubs[r.below(hubs.len())];
             if h != t {
-                s.input.links.push(Link { a: t, b: h, weight: 1 });
+                s.input.links.push(Link {
+                    a: t,
+                    b: h,
+                    weight: 1,
+                });
             }
         }
         if r.chance(30) {
@@ -166,7 +185,11 @@ pub fn hubby(seed: u64, target: usize, tops: usize) -> Shape {
                 .collect();
             let o = sib[r.below(sib.len())];
             if o != t {
-                s.input.links.push(Link { a: t, b: o, weight: 1 });
+                s.input.links.push(Link {
+                    a: t,
+                    b: o,
+                    weight: 1,
+                });
             }
         }
     }

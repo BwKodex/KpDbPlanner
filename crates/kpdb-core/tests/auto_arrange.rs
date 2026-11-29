@@ -72,7 +72,10 @@ fn arranging_the_project_writes_every_position_as_one_undo_step() {
     assert!(r.nodes.values().all(|n| n.stored));
     assert_eq!(overlaps(&r), 0);
     let text = s.file_text("layouts/auto.toml").unwrap().to_string();
-    assert!(text.starts_with("format_version = 1\n\n[entries.g0]"), "{text}");
+    assert!(
+        text.starts_with("format_version = 1\n\n[entries.g0]"),
+        "{text}"
+    );
     // Groups contain their Tables
     for n in r.nodes.values().filter(|n| n.parent.is_some()) {
         let g = &r.nodes[n.parent.as_deref().unwrap()];
@@ -131,8 +134,30 @@ fn existing_entries_keep_their_other_keys_and_comments() {
     let cmd = plan(&s, None, false).run(&mut Options::default()).unwrap();
     s.apply(&cmd).unwrap();
     let text = s.file_text("layouts/auto.toml").unwrap();
-    assert!(text.contains("# keep me") && text.contains("hidden = true # why"), "{text}");
+    assert!(
+        text.contains("# keep me") && text.contains("hidden = true # why"),
+        "{text}"
+    );
     assert!(s.resolve_layout(Some("auto")).nodes["t0_1"].hidden);
+}
+
+/// End to end on 5,000 Tables (plan, arrange, write the Layout through the
+/// command): `cargo test --release -p kpdb-core --test auto_arrange -- --ignored --nocapture`
+#[test]
+#[ignore = "release-mode performance check"]
+fn five_thousand_tables_end_to_end_within_three_seconds() {
+    let dir = project(50, 100);
+    let mut s = Session::open(&dir).unwrap();
+    let t = std::time::Instant::now();
+    let resolved = s.resolve_layout(Some("auto"));
+    let plan = ArrangePlan::new(s.project(), &resolved, "auto", None, false).unwrap();
+    let cmd = plan.run(&mut Options::default()).unwrap();
+    let arranged = t.elapsed();
+    s.apply(&cmd).unwrap();
+    let total = t.elapsed();
+    println!("5000 tables: arrange {arranged:?}, with applying the command {total:?}");
+    assert!(total < std::time::Duration::from_secs(3), "{total:?}");
+    assert_eq!(overlaps(&s.resolve_layout(Some("auto"))), 0);
 }
 
 #[test]

@@ -37,3 +37,10 @@ jobs:
       # so CLI output is compared with the expected files on every OS.
       - name: Test
         run: cargo test --workspace
+      # Auto-arrange must give byte-identical output on every OS: compare it
+      # with the checked-in golden files (library and CLI), then check speed
+      # (5,000 Tables within 3 s) and cancel latency in release mode.
+      - name: Arrange output matches golden
+        run: cargo test -p kpdb-arrange -p kpdb-cli --test golden
+      - name: Arrange performance (release)
+        run: cargo test --release -p kpdb-arrange -p kpdb-core --test perf --test auto_arrange -- --ignored

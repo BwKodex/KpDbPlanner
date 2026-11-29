@@ -29,7 +29,11 @@ fn golden(name: &str, input: &Input) {
     }
     let want = std::fs::read_to_string(&path).unwrap_or_default();
     // Checked-in files may have CRLF on Windows checkouts.
-    assert_eq!(text, want.replace("\r\n", "\n"), "{name} differs from {path}");
+    assert_eq!(
+        text,
+        want.replace("\r\n", "\n"),
+        "{name} differs from {path}"
+    );
 }
 
 #[test]

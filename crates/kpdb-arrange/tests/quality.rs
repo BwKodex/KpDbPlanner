@@ -21,7 +21,10 @@ fn check(name: &str, s: &Shape, max_len: f64) {
     assert_eq!(ov, 0, "{name}: overlapping boxes");
     assert_eq!(outside, 0, "{name}: child outside its Group");
     assert!(area <= 1.25, "{name}: area {area:.3} of grid");
-    assert!(len <= max_len, "{name}: link length {len:.3} of grid, limit {max_len}");
+    assert!(
+        len <= max_len,
+        "{name}: link length {len:.3} of grid, limit {max_len}"
+    );
 }
 
 #[test]

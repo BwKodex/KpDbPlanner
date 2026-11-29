@@ -99,7 +99,9 @@ pub(crate) fn refine(
             adj[b].push((To::Item(a), wq));
         }
         for (&(item, outer), &w) in &sh.leaving[g] {
-            let Some(op) = placements[outer] else { continue };
+            let Some(op) = placements[outer] else {
+                continue;
+            };
             let real = (
                 anc[outer].0 + op.ox + op.w / 2 - anc[g].0,
                 anc[outer].1 + op.oy + op.h / 2 - anc[g].1,
@@ -113,22 +115,18 @@ pub(crate) fn refine(
             let mut t = 0;
             let (ci, cj) = (centre(i, ai), centre(j, aj));
             for &(to, w) in &adj[i] {
-                t += w
-                    * match to {
-                        To::Item(o) if o == j => dist(ci, cj),
-                        To::Item(o) => dist(ci, centre(o, pos[o])),
-                        To::Point(q) => dist(ci, q),
-                    }
-                    / 1000;
+                t += w * match to {
+                    To::Item(o) if o == j => dist(ci, cj),
+                    To::Item(o) => dist(ci, centre(o, pos[o])),
+                    To::Point(q) => dist(ci, q),
+                } / 1000;
             }
             for &(to, w) in &adj[j] {
-                t += w
-                    * match to {
-                        To::Item(o) if o == i => 0,
-                        To::Item(o) => dist(cj, centre(o, pos[o])),
-                        To::Point(q) => dist(cj, q),
-                    }
-                    / 1000;
+                t += w * match to {
+                    To::Item(o) if o == i => 0,
+                    To::Item(o) => dist(cj, centre(o, pos[o])),
+                    To::Point(q) => dist(cj, q),
+                } / 1000;
             }
             t
         };
