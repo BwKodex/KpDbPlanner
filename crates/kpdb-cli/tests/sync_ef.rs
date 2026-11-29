@@ -115,3 +115,48 @@ fn a_project_and_code_in_agreement_have_nothing_to_sync() {
     assert!(dir.join("sync/ef.sync.toml").is_file(), "{out}");
     assert_eq!((manifest(&dir), read(&dir, "Customer.g.cs")), before);
 }
+
+/// A synced pair: Baseline recorded, nothing pending.
+fn synced() -> PathBuf {
+    let dir = project();
+    let (out, err, code) = sync(&dir, &["--yes"]);
+    assert_eq!(code, 0, "{out}{err}");
+    dir
+}
+
+fn edit_code(dir: &Path, rel: &str, from: &str, to: &str) {
+    let text = read(dir, rel);
+    assert!(text.contains(from), "`{from}` not in {rel}");
+    fs::write(dir.join("ef").join(rel), text.replace(from, to)).unwrap();
+}
+
+fn edit_project(dir: &Path, from: &str, to: &str) {
+    let text = manifest(dir);
+    assert!(text.contains(from), "`{from}` not in the manifest");
+    fs::write(dir.join("kpdb.toml"), text.replace(from, to)).unwrap();
+}
+
+#[test]
+fn a_change_made_in_an_owned_file_reaches_the_project() {
+    let dir = synced();
+    edit_code(
+        &dir,
+        "CustomerConfiguration.g.cs",
+        "HasMaxLength(40)",
+        "HasMaxLength(60)",
+    );
+    let (out, err, status) = sync(&dir, &["--check"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(out.contains("length: 40 -> 60"), "{out}");
+    assert!(
+        manifest(&dir).contains("length = 40"),
+        "check writes nothing"
+    );
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(manifest(&dir).contains("length = 60"));
+    // the owned file is regenerated from the merged Project
+    assert!(read(&dir, "CustomerConfiguration.g.cs").contains("HasMaxLength(60)"));
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "{out}");
+}
