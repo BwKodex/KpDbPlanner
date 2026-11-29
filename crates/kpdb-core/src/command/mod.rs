@@ -12,6 +12,7 @@ mod constraint;
 mod edit;
 mod field;
 mod foreign_key;
+mod object;
 mod session;
 mod table;
 
@@ -20,6 +21,7 @@ pub use constraint::{
 };
 pub use foreign_key::{AddForeignKey, EditForeignKey};
 pub use field::{AddField, DeleteField, EditField, FieldEdit};
+pub use object::{AddObject, DeleteEnumValue, EditObject, ObjectAttr, SetEnumValue};
 pub use session::{
     Applied, FilePatch, IdReservations, NoReservations, Patch, Rejected, SaveError, Session, Tx,
 };
