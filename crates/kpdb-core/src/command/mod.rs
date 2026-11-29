@@ -13,9 +13,11 @@ mod delete;
 mod edit;
 mod field;
 mod foreign_key;
+mod move_object;
 mod object;
 mod session;
 mod table;
+mod tree;
 
 pub use constraint::{
     AddCheck, AddIndex, AddUnique, ConstraintKind, DeleteConstraint, SetPrimaryKey,
@@ -23,6 +25,7 @@ pub use constraint::{
 pub use delete::{BulkDeleteObjects, DeleteObject, Reference, ReferenceKind};
 pub use foreign_key::{AddForeignKey, EditForeignKey};
 pub use field::{AddField, DeleteField, EditField, FieldEdit};
+pub use move_object::{BulkMoveObjects, MoveObject};
 pub use object::{AddObject, DeleteEnumValue, EditObject, ObjectAttr, SetEnumValue};
 pub use session::{
     Applied, FilePatch, IdReservations, NoReservations, Patch, Rejected, SaveError, Session, Tx,
