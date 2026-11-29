@@ -23,6 +23,19 @@ rel_x: number, rel_y: number, collapsed: boolean,
  */
 table_count: number | null, 
 /**
+ * Groups: direct sub-Groups.
+ */
+group_count: number | null, 
+/**
+ * Groups: every Object inside, of any kind.
+ */
+object_count: number | null, 
+/**
+ * Collapsed Groups: the names of the first few direct children, for the
+ * tile. Empty otherwise.
+ */
+preview: Array<string>, 
+/**
  * `#rrggbb`, already mixed for the requested theme.
  */
 fill: string | null, };

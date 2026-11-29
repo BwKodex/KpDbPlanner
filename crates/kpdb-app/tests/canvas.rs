@@ -111,6 +111,22 @@ fn hiding_an_unknown_id_is_refused() {
     assert!(app.set_hidden(&["nope"], true).is_err());
 }
 
+#[test]
+fn a_collapsed_group_tile_has_counts_and_a_contents_preview() {
+    let (app, _dir) = open("tile");
+    app.set_collapsed("g00", true).unwrap();
+    let s = scene(&app);
+    let g = node(&s, "g00");
+    assert!(g.collapsed);
+    assert_eq!(g.table_count, Some(20));
+    assert_eq!(g.group_count, Some(4), "direct sub-Groups");
+    assert!(g.object_count.unwrap() >= 20, "all Objects inside, any kind");
+    assert!(g.preview.len() == 4, "a handful of names: {:?}", g.preview);
+    assert!(g.preview.iter().all(|p| !p.is_empty()));
+    // only collapsed Groups carry a preview
+    assert!(node(&s, "g01").preview.is_empty());
+}
+
 fn is_inside(s: &Scene, n: &SceneNode, group: &str) -> bool {
     let mut up = n.parent.clone();
     while let Some(p) = up {

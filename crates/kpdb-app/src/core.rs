@@ -144,6 +144,7 @@ fn scene(s: &Session, theme: ThemeName) -> Scene {
             up = resolved.nodes.get(g).and_then(|p| p.parent.as_deref());
         }
     }
+    let stats = crate::canvas::group_stats(&resolved, &names);
     let nodes = resolved
         .nodes
         .values()
@@ -173,6 +174,13 @@ fn scene(s: &Session, theme: ThemeName) -> Scene {
                 collapsed: n.collapsed,
                 table_count: is_group
                     .then(|| table_counts.get(n.id.as_str()).copied().unwrap_or(0)),
+                group_count: is_group.then(|| stats.get(n.id.as_str()).map_or(0, |g| g.groups)),
+                object_count: is_group.then(|| stats.get(n.id.as_str()).map_or(0, |g| g.objects)),
+                preview: stats
+                    .get(n.id.as_str())
+                    .filter(|_| n.collapsed)
+                    .map(|g| g.preview.clone())
+                    .unwrap_or_default(),
                 fill: n.resolved_color.map(|c| core_theme.fill(c).to_hex()),
             }
         })

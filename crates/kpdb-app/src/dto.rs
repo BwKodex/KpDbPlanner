@@ -111,6 +111,13 @@ pub struct SceneNode {
     pub collapsed: bool,
     /// Groups: how many Tables sit anywhere inside (for the badge and tile).
     pub table_count: Option<u32>,
+    /// Groups: direct sub-Groups.
+    pub group_count: Option<u32>,
+    /// Groups: every Object inside, of any kind.
+    pub object_count: Option<u32>,
+    /// Collapsed Groups: the names of the first few direct children, for the
+    /// tile. Empty otherwise.
+    pub preview: Vec<String>,
     /// `#rrggbb`, already mixed for the requested theme.
     pub fill: Option<String>,
 }
