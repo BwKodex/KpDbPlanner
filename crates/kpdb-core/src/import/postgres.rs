@@ -5,7 +5,7 @@
 
 
 use sqlparser::ast::{
-    ColumnDef, ColumnOption, Expr, Ident, ObjectName, Statement, TableConstraint, UnaryOperator,
+    AlterTableOperation, ColumnDef, CommentObject, ColumnOption, Expr, Ident, ObjectName, Statement, TableConstraint, UnaryOperator,
     Value,
 };
 use sqlparser::dialect::PostgreSqlDialect;
@@ -47,7 +47,7 @@ pub fn read(files: &[SqlFile]) -> ReadResult {
             match Parser::parse_sql(&PostgreSqlDialect {}, &s.text) {
                 Ok(stmts) => {
                     for st in stmts {
-                        parsed.push((s.file.to_string(), s.line, s.text.clone(), st));
+                        parsed.push((s.file.to_string(), s.line, cx.schema.clone(), st));
                     }
                 }
                 Err(e) => cx.parse_failed(&s, &e.to_string()),
@@ -112,11 +112,13 @@ impl Reader {
     fn finish(mut self, parsed: Vec<(String, u32, String, Statement)>) -> ReadResult {
         // Definitions first, so ALTER, CREATE INDEX and COMMENT may come in
         // any order relative to them.
-        for (file, line, text, st) in &parsed {
-            self.define(file, *line, text, st);
+        for (file, line, schema, st) in &parsed {
+            self.schema = schema.clone();
+            self.define(file, *line, st);
         }
-        for (file, line, text, st) in &parsed {
-            self.amend(file, *line, text, st);
+        for (file, line, schema, st) in &parsed {
+            self.schema = schema.clone();
+            self.amend(file, *line, st);
         }
         ReadResult {
             model: SourceModel {
@@ -140,7 +142,7 @@ impl Reader {
         }
     }
 
-    fn define(&mut self, file: &str, line: u32, _text: &str, st: &Statement) {
+    fn define(&mut self, file: &str, line: u32, st: &Statement) {
         if let Statement::CreateTable(ct) = st {
             if ct.query.is_some() || ct.like.is_some() || ct.partition_of.is_some() {
                 self.unmodelled(file, line, "CREATE TABLE ... AS / LIKE / PARTITION OF");
@@ -152,7 +154,7 @@ impl Reader {
                 self.column(&mut table, &name, c, file, line);
             }
             for c in &ct.constraints {
-                self.table_constraint(&mut table, c);
+                self.table_constraint(&mut table, c, None);
             }
             self.objects.push(SourceObject {
                 name,
@@ -162,7 +164,98 @@ impl Reader {
         }
     }
 
-    fn amend(&mut self, _file: &str, _line: u32, _text: &str, _st: &Statement) {}
+    fn table_mut(&mut self, name: &QualName) -> Option<&mut SourceTable> {
+        self.objects
+            .iter_mut()
+            .find(|o| &o.name == name)
+            .and_then(|o| match &mut o.body {
+                ObjectBody::Table(t) => Some(t),
+                _ => None,
+            })
+    }
+
+    fn unknown_ref(&mut self, file: &str, line: u32, what: &str) {
+        self.diagnostics.push(diag(
+            Severity::Warning,
+            codes::UNKNOWN_REFERENCE,
+            format!("{what} is not defined in the imported files; statement skipped"),
+            file,
+            line,
+            None,
+        ));
+    }
+
+    /// Statements that change an object defined elsewhere.
+    fn amend(&mut self, file: &str, line: u32, st: &Statement) {
+        match st {
+            Statement::AlterTable(at) => {
+                let name = self.qual(&at.name);
+                for op in &at.operations {
+                    if let AlterTableOperation::AddConstraint { constraint, .. } = op {
+                        let mut table = match self.table_mut(&name) {
+                            Some(t) => std::mem::take(t),
+                            None => {
+                                self.unknown_ref(file, line, &format!("table `{}`", name.display()));
+                                continue;
+                            }
+                        };
+                        self.table_constraint(&mut table, constraint, None);
+                        *self.table_mut(&name).expect("just found") = table;
+                    }
+                }
+            }
+            Statement::CreateIndex(ci) => {
+                let name = self.qual(&ci.table_name);
+                let columns: Option<Vec<String>> = ci
+                    .columns
+                    .iter()
+                    .map(|c| index_column(&c.column.expr))
+                    .collect();
+                let (Some(columns), None) = (columns, &ci.predicate) else {
+                    self.unmodelled(file, line, "an expression or partial index");
+                    return;
+                };
+                match self.table_mut(&name) {
+                    Some(t) => t.indexes.push(SourceIndex {
+                        name: ci.name.as_ref().and_then(|n| n.0.last()?.as_ident()).map(ident),
+                        columns,
+                        unique: ci.unique,
+                    }),
+                    None => self.unknown_ref(file, line, &format!("table `{}`", name.display())),
+                }
+            }
+            Statement::Comment {
+                object_type,
+                object_name,
+                comment,
+                ..
+            } => self.comment(file, line, object_type, object_name, comment.clone()),
+            _ => {}
+        }
+    }
+
+    fn comment(&mut self, file: &str, line: u32, kind: &CommentObject, name: &ObjectName, text: Option<String>) {
+        match kind {
+            CommentObject::Table | CommentObject::View | CommentObject::MaterializedView | CommentObject::Sequence | CommentObject::Type => {
+                let q = self.qual(name);
+                match self.objects.iter_mut().find(|o| o.name == q) {
+                    Some(o) => o.comment = text,
+                    None => self.unknown_ref(file, line, &format!("`{}`", q.display())),
+                }
+            }
+            CommentObject::Column => {
+                // table.column, optionally schema-qualified
+                let mut parts = name.clone();
+                let Some(col) = parts.0.pop().and_then(|p| p.as_ident().map(ident)) else { return };
+                let q = self.qual(&parts);
+                match self.table_mut(&q).and_then(|t| t.columns.get_mut(&col)) {
+                    Some(c) => c.comment = text,
+                    None => self.unknown_ref(file, line, &format!("column `{}.{col}`", q.display())),
+                }
+            }
+            _ => {}
+        }
+    }
 
     fn unmodelled(&mut self, file: &str, line: u32, what: &str) {
         self.diagnostics.push(diag(
@@ -202,6 +295,24 @@ impl Reader {
                     table.primary_key = vec![cname.clone()];
                 }
                 ColumnOption::Default(e) => col.default = Some(self.column_default(e)),
+                ColumnOption::Unique(u) => {
+                    let mut u = u.clone();
+                    u.name = u.name.or_else(|| o.name.clone());
+                    let c = TableConstraint::Unique(u);
+                    self.table_constraint(table, &c, Some(&cname));
+                }
+                ColumnOption::ForeignKey(f) => {
+                    let mut f = f.clone();
+                    f.name = f.name.or_else(|| o.name.clone());
+                    let c = TableConstraint::ForeignKey(f);
+                    self.table_constraint(table, &c, Some(&cname));
+                }
+                ColumnOption::Check(k) => {
+                    let mut k = k.clone();
+                    k.name = k.name.or_else(|| o.name.clone());
+                    let c = TableConstraint::Check(k);
+                    self.table_constraint(table, &c, Some(&cname));
+                }
                 _ => {}
             }
         }
@@ -229,20 +340,63 @@ impl Reader {
         }
     }
 
-    fn table_constraint(&mut self, table: &mut SourceTable, c: &TableConstraint) {
-        if let TableConstraint::PrimaryKey(pk) = c {
-            table.primary_key = pk
-                .columns
-                .iter()
-                .filter_map(|c| index_column(&c.column.expr))
-                .collect();
-            for k in &table.primary_key {
-                if let Some(col) = table.columns.get_mut(k) {
-                    col.nullable = false;
+    /// Add a constraint to `table`. `column` is the column an inline
+    /// constraint was written on (it names the columns when none are listed).
+    fn table_constraint(&mut self, table: &mut SourceTable, c: &TableConstraint, column: Option<&str>) {
+        let cols = |list: &[sqlparser::ast::IndexColumn]| -> Vec<String> {
+            if list.is_empty() {
+                column.map(String::from).into_iter().collect()
+            } else {
+                list.iter().filter_map(|c| index_column(&c.column.expr)).collect()
+            }
+        };
+        match c {
+            TableConstraint::PrimaryKey(pk) => {
+                table.primary_key = cols(&pk.columns);
+                for k in &table.primary_key {
+                    if let Some(col) = table.columns.get_mut(k) {
+                        col.nullable = false;
+                    }
                 }
             }
+            TableConstraint::Unique(u) => table.unique.push(SourceUnique {
+                name: u.name.as_ref().map(ident),
+                columns: cols(&u.columns),
+            }),
+            TableConstraint::Check(k) => table.checks.push(SourceCheck {
+                name: k.name.as_ref().map(ident),
+                expression: k.expr.to_string(),
+            }),
+            TableConstraint::ForeignKey(f) => {
+                let columns = if f.columns.is_empty() {
+                    column.map(String::from).into_iter().collect()
+                } else {
+                    f.columns.iter().map(ident).collect()
+                };
+                table.foreign_keys.push(SourceForeignKey {
+                    name: f.name.as_ref().map(ident),
+                    columns,
+                    references: self.qual(&f.foreign_table),
+                    references_columns: f.referred_columns.iter().map(ident).collect(),
+                    on_delete: f.on_delete.as_ref().map(action),
+                    on_update: f.on_update.as_ref().map(action),
+                });
+            }
+            _ => {}
         }
     }
+}
+
+fn action(a: &sqlparser::ast::ReferentialAction) -> String {
+    use sqlparser::ast::ReferentialAction as R;
+    match a {
+        R::Restrict => "restrict",
+        R::Cascade => "cascade",
+        R::SetNull => "set_null",
+        R::NoAction => "no_action",
+        R::SetDefault => "set_default",
+    }
+    .to_string()
 }
 
 fn ident(i: &Ident) -> String {

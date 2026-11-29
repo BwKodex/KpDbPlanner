@@ -115,6 +115,95 @@ fn inline_and_table_constraints() {
 }
 
 #[test]
+fn dump_style_alter_index_and_comments() {
+    let r = read(
+        "SET search_path = billing, pg_catalog;
+         CREATE TABLE customer (id integer NOT NULL, name text);
+         CREATE TABLE ord (id integer NOT NULL, customer_id integer, placed date);
+         ALTER TABLE ONLY customer ADD CONSTRAINT customer_pkey PRIMARY KEY (id);
+         ALTER TABLE ONLY ord ADD CONSTRAINT ord_fk FOREIGN KEY (customer_id) REFERENCES customer(id);
+         ALTER TABLE ONLY ord ADD CONSTRAINT ord_uq UNIQUE (placed);
+         CREATE UNIQUE INDEX ord_placed_idx ON ord USING btree (placed, customer_id);
+         CREATE INDEX ord_cust ON billing.ord (customer_id);
+         COMMENT ON TABLE customer IS 'Who pays';
+         COMMENT ON COLUMN customer.name IS 'Legal name';",
+    );
+    assert!(r.diagnostics.is_empty(), "{:?}", r.diagnostics);
+    let o = &r.model.objects[0];
+    assert_eq!(o.name, QualName::new(Some("billing"), "customer"));
+    assert_eq!(o.comment.as_deref(), Some("Who pays"));
+    let c = table(&r, "customer");
+    assert_eq!(c.primary_key, vec!["id"]);
+    assert_eq!(c.columns["name"].comment.as_deref(), Some("Legal name"));
+    let ord = table(&r, "ord");
+    assert_eq!(ord.foreign_keys[0].name.as_deref(), Some("ord_fk"));
+    assert_eq!(ord.unique[0].name.as_deref(), Some("ord_uq"));
+    assert_eq!(
+        ord.indexes,
+        vec![
+            SourceIndex {
+                name: Some("ord_placed_idx".into()),
+                columns: vec!["placed".into(), "customer_id".into()],
+                unique: true
+            },
+            SourceIndex {
+                name: Some("ord_cust".into()),
+                columns: vec!["customer_id".into()],
+                unique: false
+            },
+        ]
+    );
+}
+
+#[test]
+fn enums_sequences_and_nextval_defaults() {
+    let r = read(
+        "CREATE TYPE public.mood AS ENUM ('sad', 'ok', 'happy');
+         CREATE SEQUENCE public.ticket_seq START WITH 100 INCREMENT BY 5 MINVALUE 1 CYCLE;
+         CREATE TABLE person (
+            id integer DEFAULT nextval('public.ticket_seq'::regclass) NOT NULL,
+            feeling mood,
+            other weirdtype
+         );",
+    );
+    let kinds: Vec<_> = r.model.objects.iter().map(|o| o.body.kind_name()).collect();
+    assert_eq!(kinds, ["enum", "sequence", "table"]);
+    match &r.model.objects[0].body {
+        ObjectBody::Enum { values } => assert_eq!(values, &["sad", "ok", "happy"]),
+        b => panic!("{b:?}"),
+    }
+    match &r.model.objects[1].body {
+        ObjectBody::Sequence {
+            start,
+            increment,
+            min_value,
+            cycle,
+            ..
+        } => assert_eq!(
+            (*start, *increment, *min_value, *cycle),
+            (Some(100), Some(5), Some(1), Some(true))
+        ),
+        b => panic!("{b:?}"),
+    }
+    let t = table(&r, "person");
+    assert_eq!(
+        t.columns["id"].default,
+        Some(SourceDefault::Sequence {
+            name: QualName::new(Some("public"), "ticket_seq")
+        })
+    );
+    let f = &t.columns["feeling"];
+    assert_eq!(
+        (f.ty.as_str(), f.user_type.clone(), f.native.clone()),
+        ("enum", Some(QualName::new(Some("public"), "mood")), None)
+    );
+    let o = &t.columns["other"];
+    assert_eq!((o.ty.as_str(), o.native.as_deref()), ("string", Some("weirdtype")));
+    assert_eq!(r.diagnostics.len(), 1);
+    assert_eq!(r.diagnostics[0].code, "KP1102");
+}
+
+#[test]
 fn a_failing_statement_is_reported_with_file_and_line_and_others_import() {
     let r = read(
         "-- header comment; with a semicolon\n\
