@@ -42,15 +42,24 @@ class Customer(models.Model):
     let cols: Vec<&str> = t.columns.keys().map(String::as_str).collect();
     assert_eq!(cols, ["id", "name", "email", "credit", "active"]);
     let id = &t.columns["id"];
-    assert_eq!((id.ty.as_str(), id.identity, id.bits), ("integer", true, Some(32)));
+    assert_eq!(
+        (id.ty.as_str(), id.identity, id.bits),
+        ("integer", true, Some(32))
+    );
     assert_eq!(t.primary_key, ["id"]);
     let name = &t.columns["name"];
-    assert_eq!((name.ty.as_str(), name.length, name.nullable), ("string", Some(100), false));
+    assert_eq!(
+        (name.ty.as_str(), name.length, name.nullable),
+        ("string", Some(100), false)
+    );
     assert!(t.columns["email"].nullable);
     let credit = &t.columns["credit"];
     assert_eq!((credit.precision, credit.scale), (Some(10), Some(2)));
     assert_eq!(credit.default, Some(SourceDefault::Int { value: 0 }));
-    assert_eq!(t.columns["active"].default, Some(SourceDefault::Bool { value: true }));
+    assert_eq!(
+        t.columns["active"].default,
+        Some(SourceDefault::Bool { value: true })
+    );
 }
 
 fn fk<'a>(t: &'a SourceTable, col: &str) -> &'a SourceForeignKey {
@@ -81,7 +90,10 @@ class Order(models.Model):
     let cols: Vec<&str> = t.columns.keys().map(String::as_str).collect();
     assert_eq!(cols, ["id", "customer_id", "parent_order", "owner_id"]);
     let c = &t.columns["customer_id"];
-    assert_eq!((c.ty.as_str(), c.length, c.identity), ("string", Some(8), false));
+    assert_eq!(
+        (c.ty.as_str(), c.length, c.identity),
+        ("string", Some(8), false)
+    );
     let f = fk(t, "customer_id");
     assert_eq!(f.references, QualName::new(None, "shop_customer"));
     assert_eq!(f.on_delete.as_deref(), Some("cascade"));
@@ -109,5 +121,8 @@ class Order(models.Model):
     assert_eq!(r.diagnostics.len(), 1);
     let d = &r.diagnostics[0];
     assert_eq!(d.code, "KP1352");
-    assert_eq!((d.file.as_deref(), d.line), (Some("shop/models.py"), Some(3)));
+    assert_eq!(
+        (d.file.as_deref(), d.line),
+        (Some("shop/models.py"), Some(3))
+    );
 }

@@ -57,18 +57,32 @@ fn the_first_import_adds_tables_with_marker_ids_and_records_the_source() {
     let ids: Vec<&str> = t.keys().map(String::as_str).collect();
     // `client` comes from the `kpdb:client` marker; the rest from db names
     assert!(ids.contains(&"client"), "{ids:?}");
-    assert!(ids.contains(&"shop_order") && ids.contains(&"billing_invoice"), "{ids:?}");
+    assert!(
+        ids.contains(&"shop_order") && ids.contains(&"billing_invoice"),
+        "{ids:?}"
+    );
     // the abstract base, its child and the vendored venv model are not imported
-    assert!(!ids.iter().any(|i| i.contains("note") || i.contains("audited") || i.contains("vendored")));
+    assert!(!ids
+        .iter()
+        .any(|i| i.contains("note") || i.contains("audited") || i.contains("vendored")));
     let client = &t["client"];
     assert_eq!(client.db_name.as_deref(), Some("customer"));
     assert_eq!(client.comment.as_deref(), Some("A paying customer."));
-    assert_eq!(client.source.as_ref().unwrap().source.as_deref(), Some("web"));
+    assert_eq!(
+        client.source.as_ref().unwrap().source.as_deref(),
+        Some("web")
+    );
     let order = &t["shop_order"];
     assert_eq!(order.foreign_keys.len(), 1);
-    assert_eq!(order.foreign_keys.values().next().unwrap().references, "client");
+    assert_eq!(
+        order.foreign_keys.values().next().unwrap().references,
+        "client"
+    );
     let inv = &t["billing_invoice"];
-    assert_eq!(inv.foreign_keys.values().next().unwrap().references, "shop_order");
+    assert_eq!(
+        inv.foreign_keys.values().next().unwrap().references,
+        "shop_order"
+    );
 
     // a first import is a sync run: the Baseline is written, with the same Ids
     let base = fs::read_to_string(dir.join("sync/web.baseline.toml")).unwrap();
@@ -82,13 +96,32 @@ fn unmapped_constructs_are_in_the_plan_report_and_no_file_is_touched() {
     let s = Session::open(&dir).unwrap();
     let plan = plan_source(&s, "web", &Options::default()).unwrap();
     let msgs: Vec<String> = plan.diagnostics.iter().map(|d| d.message.clone()).collect();
-    assert!(msgs.iter().any(|m| m.contains("Audited") && m.contains("abstract")), "{msgs:?}");
-    assert!(msgs.iter().any(|m| m.contains("Note") && m.contains("inherits")), "{msgs:?}");
-    assert!(msgs.iter().any(|m| m.contains("tags") && m.contains("ManyToManyField")), "{msgs:?}");
+    assert!(
+        msgs.iter()
+            .any(|m| m.contains("Audited") && m.contains("abstract")),
+        "{msgs:?}"
+    );
+    assert!(
+        msgs.iter()
+            .any(|m| m.contains("Note") && m.contains("inherits")),
+        "{msgs:?}"
+    );
+    assert!(
+        msgs.iter()
+            .any(|m| m.contains("tags") && m.contains("ManyToManyField")),
+        "{msgs:?}"
+    );
     assert!(plan.diagnostics.iter().all(|d| d.code.starts_with("KP13")));
-    let d = plan.diagnostics.iter().find(|d| d.message.contains("Audited")).unwrap();
+    let d = plan
+        .diagnostics
+        .iter()
+        .find(|d| d.message.contains("Audited"))
+        .unwrap();
     assert_eq!(d.file.as_deref(), Some("web/billing/models.py"));
-    assert!(plan.changes.iter().any(|c| matches!(c, Change::AddObject(_))));
+    assert!(plan
+        .changes
+        .iter()
+        .any(|c| matches!(c, Change::AddObject(_))));
     // read-only: the Django project is byte for byte what it was (manage.py
     // would have exited non-zero if run, and nothing is written either way)
     assert_eq!(snapshot(&dir), before);
@@ -96,7 +129,10 @@ fn unmapped_constructs_are_in_the_plan_report_and_no_file_is_touched() {
 
 fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     fn walk(d: &Path, out: &mut Vec<(PathBuf, Vec<u8>)>) {
-        let mut es: Vec<_> = fs::read_dir(d).unwrap().map(|e| e.unwrap().path()).collect();
+        let mut es: Vec<_> = fs::read_dir(d)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
         es.sort();
         for p in es {
             if p.is_dir() {

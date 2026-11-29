@@ -4,14 +4,15 @@
 //! not map.
 
 mod files;
-mod plan;
-mod sqlmigrate;
 mod models;
+mod plan;
 mod pyast;
 mod resolve;
+mod sqlmigrate;
 
 pub use files::collect_py_files;
 pub use plan::{plan_source, Options, SqlMigrate};
+pub use sqlmigrate::WARNING as SQLMIGRATE_WARNING;
 
 use std::collections::BTreeMap;
 

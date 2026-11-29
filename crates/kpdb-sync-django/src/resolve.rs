@@ -37,7 +37,10 @@ pub fn build(models: Vec<Model>, out: &mut DjangoRead) {
             m.cols
                 .iter()
                 .enumerate()
-                .filter_map(|(ci, c)| c.fk.as_ref().map(|r| (ci, target_of(&models, mi, &r.target))))
+                .filter_map(|(ci, c)| {
+                    c.fk.as_ref()
+                        .map(|r| (ci, target_of(&models, mi, &r.target)))
+                })
                 .collect(),
         );
     }
@@ -47,7 +50,10 @@ pub fn build(models: Vec<Model>, out: &mut DjangoRead) {
         let [pk] = t.primary_key.as_slice() else {
             return None;
         };
-        t.cols.iter().find(|c| &c.name == pk).map(|c| c.column.clone())
+        t.cols
+            .iter()
+            .find(|c| &c.name == pk)
+            .map(|c| c.column.clone())
     };
     let mut tables: Vec<SourceTable> = Vec::new();
     for (mi, m) in models.iter().enumerate() {

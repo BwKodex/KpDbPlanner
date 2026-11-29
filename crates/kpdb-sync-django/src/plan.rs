@@ -70,9 +70,8 @@ pub fn plan_source(
 
     let (read_result, marker_ids) = match &options.sqlmigrate {
         None => {
-            let files = collect_py_files(&root).map_err(|e| {
-                bad(format!("source `{name}`: cannot read `{rel}`: {e}"))
-            })?;
+            let files = collect_py_files(&root)
+                .map_err(|e| bad(format!("source `{name}`: cannot read `{rel}`: {e}")))?;
             let shown: Vec<_> = files
                 .into_iter()
                 .map(|mut f| {
@@ -145,8 +144,7 @@ pub fn plan_source(
         seed.objects.insert(id.clone(), obj.clone());
         seeded.insert(id.clone());
     }
-    let mut plan =
-        kpdb_core::plan::import::plan(project, name, cfg, read_result, Some(&seed));
+    let mut plan = kpdb_core::plan::import::plan(project, name, cfg, read_result, Some(&seed));
     // seeds that did not become Objects are not part of what was synced
     let added: BTreeSet<&str> = plan
         .changes

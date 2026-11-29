@@ -213,7 +213,9 @@ pub fn expr(node: Node, src: &str) -> Py {
         "none" => Py::None,
         "identifier" | "attribute" => Py::Name(text(node, src).to_string()),
         "call" => call_of(node, src),
-        "list" | "tuple" | "set" => Py::List(children(node).into_iter().map(|c| expr(c, src)).collect()),
+        "list" | "tuple" | "set" => {
+            Py::List(children(node).into_iter().map(|c| expr(c, src)).collect())
+        }
         "parenthesized_expression" => match children(node).first() {
             Some(inner) => expr(*inner, src),
             None => Py::Other(text(node, src).to_string()),

@@ -63,7 +63,12 @@ fn unmapped_constructs_are_listed_with_lines_and_codes() {
 #[test]
 fn only_what_can_be_mapped_is_imported() {
     let r = read_one("blog/models.py", SRC);
-    let names: Vec<&str> = r.model.objects.iter().map(|o| o.name.name.as_str()).collect();
+    let names: Vec<&str> = r
+        .model
+        .objects
+        .iter()
+        .map(|o| o.name.name.as_str())
+        .collect();
     assert_eq!(names, ["blog_tag"]);
     let t = table(&r, "blog_tag");
     let cols: Vec<&str> = t.columns.keys().map(String::as_str).collect();
@@ -78,6 +83,10 @@ fn a_syntax_error_is_reported_and_the_rest_still_imports() {
         "blog/models.py",
         "class A(models.Model):\n    x = models.IntegerField()\n\nclass B(models.Model)\n    y = models.IntegerField(\n",
     );
-    assert!(r.diagnostics.iter().any(|d| d.code == "KP1350"), "{:?}", r.diagnostics);
+    assert!(
+        r.diagnostics.iter().any(|d| d.code == "KP1350"),
+        "{:?}",
+        r.diagnostics
+    );
     assert!(r.model.objects.iter().any(|o| o.name.name == "blog_a"));
 }

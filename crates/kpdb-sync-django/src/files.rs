@@ -27,7 +27,9 @@ fn skipped(name: &str) -> bool {
 pub fn collect_py_files(root: &Path) -> io::Result<Vec<PyFile>> {
     let mut out = Vec::new();
     if root.is_file() {
-        let name = root.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+        let name = root
+            .file_name()
+            .map_or(String::new(), |n| n.to_string_lossy().into_owned());
         out.push(PyFile {
             path: name,
             text: fs::read_to_string(root)?,

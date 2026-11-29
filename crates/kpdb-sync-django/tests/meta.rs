@@ -4,7 +4,9 @@ use common::*;
 use kpdb_core::import::model::*;
 
 fn names(v: Vec<(Option<&String>, &Vec<String>)>) -> Vec<(Option<String>, Vec<String>)> {
-    v.into_iter().map(|(n, c)| (n.cloned(), c.clone())).collect()
+    v.into_iter()
+        .map(|(n, c)| (n.cloned(), c.clone()))
+        .collect()
 }
 
 #[test]
@@ -36,17 +38,30 @@ class Item(models.Model):
     assert_eq!(o.name.name, "legacy_items");
     assert_eq!(o.comment.as_deref(), Some("items table"));
     let t = table(&r, "legacy_items");
-    assert_eq!(t.columns["sku"].comment.as_deref(), Some("stock keeping unit"));
+    assert_eq!(
+        t.columns["sku"].comment.as_deref(),
+        Some("stock keeping unit")
+    );
     assert_eq!(
         t.columns["b"].default,
         Some(SourceDefault::Expression { text: "7".into() })
     );
-    let u = names(t.unique.iter().map(|u| (u.name.as_ref(), &u.columns)).collect());
+    let u = names(
+        t.unique
+            .iter()
+            .map(|u| (u.name.as_ref(), &u.columns))
+            .collect(),
+    );
     let s = |x: &[&str]| x.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     assert!(u.contains(&(None, s(&["sku"]))));
     assert!(u.contains(&(None, s(&["col_a", "b"]))));
     assert!(u.contains(&(Some("uq_sku_code".into()), s(&["sku", "code"]))));
-    let ix = names(t.indexes.iter().map(|i| (i.name.as_ref(), &i.columns)).collect());
+    let ix = names(
+        t.indexes
+            .iter()
+            .map(|i| (i.name.as_ref(), &i.columns))
+            .collect(),
+    );
     assert!(ix.contains(&(None, s(&["code"]))));
     assert!(ix.contains(&(Some("item_code_qty".into()), s(&["code", "qty"]))));
     assert_eq!(t.checks.len(), 1);

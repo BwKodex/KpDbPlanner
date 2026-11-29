@@ -95,12 +95,8 @@ impl Walk<'_> {
     }
 
     fn unmapped_code(&mut self, code: &'static str, node: Node, message: String) {
-        self.diagnostics.push(super::diag(
-            code,
-            message,
-            &self.file.path,
-            line(node),
-        ));
+        self.diagnostics
+            .push(super::diag(code, message, &self.file.path, line(node)));
     }
 
     pub(super) fn class(&mut self, node: Node) {
@@ -224,8 +220,7 @@ impl Walk<'_> {
             let found = node.children(&mut c).find(|n| n.kind() == ":");
             found
         };
-        let mut marker = colon
-            .and_then(|c| marker_after(src, line(c), c.end_position().column));
+        let mut marker = colon.and_then(|c| marker_after(src, line(c), c.end_position().column));
         if let Some(m) = marker.take_if(|m| !valid_id(m)) {
             self.unmapped_code(
                 crate::codes::BAD_MARKER,
@@ -242,7 +237,6 @@ impl Walk<'_> {
             class: name,
             table,
             file: self.file.path.clone(),
-            line: line(node),
             cols,
             primary_key: explicit_pk,
             comment: meta.comment.or(docstring),
@@ -325,9 +319,7 @@ impl Walk<'_> {
                 .map(|t| SourceDefault::Expression { text: t.into() }),
             _ => call.kwarg("default").and_then(default_of),
         };
-        if column.default.is_none()
-            && !matches!(call.kwarg("default"), None | Some(Py::None))
-        {
+        if column.default.is_none() && !matches!(call.kwarg("default"), None | Some(Py::None)) {
             self.unmapped(
                 *assign,
                 format!("the default of field `{attr}` is not a literal; it is not imported"),
@@ -410,7 +402,10 @@ impl Walk<'_> {
                     };
                     for set in sets {
                         if let Some(columns) = columns(&set) {
-                            meta.unique.push(SourceUnique { name: None, columns });
+                            meta.unique.push(SourceUnique {
+                                name: None,
+                                columns,
+                            });
                         }
                     }
                 }

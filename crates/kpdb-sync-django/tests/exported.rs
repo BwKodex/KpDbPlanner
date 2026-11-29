@@ -9,7 +9,9 @@ use kpdb_core::import::model::*;
 use kpdb_sync_django::{collect_py_files, read};
 
 fn fixture(name: &str) -> kpdb_sync_django::DjangoRead {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name);
     read(&collect_py_files(&root).unwrap())
 }
 
@@ -24,12 +26,20 @@ fn exported_relations_import_back_with_marker_ids() {
         .collect();
     assert_eq!(
         ids,
-        [("customer", "customer"), ("invoice", "invoice"), ("pair", "pair"), ("pair_ref", "pair_ref")]
+        [
+            ("customer", "customer"),
+            ("invoice", "invoice"),
+            ("pair", "pair"),
+            ("pair_ref", "pair_ref")
+        ]
     );
     let inv = table(&r, "invoice");
     let by_col = |c: &str| inv.foreign_keys.iter().find(|f| f.columns == [c]).unwrap();
     assert_eq!(by_col("customer_id").on_delete.as_deref(), Some("cascade"));
-    assert_eq!(by_col("billing_contact").on_delete.as_deref(), Some("set_null"));
+    assert_eq!(
+        by_col("billing_contact").on_delete.as_deref(),
+        Some("set_null")
+    );
     let rc = by_col("ref_code");
     assert_eq!(rc.on_delete.as_deref(), Some("restrict"));
     assert_eq!(rc.references_columns, ["code"]);

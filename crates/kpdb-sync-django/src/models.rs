@@ -2,9 +2,8 @@
 
 use kpdb_core::import::model::*;
 use kpdb_core::Diagnostic;
-use tree_sitter::Node;
 
-use crate::pyast::{self, children, expr, line, text, Py, PyCall};
+use crate::pyast::{self, children, Py, PyCall};
 use crate::PyFile;
 
 mod class;
@@ -39,7 +38,6 @@ pub struct Model {
     pub class: String,
     pub table: String,
     pub file: String,
-    pub line: u32,
     pub cols: Vec<Col>,
     pub primary_key: Vec<String>,
     pub comment: Option<String>,
@@ -191,4 +189,3 @@ pub fn walk(file: &PyFile) -> (Vec<Model>, Vec<Diagnostic>) {
     }
     (w.models, w.diagnostics)
 }
-
