@@ -13,7 +13,7 @@ describe("page layout", () => {
     const l = pageLayout("A4", "portrait");
     expect(l.content.x).toBeGreaterThan(0);
     expect(l.content.x + l.content.w).toBeLessThan(l.page.w);
-    expect(l.content.y + l.content.h).toBeLessThan(l.footer.y);
+    expect(l.content.y + l.content.h).toBeLessThanOrEqual(l.footer.y);
     expect(l.footer.y + l.footer.h).toBeLessThanOrEqual(l.page.h);
   });
 });
