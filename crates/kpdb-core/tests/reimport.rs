@@ -277,3 +277,55 @@ fn unmodelled_features_are_still_reported_on_a_re_import() {
     assert!(p.is_empty());
     assert!(p.diagnostics.iter().any(|d| d.code == "KP1101"), "{:?}", p.diagnostics);
 }
+
+#[test]
+fn new_columns_with_defaults_and_types_round_trip_and_the_whole_re_import_undoes_in_one_step() {
+    let dir = imported(V1);
+    set_source(
+        &dir,
+        "
+CREATE TABLE public.customer (id serial PRIMARY KEY, name text NOT NULL, age integer,
+    status varchar(10) NOT NULL DEFAULT 'new', qty numeric(8,2) DEFAULT 0);
+COMMENT ON TABLE public.customer IS 'People we sell to';
+CREATE TABLE public.orders (
+    id serial PRIMARY KEY,
+    customer_id integer NOT NULL REFERENCES public.customer (id),
+    total numeric(10,2) NOT NULL,
+    placed timestamptz DEFAULT now()
+);
+",
+    );
+    let p = replan(&dir);
+    assert!(p.conflicts.is_empty(), "{:?}", p.conflicts);
+    let mut s = Session::open(&dir).unwrap();
+    let before = s.project().manifest.tables["customer"].fields.len();
+    p.apply(&mut s).unwrap();
+    assert!(s.diagnostics().iter().all(|d| !d.is_error()), "{:?}", s.diagnostics());
+    let f = &s.project().manifest.tables["customer"].fields;
+    assert_eq!(f.len(), before + 2);
+    assert_eq!(f["status"].length, Some(10));
+    assert_eq!(f["status"].default.as_ref().unwrap().value, Some(kpdb_core::model::Literal::Str("new".into())));
+    assert_eq!(f["qty"].precision, Some(8));
+    assert!(s.undo().unwrap());
+    assert_eq!(s.project().manifest.tables["customer"].fields.len(), before);
+    assert!(s.project().manifest.tables["orders"].fields.get("placed").is_none());
+    assert!(!s.is_dirty());
+    p.apply(&mut s).unwrap();
+    s.save().unwrap();
+    assert!(replan(&dir).is_empty());
+}
+
+#[test]
+fn accepting_a_rename_into_another_schema_moves_the_table_to_that_schemas_group() {
+    let dir = imported(V1);
+    set_source(&dir, &RENAMED.replace("public.client", "crm.client").replace("public.orders", "public.orders"));
+    let mut d = Decisions::default();
+    d.renames.insert("customer".into(), QualName::new(Some("crm"), "client"));
+    let s = Session::open(&dir).unwrap();
+    let p = kpdb_core::import::plan_source_with(&s, "main", &d).unwrap();
+    assert!(p.changes.iter().any(|c| matches!(c, Change::AddGroup { id, .. } if id == "crm")), "{}", p.render());
+    apply(&dir, &p);
+    let s = Session::open(&dir).unwrap();
+    assert_eq!(s.project().manifest.tables["customer"].group.as_deref(), Some("crm"));
+    assert!(replan(&dir).is_empty());
+}

@@ -5,12 +5,14 @@
 //! `field:<id>` is `[tables.<object>.fields.<id>]`, and an attribute name
 //! with dots (`default.value`, `native.postgresql`) is a nested table.
 
+use std::collections::BTreeMap;
+
 use toml_edit::{Item, Table, Value};
 
 use super::{Change, Plan, SourceRef};
 use crate::command::{
-    diag, insert_table, locate, set_value, table_at_mut, unsupported, Command,
-    MoveObject, Tx,
+    diag, insert_table, locate, put_tree, rebase_layouts, set_value, table_at_mut, take_tree,
+    unsupported, Command, MoveObject, Tx,
 };
 use crate::diagnostic::Diagnostic;
 use crate::merge::{Attrs, Edit, Val};
@@ -188,11 +190,45 @@ fn relink(tx: &mut Tx<'_>, id: &str, src: &SourceRef) -> Result<(), Diagnostic> 
     Ok(())
 }
 
+/// Move Object `id` to Group `to`. A Group the Plan itself adds is not in the
+/// Project the Tx sees, so [`MoveObject`] cannot name it; move by hand then.
+fn move_to(
+    tx: &mut Tx<'_>,
+    id: &str,
+    to: Option<&str>,
+    new_groups: &BTreeMap<String, Vec<String>>,
+) -> Result<(), Diagnostic> {
+    let Some(chain) = to.and_then(|g| new_groups.get(g)) else {
+        MoveObject {
+            id: id.to_string(),
+            to: to.map(String::from),
+        }
+        .apply(tx)?;
+        return Ok(());
+    };
+    let (section, from, _) = section_and_group(tx, id)?;
+    let active = tx.active_layout().map(String::from);
+    rebase_layouts(tx, id, to, active.as_deref())?;
+    if tx.is_split() {
+        let src = tx.group_file(from.as_deref())?;
+        let dest = format!("{}/{}", chain.join("/"), crate::split::GROUP_FILE);
+        let tree = take_tree(tx.doc_mut(&src)?, &[section], id)?;
+        put_tree(tx.doc_mut(&dest)?, &[section], id, tree, &[&[section]])?;
+    } else {
+        let file = tx.manifest_file().to_string();
+        let t = table_at_mut(tx.doc_mut(&file)?, &[section, id])
+            .ok_or_else(|| unsupported(&format!("Object `{id}`")))?;
+        set_value(t, "group", Value::from(to.unwrap_or_default()));
+    }
+    Ok(())
+}
+
 /// Apply removals, updates, renames and the Group moves they cause. New
 /// Groups already exist (the caller adds them first).
 pub(super) fn apply(
     tx: &mut Tx<'_>,
     plan: &Plan,
+    new_groups: &BTreeMap<String, Vec<String>>,
     changed: &mut Vec<String>,
 ) -> Result<(), Diagnostic> {
     for c in &plan.changes {
@@ -228,11 +264,7 @@ pub(super) fn apply(
             ..
         } = c
         {
-            MoveObject {
-                id: id.clone(),
-                to: group.clone(),
-            }
-            .apply(tx)?;
+            move_to(tx, id, group.as_deref(), new_groups)?;
         }
     }
     Ok(())
