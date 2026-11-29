@@ -1,7 +1,7 @@
 table invoice
   display name: invoices
   db name: invoices
-  group: invoicing
+  group: sales/invoicing
   primary key: id
   fields:
     id  integer  not null

@@ -17,6 +17,9 @@
       "id": "customer",
       "kind": "table",
       "group": "sales",
+      "group_path": [
+        "sales"
+      ],
       "db_name": "customer",
       "display_name": "Customer"
     },
@@ -24,6 +27,10 @@
       "id": "invoice",
       "kind": "table",
       "group": "invoicing",
+      "group_path": [
+        "sales",
+        "invoicing"
+      ],
       "db_name": "invoices",
       "display_name": "invoices"
     },
@@ -31,6 +38,7 @@
       "id": "audit_log",
       "kind": "table",
       "group": null,
+      "group_path": [],
       "db_name": "audit_log",
       "display_name": "audit_log"
     }

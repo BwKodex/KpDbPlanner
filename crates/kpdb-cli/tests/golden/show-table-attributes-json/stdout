@@ -3,6 +3,9 @@
   "kind": "table",
   "id": "customer",
   "group": "billing",
+  "group_path": [
+    "billing"
+  ],
   "db_name": "customer",
   "display_name": "customer",
   "primary_key": [

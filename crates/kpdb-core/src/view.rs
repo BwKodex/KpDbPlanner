@@ -20,6 +20,8 @@ pub struct ObjectSummary {
     pub id: String,
     pub kind: &'static str,
     pub group: Option<String>,
+    /// Ids from the top-level Group down to `group`; empty at the root.
+    pub group_path: Vec<String>,
     pub db_name: String,
     pub display_name: String,
 }
@@ -184,6 +186,7 @@ pub struct TableDetail {
     pub kind: &'static str,
     pub id: String,
     pub group: Option<String>,
+    pub group_path: Vec<String>,
     pub db_name: String,
     pub display_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -202,6 +205,7 @@ pub struct Head {
     pub kind: &'static str,
     pub id: String,
     pub group: Option<String>,
+    pub group_path: Vec<String>,
     pub db_name: String,
     pub display_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -277,6 +281,8 @@ pub struct GroupDetail {
     pub kind: &'static str,
     pub id: String,
     pub parent: Option<String>,
+    /// Ids from the top-level Group down to this one.
+    pub path: Vec<String>,
     pub display_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
@@ -312,6 +318,7 @@ struct Common<'a> {
     id: &'a str,
     kind: ObjectKind,
     group: Option<&'a str>,
+    group_path: Vec<String>,
     db_name: Option<&'a str>,
     display_name: Option<&'a str>,
     comment: Option<&'a str>,
@@ -331,6 +338,7 @@ impl Common<'_> {
             kind: self.kind.as_str(),
             id: self.id.into(),
             group: self.group.map(Into::into),
+            group_path: self.group_path.clone(),
             db_name,
             display_name,
             comment: self.comment.map(Into::into),
@@ -361,6 +369,22 @@ impl Project {
         out
     }
 
+    /// Ids from the top-level Group down to `group`; empty at the root.
+    fn group_path(&self, group: Option<&str>) -> Vec<String> {
+        let flat = self.flat_groups();
+        let mut path = Vec::new();
+        let mut cur = group;
+        while let Some(g) = cur {
+            path.push(g.to_string());
+            cur = flat.iter().find(|(id, ..)| *id == g).and_then(|x| x.2);
+            if path.len() > flat.len() {
+                break;
+            }
+        }
+        path.reverse();
+        path
+    }
+
     /// Every Object's shared attributes: kind order, then file order.
     fn commons(&self) -> Vec<Common<'_>> {
         let m = &self.manifest;
@@ -370,6 +394,7 @@ impl Project {
                 id,
                 kind: ObjectKind::Table,
                 group: t.group.as_deref(),
+                group_path: self.group_path(t.group.as_deref()),
                 db_name: t.db_name.as_deref(),
                 display_name: t.display_name.as_deref(),
                 comment: t.comment.as_deref(),
@@ -380,6 +405,7 @@ impl Project {
                 id,
                 kind: ObjectKind::View,
                 group: v.group.as_deref(),
+                group_path: self.group_path(v.group.as_deref()),
                 db_name: v.db_name.as_deref(),
                 display_name: v.display_name.as_deref(),
                 comment: v.comment.as_deref(),
@@ -390,6 +416,7 @@ impl Project {
                 id,
                 kind: ObjectKind::Procedure,
                 group: p.group.as_deref(),
+                group_path: self.group_path(p.group.as_deref()),
                 db_name: p.db_name.as_deref(),
                 display_name: p.display_name.as_deref(),
                 comment: p.comment.as_deref(),
@@ -400,6 +427,7 @@ impl Project {
                 id,
                 kind: ObjectKind::Trigger,
                 group: t.group.as_deref(),
+                group_path: self.group_path(t.group.as_deref()),
                 db_name: t.db_name.as_deref(),
                 display_name: t.display_name.as_deref(),
                 comment: t.comment.as_deref(),
@@ -410,6 +438,7 @@ impl Project {
                 id,
                 kind: ObjectKind::Sequence,
                 group: s.group.as_deref(),
+                group_path: self.group_path(s.group.as_deref()),
                 db_name: s.db_name.as_deref(),
                 display_name: s.display_name.as_deref(),
                 comment: s.comment.as_deref(),
@@ -420,6 +449,7 @@ impl Project {
                 id,
                 kind: ObjectKind::Enum,
                 group: e.group.as_deref(),
+                group_path: self.group_path(e.group.as_deref()),
                 db_name: e.db_name.as_deref(),
                 display_name: e.display_name.as_deref(),
                 comment: e.comment.as_deref(),
@@ -450,6 +480,7 @@ impl Project {
                     id: c.id.into(),
                     kind: c.kind.as_str(),
                     group: c.group.map(Into::into),
+                    group_path: c.group_path,
                     db_name,
                     display_name,
                 }
@@ -470,6 +501,7 @@ impl Project {
                 kind: "group",
                 id: gid.into(),
                 parent: parent.map(Into::into),
+                path: self.group_path(Some(gid)),
                 display_name: group_display(gid, g),
                 comment: g.comment.clone(),
                 groups: g.groups.keys().cloned().collect(),
@@ -552,6 +584,7 @@ fn table_detail(c: &Common, t: &Table) -> TableDetail {
         kind: "table",
         id: c.id.into(),
         group: t.group.clone(),
+        group_path: c.group_path.clone(),
         db_name,
         display_name,
         comment: t.comment.clone(),

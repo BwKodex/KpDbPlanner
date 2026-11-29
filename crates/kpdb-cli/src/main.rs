@@ -191,8 +191,17 @@ fn print_listing(l: &Listing) {
             o.kind,
             o.id,
             o.display_name,
-            o.group.as_deref().unwrap_or("(root)")
+            group_label(&o.group_path)
         );
+    }
+}
+
+/// A Group path as shown to people: `sales/invoicing`, or `(root)`.
+fn group_label(path: &[String]) -> String {
+    if path.is_empty() {
+        "(root)".into()
+    } else {
+        path.join("/")
     }
 }
 
@@ -241,7 +250,7 @@ fn print_head(h: &Head) {
     println!("{} {}", h.kind, h.id);
     println!("  display name: {}", h.display_name);
     println!("  db name: {}", h.db_name);
-    println!("  group: {}", h.group.as_deref().unwrap_or("(root)"));
+    println!("  group: {}", group_label(&h.group_path));
     if let Some(c) = &h.comment {
         println!("  comment: {c}");
     }
@@ -259,7 +268,7 @@ fn print_shown(s: &Shown) {
             println!("table {}", t.id);
             println!("  display name: {}", t.display_name);
             println!("  db name: {}", t.db_name);
-            println!("  group: {}", t.group.as_deref().unwrap_or("(root)"));
+            println!("  group: {}", group_label(&t.group_path));
             if let Some(c) = &t.comment {
                 println!("  comment: {c}");
             }

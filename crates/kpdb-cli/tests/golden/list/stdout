@@ -3,5 +3,5 @@ Groups
     invoicing  Invoicing
 Objects
   table  customer  Customer  [sales]
-  table  invoice  invoices  [invoicing]
+  table  invoice  invoices  [sales/invoicing]
   table  audit_log  audit_log  [(root)]

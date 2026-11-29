@@ -3,6 +3,9 @@
   "kind": "group",
   "id": "sales",
   "parent": null,
+  "path": [
+    "sales"
+  ],
   "display_name": "Sales",
   "groups": [
     "invoicing"

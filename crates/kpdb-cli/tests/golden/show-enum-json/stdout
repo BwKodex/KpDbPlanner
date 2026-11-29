@@ -3,6 +3,9 @@
   "kind": "enum",
   "id": "customer_status",
   "group": "billing",
+  "group_path": [
+    "billing"
+  ],
   "db_name": "customer_status",
   "display_name": "customer_status",
   "values": [
