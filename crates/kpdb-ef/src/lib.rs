@@ -8,7 +8,10 @@
 //! dependency.
 
 mod build;
+mod source;
 pub mod syntax;
+
+pub use source::{plan_source, KIND};
 
 use kpdb_core::import::model::QualName;
 use kpdb_core::import::ReadResult;
