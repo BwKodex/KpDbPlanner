@@ -102,6 +102,15 @@ struct ConvertOk<'a> {
     removed: &'a [String],
 }
 
+#[derive(Serialize)]
+struct ExportOk<'a> {
+    ok: bool,
+    out: String,
+    written: &'a [String],
+    unchanged: usize,
+    report: &'a [Diagnostic],
+}
+
 fn print_json<T: Serialize>(body: T) {
     let env = Envelope {
         schema_version: JSON_SCHEMA_VERSION,
@@ -282,11 +291,24 @@ fn export_ef(out: &std::path::Path, common: &Common) -> ExitCode {
         }
         written.push(f.path.clone());
     }
-    println!(
-        "Exported EF Core model to {}: {} files written, {unchanged} unchanged",
-        out.display(),
-        written.len()
-    );
+    if common.json {
+        print_json(ExportOk {
+            ok: true,
+            out: out.display().to_string(),
+            written: &written,
+            unchanged,
+            report: &output.report,
+        });
+    } else {
+        println!(
+            "Exported EF Core model to {}: {} files written, {unchanged} unchanged",
+            out.display(),
+            written.len()
+        );
+        for d in &output.report {
+            print!("{}", d.render());
+        }
+    }
     exit(EXIT_OK)
 }
 
