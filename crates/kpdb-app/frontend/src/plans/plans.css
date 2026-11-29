@@ -1,0 +1,131 @@
+/* Import and sync dialog (#48). Colours come from the app theme variables. */
+.plans-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.plans-overlay[hidden] {
+  display: none;
+}
+.plans-dialog {
+  width: min(960px, 94vw);
+  height: min(720px, 90vh);
+  display: flex;
+  flex-direction: column;
+  background: var(--panel-bg, Canvas);
+  color: var(--fg, CanvasText);
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.plans-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+.plans-tabs .plans-close {
+  margin-left: auto;
+}
+.plans-tabs button.active {
+  font-weight: 600;
+}
+.plans-pane {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px;
+}
+.plans-pane[hidden] {
+  display: none;
+}
+.plans-pane label {
+  display: block;
+  margin: 4px 0;
+}
+.plans-pane .hint {
+  opacity: 0.7;
+  font-size: 0.9em;
+}
+.plans-pane .warning {
+  border-left: 4px solid #c27c00;
+  padding: 6px 10px;
+  background: color-mix(in srgb, #c27c00 14%, transparent);
+}
+.plans-pane .err {
+  color: #c0392b;
+}
+.plans-pane .review {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.plans-pane .filters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+.plans-pane .plan-list {
+  flex: 1;
+  min-height: 200px;
+  overflow-y: auto;
+  position: relative;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+.vlist .vspacer {
+  position: relative;
+}
+.vlist .vrow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.vlist .vrow .kind {
+  min-width: 56px;
+  opacity: 0.7;
+}
+.vlist .vrow .summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vlist .vrow .grp {
+  margin-left: auto;
+  opacity: 0.6;
+}
+.vlist .vrow.code {
+  font-style: italic;
+}
+.plans-pane .question {
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  padding: 8px 10px;
+  margin: 6px 0;
+}
+.plans-pane .foot {
+  margin-top: 8px;
+}
+.plans-pane .conn,
+.plans-pane .sec {
+  margin: 4px 0;
+}
+.plans-pane .conn button,
+.plans-pane .sec button {
+  margin-left: 6px;
+}
+.plans-pane textarea {
+  width: 100%;
+  font-family: monospace;
+}
