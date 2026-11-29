@@ -74,6 +74,41 @@ fn main() {
         ms(t),
         rows.len()
     );
+    // a drag, the way the app does it: move_node, then scene_update with the serial held
+    let mut serial = match app.scene_update(ThemeName::Light, None).unwrap() {
+        kpdb_app::SceneUpdate::Full { serial, .. } => serial,
+        _ => unreachable!(),
+    };
+    let t = scene.nodes.iter().find(|n| n.kind == "table").unwrap();
+    let (mut mv, mut up, mut bytes, mut nodes) = (Vec::new(), Vec::new(), 0, 0);
+    for i in 1..=15 {
+        let a = Instant::now();
+        app.move_node(&t.id, t.rel_x as i64 + 8 * i, t.rel_y as i64, true)
+            .unwrap();
+        mv.push(ms(a));
+        let a = Instant::now();
+        let u = app.scene_update(ThemeName::Light, Some(serial)).unwrap();
+        up.push(ms(a));
+        bytes = serde_json::to_string(&u).unwrap().len();
+        if let kpdb_app::SceneUpdate::Delta {
+            serial: s,
+            nodes: n,
+            ..
+        } = &u
+        {
+            serial = *s;
+            nodes = n.len();
+        } else {
+            println!("(full scene after step {i})");
+        }
+    }
+    app.end_drag().unwrap();
+    mv.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    up.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    println!(
+        "drag step           move_node {:.1} ms + scene_update {:.1} ms ({} nodes, {} bytes JSON)",
+        mv[7], up[7], nodes, bytes
+    );
     let t = Instant::now();
     let n = scene.nodes.iter().find(|n| n.kind == "table").unwrap();
     app.move_node(&n.id, 8, 8, true).unwrap();

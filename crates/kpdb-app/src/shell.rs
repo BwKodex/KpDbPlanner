@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::arrange_ui::{ArrangeOutcome, ArrangeRequest};
-use crate::canvas_dto::TableFields;
+use crate::canvas_dto::{SceneUpdate, TableFields};
 use crate::drilldown_dto::{DrillDown, ViewMode};
 use crate::dto::*;
 use crate::dto_edit::*;
@@ -135,6 +135,12 @@ fn summary(core: State<AppCore>) -> Reply<ProjectSummary> {
 #[tauri::command(async)]
 fn scene(core: State<AppCore>, theme: ThemeName) -> Reply<Scene> {
     core.scene(theme)
+}
+
+/// The scene as an update to the one the frontend holds: see `scene_delta.rs`.
+#[tauri::command(async)]
+fn scene_update(core: State<AppCore>, theme: ThemeName, have: Option<u32>) -> Reply<SceneUpdate> {
+    core.scene_update(theme, have)
 }
 
 /// Measurement only (ADR 0010): the same scene as JSON text in a raw-bytes reply.
@@ -451,6 +457,7 @@ pub fn run() {
             startup_path,
             summary,
             scene,
+            scene_update,
             scene_raw,
             scene_bin,
             object_details,

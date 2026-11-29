@@ -28,6 +28,7 @@ pub fn typescript_files() -> Vec<(String, String)> {
         ProjectSummary,
         SceneNode,
         Scene,
+        crate::canvas_dto::SceneUpdate,
         FieldRow,
         ObjectDetails,
         DiagnosticDto,
@@ -108,7 +109,7 @@ pub struct ProjectSummary {
 }
 
 /// One drawable Group or Object, in canvas coordinates.
-#[derive(Debug, Clone, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 pub struct SceneNode {
     pub id: String,
     /// `group` or an Object kind.
@@ -143,7 +144,7 @@ pub struct SceneNode {
 
 /// Everything the canvas draws for one Layout and theme. A render cache the
 /// frontend throws away on every change event, never a second model.
-#[derive(Debug, Clone, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 pub struct Scene {
     pub layout: Option<String>,
     /// Visible nodes only, parents before their children.

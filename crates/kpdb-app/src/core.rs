@@ -29,6 +29,9 @@ pub struct AppCore {
     pub(crate) arrange: crate::arrange_ui::ArrangeState,
     /// Import, sync, connections and restore points: see `plan_ui.rs`.
     pub(crate) plans: crate::plan_ui::PlanHost,
+    /// The scene the frontend was last sent, for delta scenes: see `scene_delta.rs`.
+    pub(crate) sent_scene: Mutex<Option<crate::scene_delta::SentScene>>,
+    pub(crate) scene_serial: AtomicU32,
 }
 
 impl Default for AppCore {
@@ -132,7 +135,7 @@ fn summary(s: &Session) -> ProjectSummary {
     }
 }
 
-fn scene(s: &Session, theme: ThemeName) -> Scene {
+pub(crate) fn scene(s: &Session, theme: ThemeName) -> Scene {
     let core_theme = match theme {
         ThemeName::Light => Theme::Light,
         ThemeName::Dark => Theme::Dark,
@@ -305,6 +308,8 @@ impl AppCore {
             extras: crate::app_terminal::Extras::new(settings, recovery_dir),
             arrange: Default::default(),
             plans: crate::plan_ui::PlanHost::new(),
+            sent_scene: Mutex::new(None),
+            scene_serial: AtomicU32::new(0),
         }
     }
 
@@ -336,6 +341,7 @@ impl AppCore {
         }
         let out = summary(&session);
         *self.lock() = Some(session);
+        self.forget_sent_scene();
         Ok(out)
     }
 

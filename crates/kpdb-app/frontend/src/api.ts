@@ -14,6 +14,7 @@ import type { ObjectDetails } from "./generated/ObjectDetails";
 import type { TableFields } from "./generated/TableFields";
 import type { ProjectSummary } from "./generated/ProjectSummary";
 import type { Scene } from "./generated/Scene";
+import type { SceneUpdate } from "./generated/SceneUpdate";
 import type { ThemeName } from "./generated/ThemeName";
 import type { DrillDown } from "./generated/DrillDown";
 import type { ViewMode } from "./generated/ViewMode";
@@ -29,6 +30,7 @@ export const PROJECT_CHANGED = "project-changed";
 export const PROJECT_OPENED = "project-opened";
 
 export const api: Api & {
+  scene(theme: ThemeName): Promise<Scene>;
   startupPath(): Promise<string | null>;
   smokeMode(): Promise<string | null>;
   smokeText(text: string): Promise<void>;
@@ -69,6 +71,7 @@ export const api: Api & {
   smokeReport: (drawnNodes, theme) => invoke<void>("smoke_report", { drawnNodes, theme }),
   summary: () => invoke<ProjectSummary>("summary"),
   scene: (theme: ThemeName) => invoke<Scene>("scene", { theme }),
+  sceneUpdate: (theme, have) => invoke<SceneUpdate>("scene_update", { theme, have }),
   objectDetails: (id) => invoke<ObjectDetails>("object_details", { id }),
   diagnostics: () => invoke<DiagnosticDto[]>("diagnostics"),
   moveNode: (id, x, y, drag) => invoke<ChangeEvent>("move_node", { id, x, y, drag }),

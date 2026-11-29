@@ -55,7 +55,7 @@ export async function runPerf(
   canvas: CanvasView,
   scene: Scene,
   api: PerfApi,
-  controller: Pick<Controller, "handleChange">,
+  controller: Pick<Controller, "whenSceneAt">,
   size: { w: number; h: number },
 ) {
   const lines: string[] = [`webview ${navigator.userAgent}`, `canvas ${size.w}x${size.h}`];
@@ -167,13 +167,13 @@ export async function runPerf(
     const a = performance.now();
     const ev = await api.moveNode(mid.id, mid.rel_x + 8 * i, mid.rel_y, true);
     mv.push(performance.now() - a);
-    await controller.handleChange(ev);
+    await controller.whenSceneAt(ev.revision); // the change event's own refresh, as in the app
     total.push(performance.now() - a);
   }
   await api.endDrag();
   await api.undo();
   lines.push(
-    `drag step (Table): move_node IPC=${median(mv).toFixed(1)} ms, with scene refresh=${median(total).toFixed(1)} ms (median of 15; ${(1000 / median(total)).toFixed(0)} steps/s)`,
+    `drag step (Table): move_node IPC=${median(mv).toFixed(1)} ms, until the scene shown is updated=${median(total).toFixed(1)} ms (median of 15; ${(1000 / median(total)).toFixed(0)} steps/s)`,
   );
   // a Group-header drag, which has no local preview: the same steps on a Group
   const group = scene.nodes.find((n) => n.kind === "group" && n.collapsed === false && (n.table_count ?? 0) > 20);
@@ -182,7 +182,7 @@ export async function runPerf(
     for (let i = 1; i <= 9; i++) {
       const a = performance.now();
       const ev = await api.moveNode(group.id, group.rel_x + 8 * i, group.rel_y, true);
-      await controller.handleChange(ev);
+      await controller.whenSceneAt(ev.revision);
       gt.push(performance.now() - a);
     }
     await api.endDrag();
