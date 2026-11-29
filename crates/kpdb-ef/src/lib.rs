@@ -57,11 +57,31 @@ pub struct Marked {
     pub kind: &'static str,
 }
 
-/// What reading produced: the model and report, and the marker Ids.
+/// A column whose Field Id a `kpdb:<table>.<field>` marker names.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MarkedField {
+    pub table: QualName,
+    /// The column's db name.
+    pub column: String,
+    pub id: String,
+}
+
+/// A foreign key whose Id a `kpdb:<table>.<fk>` marker names.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MarkedKey {
+    pub table: QualName,
+    /// The db names of the key's columns.
+    pub columns: Vec<String>,
+    pub id: String,
+}
+
+/// What reading produced: the model and report, and the Ids markers name.
 #[derive(Debug, Default)]
 pub struct EfRead {
     pub read: ReadResult,
     pub marked: Vec<Marked>,
+    pub fields: Vec<MarkedField>,
+    pub keys: Vec<MarkedKey>,
 }
 
 /// Read C# files into a [`ReadResult`] (markers are dropped; see

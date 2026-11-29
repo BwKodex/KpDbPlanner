@@ -8,7 +8,7 @@ use kpdb_core::import::ReadResult;
 use kpdb_core::{Diagnostic, Severity};
 
 use crate::syntax::{Attr, Class, Prop, TypeRef, Value};
-use crate::{codes, syntax, CsFile, EfRead, Marked};
+use crate::{codes, syntax, CsFile, EfRead, Marked, MarkedField, MarkedKey};
 
 struct Cx {
     diagnostics: Vec<Diagnostic>,
@@ -117,6 +117,24 @@ struct EntCfg {
     skip: Option<(&'static str, String, u32)>,
     /// Properties configured as owned or complex types.
     owned: Vec<(String, u32)>,
+    /// The Id a `// kpdb:<id>` marker on the class names.
+    marker: Option<String>,
+}
+
+/// The `kpdb:` marker of a run of comments, if any: its text after `kpdb:`.
+fn marker_of(comments: &[String]) -> Option<String> {
+    comments.iter().rev().find_map(|c| {
+        let t = c.trim_start_matches('/').trim();
+        let rest = t.strip_prefix("kpdb:")?;
+        rest.split_whitespace().next().map(String::from)
+    })
+}
+
+/// The marker's field part when it reads `<table>.<field>` for `table`.
+fn member_marker(comments: &[String], table: Option<&str>) -> Option<String> {
+    let m = marker_of(comments)?;
+    let (t, f) = m.split_once('.')?;
+    (Some(t) == table && !f.contains(['.', '#'])).then(|| f.to_string())
 }
 
 /// `HasOne(..)` / `HasMany(..)` and what follows it.
@@ -172,6 +190,7 @@ impl EntCfg {
             view: None,
             skip: None,
             owned: Vec::new(),
+            marker: None,
         }
     }
 
@@ -327,6 +346,7 @@ impl St<'_> {
         let mut e = EntCfg::new(class, set_name);
         if let Some(c) = self.classes.get(class) {
             e.read_attributes(c);
+            e.marker = marker_of(&c.comments).filter(|m| !m.contains(['.', '#']));
         }
         self.ents.push(e);
         self.ents.len() - 1
@@ -759,7 +779,30 @@ pub fn build(files: &[CsFile]) -> EfRead {
             cfg: e,
         });
     }
-    resolve_foreign_keys(&mut built, &classes, &ent_names, &mut cx);
+    let keys = resolve_foreign_keys(&mut built, &classes, &ent_names, &mut cx);
+    let mut marked: Vec<Marked> = Vec::new();
+    let mut fields: Vec<MarkedField> = Vec::new();
+    for b in &built {
+        let Some(id) = &b.cfg.marker else { continue };
+        marked.push(Marked {
+            id: id.clone(),
+            name: b.qual.clone(),
+            kind: if b.cfg.view.is_some() { "view" } else { "table" },
+        });
+        for p in &classes[&b.cfg.class].props {
+            let (Some(col), Some(f)) = (
+                b.names.get(&p.name),
+                member_marker(&p.comments, Some(id)),
+            ) else {
+                continue;
+            };
+            fields.push(MarkedField {
+                table: b.qual.clone(),
+                column: col.clone(),
+                id: f,
+            });
+        }
+    }
     let mut model = SourceModel::default();
     for b in built {
         let body = if b.cfg.view.is_some() {
@@ -774,6 +817,13 @@ pub fn build(files: &[CsFile]) -> EfRead {
         });
     }
     for name in &used_enums {
+        if let Some(id) = marker_of(&enums[name].comments).filter(|m| !m.contains(['.', '#'])) {
+            marked.push(Marked {
+                id,
+                name: QualName::new(None, name),
+                kind: "enum",
+            });
+        }
         model.objects.push(SourceObject {
             name: QualName::new(None, name),
             comment: None,
@@ -782,13 +832,24 @@ pub fn build(files: &[CsFile]) -> EfRead {
             },
         });
     }
-    model.objects.extend(sequences.into_iter().map(|(o, _)| o));
+    for (o, comments) in sequences {
+        if let Some(id) = marker_of(&comments).filter(|m| !m.contains(['.', '#'])) {
+            marked.push(Marked {
+                id,
+                name: o.name.clone(),
+                kind: "sequence",
+            });
+        }
+        model.objects.push(o);
+    }
     EfRead {
         read: ReadResult {
             model,
             diagnostics: cx.diagnostics,
         },
-        marked: Vec::<Marked>::new(),
+        marked,
+        fields,
+        keys,
     }
 }
 
@@ -1073,7 +1134,8 @@ fn resolve_foreign_keys(
     classes: &BTreeMap<String, Class>,
     ent_names: &BTreeSet<String>,
     cx: &mut Cx,
-) {
+) -> Vec<MarkedKey> {
+    let mut keys: Vec<MarkedKey> = Vec::new();
     let index: BTreeMap<String, usize> = built
         .iter()
         .enumerate()
@@ -1301,6 +1363,17 @@ fn resolve_foreign_keys(
             .and_then(delete_action)
             .unwrap_or(if required { "cascade" } else { "no_action" });
         let references = built[pi].qual.clone();
+        let hint = d.nav.as_deref().and_then(|n| {
+            let p = classes[&d.dependent].props.iter().find(|p| p.name == n)?;
+            member_marker(&p.comments, built[di].cfg.marker.as_deref())
+        });
+        if let Some(id) = hint {
+            keys.push(MarkedKey {
+                table: built[di].qual.clone(),
+                columns: cols.clone(),
+                id,
+            });
+        }
         built[di].table.foreign_keys.push(SourceForeignKey {
             name: d.name,
             columns: cols,
@@ -1310,4 +1383,5 @@ fn resolve_foreign_keys(
             on_update: None,
         });
     }
+    keys
 }
