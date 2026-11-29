@@ -5,7 +5,9 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::diagnostic::code;
-use crate::model::{Field, Literal, ObjectKind, Table, View};
+use indexmap::IndexMap;
+
+use crate::model::{Field, Group, Literal, ObjectKind, Table, View};
 use crate::{Diagnostic, Project, Severity};
 
 /// The generated files (path relative to the output folder) and nothing else:
@@ -20,6 +22,25 @@ pub struct Export {
 struct Gen<'a> {
     project: &'a Project,
     diags: Vec<Diagnostic>,
+    /// App label of each Group Id (mapped or inherited from an ancestor).
+    group_app: HashMap<String, String>,
+    default_app: String,
+}
+
+/// Group Id to app label, inheriting down the Group tree.
+fn map_apps(
+    groups: &IndexMap<String, Group>,
+    apps: &IndexMap<String, String>,
+    inherited: Option<&str>,
+    out: &mut HashMap<String, String>,
+) {
+    for (id, g) in groups {
+        let app = apps.get(id).map(String::as_str).or(inherited);
+        if let Some(a) = app {
+            out.insert(id.clone(), a.to_string());
+        }
+        map_apps(&g.groups, apps, app, out);
+    }
 }
 
 impl Gen<'_> {
@@ -41,21 +62,31 @@ const DEFAULT_APP: &str = "core";
 
 pub fn generate(project: &Project) -> Export {
     let m = &project.manifest;
+    let cfg = m.targets.django.as_ref();
+    let mut group_app = HashMap::new();
+    if let Some(c) = cfg {
+        map_apps(&m.groups, &c.apps, None, &mut group_app);
+    }
     let mut g = Gen {
         project,
         diags: Vec::new(),
+        group_app,
+        default_app: cfg
+            .and_then(|c| c.default_app.clone())
+            .unwrap_or_else(|| DEFAULT_APP.to_string()),
     };
     let mut apps: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
     let mut ids: Vec<&String> = m.tables.keys().chain(m.views.keys()).collect();
     ids.sort();
     for id in ids {
-        let block = match m.tables.get(id) {
-            Some(t) => g.model_block(id, t),
-            None => g.view_block(id, &m.views[id]),
+        let (block, app) = match m.tables.get(id) {
+            Some(t) => {
+                let app = g.app_of(id);
+                (g.model_block(id, t, &app), app)
+            }
+            None => (g.view_block(id, &m.views[id]), g.app_of(id)),
         };
-        apps.entry(DEFAULT_APP.to_string())
-            .or_default()
-            .push((id.clone(), block));
+        apps.entry(app).or_default().push((id.clone(), block));
     }
     for (kind, ids) in [
         ("procedure", m.ids(ObjectKind::Procedure)),
@@ -240,10 +271,10 @@ impl Gen<'_> {
         )
     }
 
-    fn model_block(&mut self, id: &str, t: &Table) -> String {
+    fn model_block(&mut self, id: &str, t: &Table, app: &str) -> String {
         let mut out = format!("class {}(models.Model):  # kpdb:{id}\n", class_name(id));
         out.push_str(&docstring(t.comment.as_deref()));
-        let fks = self.fk_columns(id, t);
+        let fks = self.fk_columns(app, id, t);
         for (fid, f) in &t.fields {
             out.push_str(&field_line(self, id, fid, f, &t.primary_key, fks.get(fid)));
             out.push('\n');
@@ -343,7 +374,7 @@ struct FkCol {
 
 impl Gen<'_> {
     /// The foreign keys of `t` Django can express, keyed by their Field Id.
-    fn fk_columns(&mut self, tid: &str, t: &Table) -> HashMap<String, FkCol> {
+    fn fk_columns(&mut self, app: &str, tid: &str, t: &Table) -> HashMap<String, FkCol> {
         let tables = &self.project.manifest.tables;
         let mut out: HashMap<String, FkCol> = HashMap::new();
         let mut warnings = Vec::new();
@@ -385,7 +416,7 @@ impl Gen<'_> {
             out.insert(
                 fk.fields[0].clone(),
                 FkCol {
-                    target: fk.references.clone(),
+                    target: self.model_ref(app, &fk.references),
                     on_delete: match fk.on_delete.as_deref() {
                         Some("cascade") => "CASCADE",
                         Some("restrict") => "RESTRICT",
@@ -409,8 +440,28 @@ impl Gen<'_> {
     }
 
     /// The Django model reference for a Table Id.
-    fn model_ref(&self, tid: &str) -> String {
-        class_name(tid)
+    fn model_ref(&self, from_app: &str, tid: &str) -> String {
+        let app = self.app_of(tid);
+        if app == from_app {
+            class_name(tid)
+        } else {
+            format!("{app}.{}", class_name(tid))
+        }
+    }
+
+    /// The app an Object is exported into, by its Group.
+    fn app_of(&self, id: &str) -> String {
+        let m = &self.project.manifest;
+        let group = m
+            .tables
+            .get(id)
+            .map(|t| &t.group)
+            .or_else(|| m.views.get(id).map(|v| &v.group))
+            .and_then(Option::as_ref);
+        group
+            .and_then(|g| self.group_app.get(g))
+            .unwrap_or(&self.default_app)
+            .clone()
     }
 }
 
@@ -426,7 +477,7 @@ fn field_line(
     let (class, mut args, attr) = match fk {
         Some(c) => {
             let mut a = vec![
-                py_str(&gen.model_ref(&c.target)),
+                py_str(&c.target),
                 format!("on_delete=models.{}", c.on_delete),
             ];
             if let Some(tf) = &c.to_field {
