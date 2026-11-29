@@ -7,9 +7,12 @@ import type { FieldRow } from "../generated/FieldRow";
 import type { Scene } from "../generated/Scene";
 import type { TableFields } from "../generated/TableFields";
 import { sceneBounds } from "../render";
-import { fitBounds, initialViewport, panBy, zoomAt, type Point, type Viewport } from "../viewport";
+import { fitBounds, initialViewport, panBy, toWorld, zoomAt, type Point, type Viewport } from "../viewport";
 import { dragPosition } from "./drag";
 import { drawFrame, type Frame } from "./draw";
+import { deepestGroupAt, fieldRowAt, marqueeIds, topLevelIds } from "./gestures/geometry";
+import type { GestureHooks } from "./gestures/hooks";
+import { SelectionBar } from "./gestures/selectionBar";
 
 /** The commands the canvas sends. `api.ts` implements them over Tauri IPC. */
 export interface CanvasApi {
@@ -30,6 +33,8 @@ export interface CanvasDeps {
   run(p: Promise<unknown>): Promise<void>;
   /** Run `fn` before the next paint (default `requestAnimationFrame`). */
   schedule?(fn: () => void): void;
+  /** The editing gestures (multi-select, drop into Groups, foreign key drag, create). Without it the canvas only arranges. */
+  gestures?: GestureHooks;
 }
 
 /** Screen px drawn beyond each canvas edge, so small pans need no redraw. */
@@ -38,25 +43,58 @@ const MARGIN = 300;
 const DRAG_THRESHOLD = 3;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-interface NodeGesture {
-  kind: "node";
+interface Mover {
   id: string;
   group: boolean;
   startRel: Point;
+  parent: string | null;
+}
+interface NodeGesture {
+  kind: "node";
+  /** The node that was pressed. */
+  id: string;
+  /** Everything that moves with it (the selection, when it was pressed). */
+  movers: Mover[];
   from: Point;
   moved: boolean;
-  sent: Point | null;
-  pending: Point | null;
+  /** The last positions sent, and the latest and next ones, by node Id. */
+  sent: Map<string, Point> | null;
+  latest: Map<string, Point> | null;
+  pending: Map<string, Point> | null;
   busy: Promise<void> | null;
   done: boolean;
   ended: boolean;
-  preview: Point | null;
+  preview: Map<string, Point> | null;
+  /** Set on release over another Group (`null`: the root): drop the Tables there. */
+  drop?: string | null;
 }
 interface PanGesture {
   kind: "pan";
   last: Point;
   moved: boolean;
 }
+/** Press on a Field row: dragging it to another Table starts a foreign key. */
+interface FieldGesture {
+  kind: "field";
+  table: string;
+  field: string;
+  from: Point;
+  moved: boolean;
+}
+interface MarqueeGesture {
+  kind: "marquee";
+  from: Point;
+  moved: boolean;
+}
+/** A press that only toggles the selection or places a new node when released. */
+interface ClickGesture {
+  kind: "click";
+  id: string | null;
+  mode: "toggle" | "place";
+  from: Point;
+  moved: boolean;
+}
+type Gesture = NodeGesture | PanGesture | FieldGesture | MarqueeGesture | ClickGesture;
 
 export class CanvasView {
   viewport: Viewport = initialViewport();
@@ -74,7 +112,12 @@ export class CanvasView {
   private fields = new Map<string, FieldRow[]>();
   private fieldsFor: Scene | null = null;
   private loadingFields = false;
-  private gesture: NodeGesture | PanGesture | null = null;
+  private gesture: Gesture | null = null;
+  private selection = new Set<string>();
+  private placing: "table" | "group" | null = null;
+  private bar: SelectionBar | null = null;
+  private overlay: SVGElement | null = null;
+  private highlighted: Element | null = null;
   private queued = false;
   private rendered: { scale: number; x0: number; y0: number; x1: number; y1: number } | null = null;
   private hiddenShown: Scene["hidden"] | null = null;
@@ -110,6 +153,23 @@ export class CanvasView {
       const id = (e.target as Element).closest("[data-show]")?.getAttribute("data-show");
       if (id) void this.deps.run(this.deps.api.setHidden([id], false));
     });
+
+    const hooks = deps.gestures;
+    if (hooks) {
+      controls.insertAdjacentHTML(
+        "afterbegin",
+        '<button type="button" data-action="new-table">New table</button>' +
+          '<button type="button" data-action="new-group">New group</button>',
+      );
+      controls.querySelector("[data-action=new-table]")!.addEventListener("click", () => this.startPlacing("table"));
+      controls.querySelector("[data-action=new-group]")!.addEventListener("click", () => this.startPlacing("group"));
+      const barHost = document.createElement("div");
+      barHost.className = "selection-bar";
+      wrap.appendChild(barHost);
+      this.bar = new SelectionBar(barHost, { bulk: hooks.bulk, api: hooks.api, run: (p) => deps.run(p) });
+      wrap.tabIndex = 0;
+      wrap.addEventListener("keydown", (e) => this.onKey(e));
+    }
 
     this.statsEl = document.createElement("div");
     this.statsEl.className = "canvas-stats";
@@ -151,6 +211,7 @@ export class CanvasView {
 
   setSelected(id: string | null) {
     this.selectedId = id;
+    this.selection = new Set(id ? [id] : []);
     this.redraw();
   }
 
@@ -176,6 +237,11 @@ export class CanvasView {
       this.updateControls(null);
       return;
     }
+    if (this.selection.size > 0) {
+      // what was deleted, hidden or undone away is no longer selected
+      const present = new Set(scene.nodes.map((n) => n.id));
+      for (const id of [...this.selection]) if (!present.has(id)) this.selection.delete(id);
+    }
     const t0 = performance.now();
     const size = this.size();
     const frame = drawFrame({
@@ -183,6 +249,7 @@ export class CanvasView {
       viewport: this.viewport,
       size,
       selectedId: this.selectedId,
+      selectedIds: this.selection,
       fields: this.fields,
       margin: MARGIN,
     });
@@ -258,11 +325,19 @@ export class CanvasView {
   }
 
   private selectedGroup() {
+    if (this.selection.size > 1) return null;
     const n = this.deps.scene()?.nodes.find((n) => n.id === this.selectedId);
     return n && n.kind === "group" ? n : null;
   }
 
   private updateControls(scene: Scene | null) {
+    if (this.bar) {
+      const nodes = scene ? scene.nodes.filter((n) => this.selection.has(n.id)) : [];
+      this.bar.update(
+        nodes,
+        scene ? scene.nodes.filter((n) => n.kind === "group").map((n) => ({ id: n.id, label: n.label })) : [],
+      );
+    }
     const g = this.selectedGroup();
     this.hideBtn.disabled = !g;
     this.collapseBtn.disabled = !g;
@@ -313,36 +388,68 @@ export class CanvasView {
 
   private onDown(e: MouseEvent) {
     if (e.button !== 0) return;
+    this.wrap.focus?.({ preventScroll: true });
     const target = e.target as Element;
     const hit = target.closest?.("[data-id]") ?? null;
     const id = hit?.getAttribute("data-id") ?? null;
-    const node = id ? this.deps.scene()?.nodes.find((n) => n.id === id) : undefined;
+    const scene = this.deps.scene();
+    const node = id ? scene?.nodes.find((n) => n.id === id) : undefined;
     const from = this.point(e);
     this.svg.setPointerCapture?.((e as PointerEvent).pointerId);
+    const hooks = this.deps.gestures;
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
     const grabs =
       node && (node.kind !== "group" || node.collapsed || target.getAttribute("data-part") === "header");
+
+    if (hooks && this.placing) {
+      this.gesture = { kind: "click", id: null, mode: "place", from, moved: false };
+      return;
+    }
+    const fieldEl = hooks && !additive ? target.closest?.("[data-field]") : null;
+    if (hooks && fieldEl && node && node.kind === "table") {
+      this.gesture = { kind: "field", table: node.id, field: fieldEl.getAttribute("data-field")!, from, moved: false };
+      return;
+    }
+    if (hooks && additive && node && grabs) {
+      this.gesture = { kind: "click", id: node.id, mode: "toggle", from, moved: false };
+      return;
+    }
+    if (hooks && additive) {
+      this.gesture = { kind: "marquee", from, moved: false };
+      return;
+    }
     if (node && grabs) {
+      let movers = [node];
+      if (hooks && this.selection.has(node.id) && this.selection.size > 1 && scene) {
+        const top = topLevelIds(scene, [...this.selection]);
+        if (top.includes(node.id)) movers = top.map((t) => scene.nodes.find((n) => n.id === t)!);
+      }
       this.gesture = {
         kind: "node",
         id: node.id,
-        group: node.kind === "group",
-        startRel: { x: node.rel_x, y: node.rel_y },
+        movers: movers.map((n) => ({
+          id: n.id,
+          group: n.kind === "group",
+          startRel: { x: n.rel_x, y: n.rel_y },
+          parent: n.parent,
+        })),
         from,
         moved: false,
         sent: null,
+        latest: null,
         pending: null,
         busy: null,
         done: false,
         ended: false,
         preview: null,
       };
+      this.clickTarget = node.id;
     } else {
       this.gesture = { kind: "pan", last: from, moved: false };
       this.svg.classList.add("panning");
       // a click on a Group's body selects the Group; empty space clears
       this.clickTarget = id && node ? id : null;
     }
-    if (node && grabs) this.clickTarget = node.id;
   }
 
   private clickTarget: string | null = null;
@@ -363,61 +470,239 @@ export class CanvasView {
     }
     if (!g.moved && Math.abs(now.x - g.from.x) + Math.abs(now.y - g.from.y) <= DRAG_THRESHOLD) return;
     g.moved = true;
-    const pos = dragPosition({ rel: g.startRel, from: g.from, to: now, scale: this.viewport.scale });
-    if (pos.x === g.startRel.x && pos.y === g.startRel.y && !g.sent) return;
-    g.pending = pos;
-    g.preview = g.group ? null : pos;
+    if (g.kind === "click") return;
+    if (g.kind === "marquee") {
+      this.drawOverlay("rect", "marquee", {
+        x: Math.min(g.from.x, now.x),
+        y: Math.min(g.from.y, now.y),
+        width: Math.abs(now.x - g.from.x),
+        height: Math.abs(now.y - g.from.y),
+      });
+      return;
+    }
+    if (g.kind === "field") {
+      this.drawOverlay("line", "fk-drag", { x1: g.from.x, y1: g.from.y, x2: now.x, y2: now.y });
+      this.highlight(this.tableAt(toWorld(this.viewport, now))?.id ?? null, "fk-target");
+      return;
+    }
+    const positions = new Map<string, Point>();
+    let changed = false;
+    for (const m of g.movers) {
+      const pos = dragPosition({ rel: m.startRel, from: g.from, to: now, scale: this.viewport.scale });
+      positions.set(m.id, pos);
+      if (pos.x !== m.startRel.x || pos.y !== m.startRel.y) changed = true;
+    }
+    if (!changed && !g.sent) return;
+    g.pending = positions;
+    g.latest = positions;
+    g.preview = new Map(g.movers.filter((m) => !m.group).map((m) => [m.id, positions.get(m.id)!]));
     this.applyPreview();
+    if (this.deps.gestures && g.movers.every((m) => !m.group)) {
+      const scene = this.deps.scene();
+      const over = scene ? deepestGroupAt(scene, toWorld(this.viewport, now), new Set(g.movers.map((m) => m.id))) : null;
+      this.highlight(over, "drop-target");
+    }
     this.pump(g);
   }
 
-  /** Send the latest pending position, one command at a time. */
+  /** Send the latest pending positions, one command at a time. */
   private pump(g: NodeGesture) {
     if (g.busy) return;
+    const hooks = this.deps.gestures;
+    const moves = (m: Map<string, Point>) => [...m].map(([id, p]) => ({ id, x: p.x, y: p.y }));
+    const same = (a: Map<string, Point> | null, b: Map<string, Point>) =>
+      !!a && [...b].every(([id, p]) => a.get(id)?.x === p.x && a.get(id)?.y === p.y);
     g.busy = (async () => {
       while (g.pending) {
         const p = g.pending;
         g.pending = null;
-        if (g.sent && g.sent.x === p.x && g.sent.y === p.y) continue;
+        if (same(g.sent, p)) continue;
         g.sent = p;
-        await this.deps.run(this.deps.api.moveNode(g.id, p.x, p.y, true));
+        const list = moves(p);
+        await this.deps.run(
+          list.length > 1 && hooks
+            ? hooks.api.moveNodes(list, true)
+            : this.deps.api.moveNode(list[0].id, list[0].x, list[0].y, true),
+        );
       }
       g.busy = null;
       if (g.done && !g.ended) {
         g.ended = true;
+        // the drop joins the drag's undo step; a refusal shows its reason and changes nothing
+        if (g.drop !== undefined && hooks && g.latest) {
+          await this.deps.run(hooks.api.dropIntoGroup(moves(g.latest), g.drop));
+        }
         await this.deps.run(this.deps.api.endDrag());
       }
     })();
   }
 
-  /** Show a dragged Table at its target before the core confirms it. */
+  /** Show dragged Tables at their targets before the core confirms them. */
   private applyPreview() {
     const g = this.gesture;
     if (!g || g.kind !== "node" || !g.preview) return;
-    const el = this.world.querySelector(`[data-id="${g.id.replace(/["\\]/g, "\\$&")}"]`);
-    const n = this.deps.scene()?.nodes.find((n) => n.id === g.id);
-    if (!el || !n) return;
-    const dx = g.preview.x - n.rel_x;
-    const dy = g.preview.y - n.rel_y;
-    if (dx || dy) el.setAttribute("transform", `translate(${dx} ${dy})`);
+    for (const [id, pos] of g.preview) {
+      const el = this.world.querySelector(`[data-id="${id.replace(/["\\]/g, "\\$&")}"]`);
+      const n = this.deps.scene()?.nodes.find((n) => n.id === id);
+      if (!el || !n) continue;
+      const dx = pos.x - n.rel_x;
+      const dy = pos.y - n.rel_y;
+      if (dx || dy) el.setAttribute("transform", `translate(${dx} ${dy})`);
+    }
   }
 
   private onUp(e: MouseEvent) {
     const g = this.gesture;
     this.gesture = null;
     this.svg.classList.remove("panning");
+    this.clearOverlay();
     if (!g) return;
+    const now = this.point(e);
+    const hooks = this.deps.gestures;
     if (g.kind === "node" && g.moved) {
+      if (hooks && g.movers.every((m) => !m.group)) {
+        const scene = this.deps.scene();
+        const to = scene
+          ? deepestGroupAt(scene, toWorld(this.viewport, now), new Set(g.movers.map((m) => m.id)))
+          : undefined;
+        if (to !== undefined && g.movers.some((m) => m.parent !== to)) g.drop = to;
+      }
       g.done = true;
       if (!g.busy) this.pump(g);
       return;
     }
-    if (!g.moved) {
-      void e;
-      const id = this.clickTarget;
-      this.selectedId = id;
-      this.deps.onSelect(id);
-      this.redraw();
+    if (g.kind === "field" && g.moved && hooks) {
+      this.dropField(g, now);
+      return;
+    }
+    if (g.kind === "marquee" && g.moved) {
+      const scene = this.deps.scene();
+      if (!scene) return;
+      const hit = marqueeIds(scene, toWorld(this.viewport, g.from), toWorld(this.viewport, now));
+      this.setSelection([...new Set([...this.selection, ...hit])]);
+      return;
+    }
+    if (g.moved) return;
+    if (g.kind === "click" && g.mode === "place") {
+      this.place(toWorld(this.viewport, now));
+      return;
+    }
+    if (g.kind === "click" && g.mode === "toggle" && g.id) {
+      const next = new Set(this.selection);
+      if (!next.delete(g.id)) next.add(g.id);
+      this.setSelection([...next]);
+      return;
+    }
+    if (g.kind === "marquee") return;
+    void e;
+    const id = g.kind === "field" ? g.table : this.clickTarget;
+    this.setSelection(id ? [id] : []);
+  }
+
+  // ---- selection --------------------------------------------------------
+
+  /** Every selected node's Id (a Group's Tables are not included). */
+  selectedIds(): string[] {
+    return [...this.selection];
+  }
+
+  /** Select exactly `ids` and tell the inspector (which shows one node, so `null` for several). */
+  setSelection(ids: string[]) {
+    this.selection = new Set(ids);
+    this.selectedId = ids.length === 1 ? ids[0] : null;
+    this.deps.onSelect(this.selectedId);
+    this.redraw();
+  }
+
+  // ---- gestures ---------------------------------------------------------
+
+  private drawOverlay(tag: "line" | "rect", cls: string, attrs: Record<string, number>) {
+    if (!this.overlay || this.overlay.tagName !== tag) {
+      this.overlay?.remove();
+      this.overlay = document.createElementNS(SVG_NS, tag);
+      this.svg.appendChild(this.overlay);
+    }
+    this.overlay.setAttribute("class", cls);
+    for (const [k, v] of Object.entries(attrs)) this.overlay.setAttribute(k, String(v));
+  }
+
+  private clearOverlay() {
+    this.overlay?.remove();
+    this.overlay = null;
+    this.highlight(null, "");
+  }
+
+  private highlight(id: string | null, cls: string) {
+    this.highlighted?.classList.remove("drop-target", "fk-target");
+    this.highlighted = null;
+    if (!id) return;
+    const el = this.world.querySelector(`[data-id="${id.replace(/["\\]/g, "\\$&")}"]`);
+    el?.classList.add(cls);
+    this.highlighted = el;
+  }
+
+  /** The topmost Object (not Group) under a world point. */
+  private tableAt(p: Point) {
+    const nodes = this.deps.scene()?.nodes ?? [];
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const n = nodes[i];
+      if (n.kind !== "group" && p.x >= n.x && p.x <= n.x + n.w && p.y >= n.y && p.y <= n.y + n.h) return n;
+    }
+    return null;
+  }
+
+  /** A Field was released: open the foreign key dialog, or say what to do instead. */
+  private dropField(g: FieldGesture, at: Point) {
+    const hooks = this.deps.gestures!;
+    const world = toWorld(this.viewport, at);
+    const t = this.tableAt(world);
+    if (!t || t.kind !== "table" || t.id === g.table) {
+      hooks.say("Drop the Field on another Table to add a foreign key.", true);
+      return;
+    }
+    const rows = this.fields.get(t.id);
+    const row = rows ? fieldRowAt(t, world.y, rows.length) : null;
+    hooks.foreignKey({ table: g.table, field: g.field }, { table: t.id, field: row === null ? null : rows![row].id });
+  }
+
+  /** Create a Table or Group where the user clicked, inside the Group under that point. */
+  private place(world: Point, kind: "table" | "group" = this.placing ?? "table") {
+    const hooks = this.deps.gestures;
+    const scene = this.deps.scene();
+    if (!hooks || !scene) return;
+    this.placing = null;
+    this.svg.classList.remove("placing");
+    const parent = deepestGroupAt(scene, world, new Set());
+    const anchor = scene.nodes.find((n) => n.id === parent);
+    const x = Math.round(world.x - (anchor?.anchor_x ?? 0));
+    const y = Math.round(world.y - (anchor?.anchor_y ?? 0));
+    const created =
+      kind === "group" ? hooks.api.addGroupAt(hooks.newGroupId(), parent, x, y) : hooks.api.addTableAt(parent, x, y);
+    void this.deps.run(
+      created.then((ev) => {
+        const id = ev.changed_ids[0];
+        if (id) this.setSelection([id]);
+      }),
+    );
+  }
+
+  private startPlacing(kind: "table" | "group") {
+    this.placing = kind;
+    this.svg.classList.add("placing");
+    this.deps.gestures?.say(`Click the canvas to place the new ${kind}. Escape cancels.`);
+  }
+
+  private onKey(e: KeyboardEvent) {
+    if ((e.target as Element | null)?.closest?.("input, textarea, select")) return;
+    const hooks = this.deps.gestures;
+    if (e.key === "Escape") {
+      if (this.placing) {
+        this.placing = null;
+        this.svg.classList.remove("placing");
+      } else if (this.selection.size > 0) this.setSelection([]);
+    } else if ((e.key === "Delete" || e.key === "Backspace") && hooks && this.selection.size > 0) {
+      e.preventDefault();
+      hooks.bulk.remove([...this.selection]);
     }
   }
 
@@ -425,8 +710,14 @@ export class CanvasView {
     const el = (e.target as Element).closest?.("[data-id]");
     const id = el?.getAttribute("data-id");
     const n = id ? this.deps.scene()?.nodes.find((n) => n.id === id) : undefined;
-    if (!n || n.kind !== "group") return;
+    const hooks = this.deps.gestures;
     const onHeader = (e.target as Element).getAttribute("data-part") === "header";
+    if (hooks && (!n || (n.kind === "group" && !n.collapsed && !onHeader))) {
+      // empty space or a Group's body: a new Table right there
+      this.place(toWorld(this.viewport, this.point(e)), "table");
+      return;
+    }
+    if (!n || n.kind !== "group") return;
     if (onHeader || n.collapsed) void this.deps.run(this.deps.api.setCollapsed(n.id, !n.collapsed));
   }
 }

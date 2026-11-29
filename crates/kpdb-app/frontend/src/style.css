@@ -421,3 +421,49 @@ button.danger {
 .problem .msg {
   flex: 1;
 }
+
+/* canvas editing gestures (#35) */
+.selection-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  max-width: 90%;
+}
+.selection-bar[hidden] {
+  display: none;
+}
+.selection-bar .count {
+  font-weight: 600;
+}
+.fk-drag {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  pointer-events: none;
+}
+.marquee {
+  fill: color-mix(in srgb, var(--accent) 12%, transparent);
+  stroke: var(--accent);
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+.node.drop-target > .body,
+.node.fk-target > rect {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+#canvas.placing {
+  cursor: crosshair;
+}
+.frow {
+  cursor: crosshair;
+}

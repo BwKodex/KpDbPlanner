@@ -9,6 +9,7 @@ import type { DiagnosticDto } from "./generated/DiagnosticDto";
 import type { EditRequest } from "./generated/EditRequest";
 import type { Impact } from "./generated/Impact";
 import type { Inspector } from "./generated/Inspector";
+import type { NodeMove } from "./generated/NodeMove";
 import type { ObjectDetails } from "./generated/ObjectDetails";
 import type { TableFields } from "./generated/TableFields";
 import type { ProjectSummary } from "./generated/ProjectSummary";
@@ -43,6 +44,13 @@ export const api: Api & {
   edit(request: EditRequest): Promise<ChangeEvent>;
   inspector(id: string): Promise<Inspector>;
   impact(id: string): Promise<Impact>;
+  // canvas editing gestures (#35)
+  moveNodes(moves: NodeMove[], drag: boolean): Promise<ChangeEvent>;
+  dropIntoGroup(moves: NodeMove[], to: string | null): Promise<ChangeEvent>;
+  addTableAt(group: string | null, x: number, y: number): Promise<ChangeEvent>;
+  addGroupAt(id: string, parent: string | null, x: number, y: number): Promise<ChangeEvent>;
+  setCollapsedMany(ids: string[], collapsed: boolean): Promise<ChangeEvent>;
+  impactMany(ids: string[]): Promise<Impact>;
   changedOnDisk(): Promise<string[]>;
   saveOverwriting(): Promise<ChangeEvent>;
   getSetting(key: string): Promise<unknown>;
@@ -70,6 +78,12 @@ export const api: Api & {
   edit: (request) => invoke<ChangeEvent>("edit", { request }),
   inspector: (id) => invoke<Inspector>("inspector", { id }),
   impact: (id) => invoke<Impact>("impact", { id }),
+  moveNodes: (moves, drag) => invoke<ChangeEvent>("move_nodes", { moves, drag }),
+  dropIntoGroup: (moves, to) => invoke<ChangeEvent>("drop_into_group", { moves, to }),
+  addTableAt: (group, x, y) => invoke<ChangeEvent>("add_table_at", { group, x, y }),
+  addGroupAt: (id, parent, x, y) => invoke<ChangeEvent>("add_group_at", { id, parent, x, y }),
+  setCollapsedMany: (ids, collapsed) => invoke<ChangeEvent>("set_collapsed_many", { ids, collapsed }),
+  impactMany: (ids) => invoke<Impact>("impact_many", { ids }),
   changedOnDisk: () => invoke<string[]>("changed_on_disk"),
   saveOverwriting: () => invoke<ChangeEvent>("save_overwriting"),
   getSetting: (key) => invoke<unknown>("get_setting", { key }),

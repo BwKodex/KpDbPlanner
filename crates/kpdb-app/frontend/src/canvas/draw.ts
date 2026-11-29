@@ -16,6 +16,8 @@ export interface FrameInput {
   /** The canvas size in screen px. */
   size: { w: number; h: number };
   selectedId: string | null;
+  /** Every selected node (multi-select); `selectedId` alone when absent. */
+  selectedIds?: ReadonlySet<string>;
   /** Field rows loaded so far, by Table Id (a cache of core data). */
   fields: Map<string, FieldRow[]>;
   /** Also draw this many screen px beyond the canvas edge (default 0). */
@@ -103,7 +105,7 @@ export function drawFrame(input: FrameInput): Frame {
   for (const g of ix.groups) {
     if (g.w * scale < MIN_BOX_PX || !inView(g)) continue;
     drawn++;
-    out.push(drawGroup(g, scene, scale, g.id === selectedId, ix));
+    out.push(drawGroup(g, scene, scale, g.id === selectedId || !!input.selectedIds?.has(g.id), ix));
   }
 
   if (linksVisible(scale)) {
@@ -127,7 +129,7 @@ export function drawFrame(input: FrameInput): Frame {
       if (level === "fields" && t.kind === "table" && !rows && needFields.length < MAX_FIELD_REQUESTS) {
         needFields.push(t.id);
       }
-      out.push(drawObject(t, scene, level, t.id === selectedId, rows));
+      out.push(drawObject(t, scene, level, t.id === selectedId || !!input.selectedIds?.has(t.id), rows));
     }
   }
   return { html: out.join(""), drawn, links: linkCount, level, needFields };
@@ -189,7 +191,9 @@ function drawObject(
     rows.forEach((f, i) => {
       if (HEADER_H + (i + 1) * ROW_H > t.h) return; // collapsed to its header
       const y = t.y + HEADER_H + i * ROW_H + 16;
-      out += `<text class="field${f.primary_key ? " pk" : ""}" x="${num(t.x + 8)}" y="${num(y)}" font-size="11"${ink}>${f.primary_key ? "● " : ""}${esc(trunc(f.id, 16))}</text><text class="ftype" x="${num(t.x + t.w - 8)}" y="${num(y)}" font-size="10" text-anchor="end"${ink}>${esc(trunc(compactType(f.type_label), 16))}${f.nullable ? "?" : ""}</text>`;
+      // a transparent row: the grab area for dragging a Field to another Table (foreign key)
+      out += `<rect class="frow" data-field="${esc(f.id)}" x="${num(t.x)}" y="${num(y - 16)}" width="${num(t.w)}" height="${ROW_H}" fill="transparent"/>`;
+      out += `<text class="field${f.primary_key ? " pk" : ""}" data-field="${esc(f.id)}" x="${num(t.x + 8)}" y="${num(y)}" font-size="11"${ink}>${f.primary_key ? "● " : ""}${esc(trunc(f.id, 16))}</text><text class="ftype" data-field="${esc(f.id)}" x="${num(t.x + t.w - 8)}" y="${num(y)}" font-size="10" text-anchor="end"${ink}>${esc(trunc(compactType(f.type_label), 16))}${f.nullable ? "?" : ""}</text>`;
     });
   }
   return out + "</g>";

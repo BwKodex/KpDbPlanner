@@ -5,6 +5,8 @@ import { Controller } from "./controller";
 import type { CommandError } from "./generated/CommandError";
 import { runPerf } from "./canvas/smokePerf";
 import { CanvasView } from "./canvas/view";
+import { createGestureHooks } from "./canvas/gestures/wire";
+import { knownIds } from "./problems";
 import { Editing } from "./editing";
 import {
   effectiveTheme,
@@ -52,6 +54,13 @@ const canvas = new CanvasView(wrap, {
   api,
   onSelect: (id) => selectNode(id),
   run: (p) => run(p),
+  gestures: createGestureHooks({
+    api,
+    scene: () => controller.state.scene,
+    takenIds: () => knownIds(controller.state.summary),
+    run: (p) => run(p),
+    say: (text, isError = false) => say(text, isError),
+  }),
 });
 window.addEventListener("resize", () => canvas.redraw());
 
