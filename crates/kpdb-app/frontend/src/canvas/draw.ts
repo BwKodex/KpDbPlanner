@@ -131,11 +131,7 @@ export function drawFrame(input: FrameInput): Frame {
       if (level === "fields" && t.kind === "table" && !rows && needFields.length < MAX_FIELD_REQUESTS) {
         needFields.push(t.id);
       }
-<<<<<<< HEAD
-      out.push(drawObject(t, scene, level, t.id === selectedId || !!input.selectedIds?.has(t.id), rows));
-=======
-      out.push(drawObject(t, scene, level, t.id === selectedId, rows, input.highlight?.has(t.id) ?? false));
->>>>>>> integration/kpdbplanner-v1
+      out.push(drawObject(t, scene, level, t.id === selectedId || !!input.selectedIds?.has(t.id), rows, input.highlight?.has(t.id) ?? false));
     }
   }
   return { html: out.join(""), drawn, links: linkCount, level, needFields };

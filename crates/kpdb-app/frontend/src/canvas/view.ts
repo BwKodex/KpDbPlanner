@@ -256,11 +256,8 @@ export class CanvasView {
       viewport: this.viewport,
       size,
       selectedId: this.selectedId,
-<<<<<<< HEAD
       selectedIds: this.selection,
-=======
       highlight: this.highlight,
->>>>>>> integration/kpdbplanner-v1
       fields: this.fields,
       margin: MARGIN,
     });
@@ -493,7 +490,7 @@ export class CanvasView {
     }
     if (g.kind === "field") {
       this.drawOverlay("line", "fk-drag", { x1: g.from.x, y1: g.from.y, x2: now.x, y2: now.y });
-      this.highlight(this.tableAt(toWorld(this.viewport, now))?.id ?? null, "fk-target");
+      this.markTarget(this.tableAt(toWorld(this.viewport, now))?.id ?? null, "fk-target");
       return;
     }
     const positions = new Map<string, Point>();
@@ -511,7 +508,7 @@ export class CanvasView {
     if (this.deps.gestures && g.movers.every((m) => !m.group)) {
       const scene = this.deps.scene();
       const over = scene ? deepestGroupAt(scene, toWorld(this.viewport, now), new Set(g.movers.map((m) => m.id))) : null;
-      this.highlight(over, "drop-target");
+      this.markTarget(over, "drop-target");
     }
     this.pump(g);
   }
@@ -640,10 +637,10 @@ export class CanvasView {
   private clearOverlay() {
     this.overlay?.remove();
     this.overlay = null;
-    this.highlight(null, "");
+    this.markTarget(null, "");
   }
 
-  private highlight(id: string | null, cls: string) {
+  private markTarget(id: string | null, cls: string) {
     this.highlighted?.classList.remove("drop-target", "fk-target");
     this.highlighted = null;
     if (!id) return;
