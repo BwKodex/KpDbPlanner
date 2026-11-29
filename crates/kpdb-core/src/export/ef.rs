@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Deserialize;
 
-use crate::model::{Field, Literal, Manifest, Table};
+use crate::model::{Enum, Field, Literal, Manifest, Table};
 use crate::Project;
 
 /// Diagnostic codes of this export (KP0760-KP0789).
@@ -31,6 +31,9 @@ pub struct EfSettings {
     pub db_context: Option<String>,
     /// Emit nullable reference types (`#nullable enable`). Default: true.
     pub nullable: Option<bool>,
+    /// A Dialect name. When set, that Dialect's Native types become
+    /// `HasColumnType` and sequence defaults become `HasDefaultValueSql`.
+    pub dialect: Option<String>,
 }
 
 /// One generated file: a path relative to the output folder (`/` separators).
@@ -63,7 +66,9 @@ pub fn pascal(id: &str) -> String {
         .collect()
 }
 
-struct Cx {
+struct Cx<'a> {
+    m: &'a Manifest,
+    dialect: Option<String>,
     nullable: bool,
     namespace: String,
     context: String,
@@ -117,6 +122,7 @@ fn base_type(f: &Field) -> String {
         }
         .into(),
         "uuid" => "Guid".into(),
+        "enum" => pascal(f.enum_ref.as_deref().unwrap_or("Unknown")),
         other => unreachable!("validated Logical type {other}"),
     }
 }
@@ -180,6 +186,30 @@ fn sql_literal(v: &Literal) -> String {
         Literal::Int(i) => i.to_string(),
         Literal::Float(x) => format!("{x:?}"),
     }
+}
+
+/// `Enum.Member` for a Literal naming a value of the Field's enum.
+fn enum_default(cx: &Cx, f: &Field, v: &Literal) -> Option<String> {
+    let (Literal::Str(s), Some(e)) = (v, f.enum_ref.as_deref()) else {
+        return None;
+    };
+    let def = cx.m.enums.get(e)?;
+    let (key, _) = def
+        .values
+        .iter()
+        .find(|(k, ev)| ev.value.as_deref().unwrap_or(k) == s)?;
+    Some(format!("{}.{}", pascal(e), pascal(key)))
+}
+
+/// The SQL that draws the next value of a Sequence, for the chosen Dialect.
+fn sequence_default_sql(cx: &Cx, seq: &str) -> Option<String> {
+    let name = cx.m.sequences.get(seq)?.db_name.as_deref().unwrap_or(seq);
+    Some(match cx.dialect.as_deref()? {
+        "postgresql" => format!("nextval('{name}')"),
+        "mssql" => format!("NEXT VALUE FOR [{name}]"),
+        "mariadb" => format!("NEXTVAL({name})"),
+        _ => return None,
+    })
 }
 
 fn nonblank(c: &Option<String>) -> Option<&str> {
@@ -401,6 +431,9 @@ fn config_file(cx: &Cx, id: &str, t: &Table) -> GeneratedFile {
             ".HasColumnName({})",
             cs_string(f.db_name.as_deref().unwrap_or(fid))
         )];
+        if let Some(native) = cx.dialect.as_ref().and_then(|d| f.native.get(d)) {
+            chain.push(format!(".HasColumnType({})", cs_string(native)));
+        }
         if let Some(l) = f.length {
             chain.push(format!(".HasMaxLength({l})"));
         }
@@ -412,17 +445,27 @@ fn config_file(cx: &Cx, id: &str, t: &Table) -> GeneratedFile {
         if !f.nullable && is_reference_type(&f.ty) {
             chain.push(".IsRequired()".into());
         }
+        if let (true, Some(e)) = (f.ty == "enum", f.enum_ref.as_deref()) {
+            let conv = format!("{}Db", pascal(e));
+            chain.push(format!(
+                ".HasConversion(v => {conv}.ToDb(v), v => {conv}.FromDb(v))"
+            ));
+        }
         if f.identity {
             chain.push(".ValueGeneratedOnAdd()".into());
         }
         if let Some(d) = &f.default {
             if let Some(v) = &d.value {
-                chain.push(match default_value_literal(f, v) {
+                chain.push(match enum_default(cx, f, v).or_else(|| default_value_literal(f, v)) {
                     Some(lit) => format!(".HasDefaultValue({lit})"),
                     None => format!(".HasDefaultValueSql({})", cs_string(&sql_literal(v))),
                 });
             } else if let Some(e) = &d.expression {
                 chain.push(format!(".HasDefaultValueSql({})", cs_string(e)));
+            } else if let Some(seq) = &d.sequence {
+                if let Some(sql) = sequence_default_sql(cx, seq) {
+                    chain.push(format!(".HasDefaultValueSql({})", cs_string(&sql)));
+                }
             }
         }
         if let Some(c) = nonblank(&f.comment) {
@@ -490,6 +533,62 @@ fn key_lambda(v: &str, fields: &[String]) -> String {
     }
 }
 
+fn enum_file(cx: &Cx, id: &str, e: &Enum) -> GeneratedFile {
+    let name = pascal(id);
+    let mut s = String::new();
+    s.push_str(HEADER);
+    s.push_str(if cx.nullable {
+        "#nullable enable\n"
+    } else {
+        "#nullable disable\n"
+    });
+    s.push_str("\nusing System;\n\n");
+    s.push_str(&format!("namespace {};\n\n", cx.namespace));
+    s.push_str(&format!("// kpdb:{id}\n"));
+    s.push_str(&xml_doc("", nonblank(&e.comment)));
+    s.push_str(&format!("public enum {name}\n{{\n"));
+    let members: Vec<String> = e
+        .values
+        .iter()
+        .map(|(k, v)| {
+            format!(
+                "    // kpdb:{id}.{k}\n{}    {},\n",
+                xml_doc("    ", nonblank(&v.comment)),
+                pascal(k)
+            )
+        })
+        .collect();
+    s.push_str(&members.join("\n"));
+    s.push_str("}\n\n");
+    s.push_str(&format!(
+        "/// <summary>\n/// Maps <see cref=\"{name}\"/> to the values stored in the database.\n/// </summary>\npublic static class {name}Db\n{{\n"
+    ));
+    let pairs: Vec<(String, String)> = e
+        .values
+        .iter()
+        .map(|(k, v)| (pascal(k), v.value.clone().unwrap_or_else(|| k.clone())))
+        .collect();
+    s.push_str(&format!(
+        "    public static string ToDb({name} value) => value switch\n    {{\n"
+    ));
+    for (m, db) in &pairs {
+        s.push_str(&format!("        {name}.{m} => {},\n", cs_string(db)));
+    }
+    s.push_str(
+        "        _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),\n    };\n\n",
+    );
+    s.push_str(&format!(
+        "    public static {name} FromDb(string value) => value switch\n    {{\n"
+    ));
+    for (m, db) in &pairs {
+        s.push_str(&format!("        {} => {name}.{m},\n", cs_string(db)));
+    }
+    s.push_str(
+        "        _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),\n    };\n}\n",
+    );
+    file(format!("{name}.g.cs"), s)
+}
+
 fn context_file(cx: &Cx, tables: &[String]) -> GeneratedFile {
     let name = &cx.context;
     let mut s = String::new();
@@ -512,6 +611,23 @@ fn context_file(cx: &Cx, tables: &[String]) -> GeneratedFile {
         ));
     }
     s.push_str("\n    protected override void OnModelCreating(ModelBuilder modelBuilder)\n    {\n");
+    for (id, q) in &cx.m.sequences {
+        s.push_str(&format!(
+            "        // kpdb:{id}\n        modelBuilder.HasSequence<long>({})",
+            cs_string(q.db_name.as_deref().unwrap_or(id))
+        ));
+        let opts = [
+            q.start.map(|v| format!("StartsAt({v})")),
+            q.increment.map(|v| format!("IncrementsBy({v})")),
+            q.min_value.map(|v| format!("HasMin({v})")),
+            q.max_value.map(|v| format!("HasMax({v})")),
+            q.cycle.filter(|c| *c).map(|_| "IsCyclic()".to_string()),
+        ];
+        for o in opts.into_iter().flatten() {
+            s.push_str(&format!("\n            .{o}"));
+        }
+        s.push_str(";\n\n");
+    }
     for id in tables {
         s.push_str(&format!(
             "        modelBuilder.ApplyConfiguration(new {}Configuration());\n",
@@ -539,6 +655,8 @@ pub fn generate(project: &Project) -> EfOutput {
             .unwrap_or_else(|| format!("{last}DbContext")),
         namespace,
         navs: Navs::default(),
+        m,
+        dialect: settings.and_then(|s| s.dialect.clone()),
     };
     let cx = Cx {
         navs: plan_navs(&cx, m),
@@ -550,6 +668,9 @@ pub fn generate(project: &Project) -> EfOutput {
         files.push(entity_file(&cx, id, t));
         files.push(config_file(&cx, id, t));
         tables.push(id.clone());
+    }
+    for (id, e) in &m.enums {
+        files.push(enum_file(&cx, id, e));
     }
     files.push(context_file(&cx, &tables));
     EfOutput { files }

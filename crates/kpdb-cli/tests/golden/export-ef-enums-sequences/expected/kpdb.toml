@@ -1,0 +1,48 @@
+format_version = 1
+name = "shop"
+dialects = ["postgresql"]
+
+[targets.ef]
+dialect = "postgresql"
+
+[tables.customer]
+primary_key = ["id"]
+
+[tables.customer.fields.id]
+type = "integer"
+bits = 64
+default = { sequence = "customer_no" }
+
+[tables.customer.fields.status]
+type = "enum"
+enum = "customer_status"
+default = { value = "active" }
+native = { postgresql = "customer_status" }
+
+[tables.customer.fields.kind]
+type = "enum"
+enum = "customer_status"
+nullable = true
+
+[sequences.customer_no]
+start = 1000
+increment = 5
+
+[sequences.ticket_no]
+db_name = "TicketNo"
+start = 1
+min_value = 1
+max_value = 99999
+cycle = true
+
+[enums.customer_status]
+comment = "Lifecycle of a customer."
+
+[enums.customer_status.values.active]
+display_name = "Active"
+
+[enums.customer_status.values.closed]
+value = "C"
+comment = "No longer a customer."
+
+[enums.customer_status.values.banned]
