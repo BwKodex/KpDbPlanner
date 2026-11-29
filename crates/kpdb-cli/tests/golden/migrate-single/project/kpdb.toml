@@ -1,0 +1,13 @@
+# Shop schema, hand-edited; comments must survive migration.
+format_version = 1  # bumped by migrate
+name = "shop"
+
+# The customer table.
+[tables.customer]
+primary_key = ["id"]
+display_name = "Customer"  # shown on diagrams
+comment = "Who buys."
+
+[tables.customer.fields.id]
+type = "integer"
+display_name = "Id"

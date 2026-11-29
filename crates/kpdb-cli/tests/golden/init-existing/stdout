@@ -1,0 +1,2 @@
+error[KP0500]: kpdb.toml already exists; not overwriting
+  --> <project>

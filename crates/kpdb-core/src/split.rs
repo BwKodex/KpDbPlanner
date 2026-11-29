@@ -294,6 +294,7 @@ impl Loader<'_> {
             // Objects of this Group come before those of its sub-Groups.
             let mut own = Manifest {
                 format_version: 0,
+                generator: None,
                 name: None,
                 dialects: Vec::new(),
                 groups: IndexMap::new(),

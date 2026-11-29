@@ -8,6 +8,7 @@
 //! <case>/stdout    expected standard output
 //! <case>/exit      expected exit code
 //! <case>/expected/ optional: the Project folder as it must look afterwards
+//! <case>/env       optional: `KEY=VALUE` lines set for the CLI process
 //! ```
 //!
 //! The CLI runs in a scratch copy of `project/`, so commands that write
@@ -77,11 +78,14 @@ fn golden_cases() {
         let work = std::env::temp_dir().join(format!("kpdb-golden-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&work);
         copy_tree(&case.join("project"), &work);
-        let out = Command::new(env!("CARGO_BIN_EXE_kpdb"))
-            .args(args.split_whitespace())
-            .current_dir(&work)
-            .output()
-            .expect("run kpdb");
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kpdb"));
+        cmd.args(args.split_whitespace()).current_dir(&work);
+        if let Ok(env) = fs::read_to_string(case.join("env")) {
+            for (k, v) in env.lines().filter_map(|l| l.split_once('=')) {
+                cmd.env(k, v);
+            }
+        }
+        let out = cmd.output().expect("run kpdb");
         let stdout = normalize(&out.stdout);
         let exit = out.status.code().expect("exit code").to_string();
 

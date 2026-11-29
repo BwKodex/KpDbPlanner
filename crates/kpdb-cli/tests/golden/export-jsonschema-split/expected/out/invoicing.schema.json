@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "invoicing",
+  "$defs": {
+    "invoice": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "customer_id": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "customer_id"
+      ],
+      "additionalProperties": false,
+      "x-kpdb-primary-key": [
+        "id"
+      ],
+      "x-kpdb-foreign-keys": {
+        "fk_customer": {
+          "fields": [
+            "customer_id"
+          ],
+          "references": "customer"
+        }
+      }
+    },
+    "customer": {
+      "$ref": "sales.schema.json#/$defs/customer"
+    }
+  }
+}
