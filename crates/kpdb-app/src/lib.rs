@@ -27,6 +27,7 @@
 mod core;
 pub mod dto;
 pub mod settings;
+pub mod terminal;
 
 #[cfg(feature = "shell")]
 pub mod shell;
