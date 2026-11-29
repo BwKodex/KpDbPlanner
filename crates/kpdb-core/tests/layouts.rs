@@ -62,3 +62,179 @@ fn objects_without_entries_are_auto_placed_without_dirtying_anything() {
     assert!(!s.is_dirty());
     assert!(!dir.join("layouts").exists());
 }
+
+fn fixture() -> PathBuf {
+    fn copy(from: &Path, to: &Path) {
+        fs::create_dir_all(to).unwrap();
+        for e in fs::read_dir(from).unwrap() {
+            let e = e.unwrap();
+            let t = to.join(e.file_name());
+            if e.path().is_dir() {
+                copy(&e.path(), &t);
+            } else {
+                fs::copy(e.path(), t).unwrap();
+            }
+        }
+    }
+    let dir = project(&[]);
+    copy(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/layouts"),
+        &dir,
+    );
+    dir
+}
+
+#[test]
+fn the_default_layout_places_children_relative_to_their_group() {
+    let dir = fixture();
+    let s = Session::open(&dir).unwrap();
+    assert_eq!(s.active_layout(), Some("main"));
+    assert_eq!(s.layout_names(), vec!["billing", "main"]);
+    let l = s.layout();
+    assert!(l.diagnostics.is_empty(), "{:?}", l.diagnostics);
+    let c = &l.nodes["customer"];
+    assert!(c.stored);
+    assert_eq!((c.x, c.y), (16, 24));
+    assert_eq!((c.abs_x, c.abs_y), (216, 144));
+    assert_eq!(c.parent.as_deref(), Some("sales"));
+    // The Group box is the padded bounding box of its children, so its
+    // top-left differs from its anchor.
+    let g = &l.nodes["sales"];
+    assert_eq!((g.abs_x, g.abs_y), (200, 120));
+    assert!(g.rect.x < g.abs_x + c.x && g.rect.y < g.abs_y + c.y);
+    assert!(g.rect.x + g.rect.w >= l.nodes["order"].rect.x + l.nodes["order"].rect.w);
+}
+
+#[test]
+fn sizes_are_derived_from_content_and_collapse_state() {
+    let dir = fixture();
+    let s = Session::open(&dir).unwrap();
+    let l = s.layout();
+    let two_fields = l.nodes["customer"].rect.h;
+    let collapsed = l.nodes["order"].rect.h;
+    assert!(collapsed < two_fields, "a collapsed Table is header-only");
+    let eu = &l.nodes["eu"];
+    assert!(eu.collapsed && eu.color.as_deref() == Some("teal"));
+    assert_eq!((eu.rect.x, eu.rect.y), (eu.abs_x, eu.abs_y), "a tile");
+    // The collapsed Group's contents are not drawn, but still resolved.
+    assert!(!l.nodes["vat_rate"].visible);
+}
+
+#[test]
+fn hidden_groups_hide_their_contents_and_layouts_differ() {
+    let dir = fixture();
+    let mut s = Session::open(&dir).unwrap();
+    let main = s.layout();
+    assert!(main.nodes["billing"].hidden && !main.nodes["invoice"].visible);
+    assert!(main.nodes["sales"].visible);
+    s.set_active_layout(Some("billing"));
+    let b = s.layout();
+    assert!(!b.nodes["sales"].visible && !b.nodes["customer"].visible);
+    assert!(b.nodes["invoice"].visible);
+    assert_eq!(
+        (b.nodes["invoice"].abs_x, b.nodes["invoice"].abs_y),
+        (72, 72)
+    );
+}
+
+#[test]
+fn a_broken_layout_degrades_to_auto_placement_with_a_diagnostic() {
+    let dir = fixture();
+    fs::write(dir.join("layouts/main.toml"), "[entries.customer\nx = 1").unwrap();
+    let s = Session::open(&dir).expect("a broken Layout never blocks opening");
+    let l = s.layout();
+    assert_eq!(l.diagnostics.len(), 1);
+    assert_eq!(l.diagnostics[0].code, "KP0850");
+    assert_eq!(l.diagnostics[0].file.as_deref(), Some("layouts/main.toml"));
+    assert!(l.nodes.values().all(|n| !n.stored));
+    assert!(!s.is_dirty());
+    // wrong types are broken too
+    fs::write(
+        dir.join("layouts/main.toml"),
+        "[entries.customer]\nx = 1.5\n",
+    )
+    .unwrap();
+    let s = Session::open(&dir).unwrap();
+    assert_eq!(s.layout().diagnostics[0].code, "KP0850");
+}
+
+#[test]
+fn a_missing_default_layout_file_is_noted_and_auto_places() {
+    let dir = fixture();
+    fs::remove_file(dir.join("layouts/main.toml")).unwrap();
+    let s = Session::open(&dir).unwrap();
+    let l = s.layout();
+    assert_eq!(l.diagnostics[0].code, "KP0852");
+    assert!(l.nodes.values().all(|n| !n.stored));
+}
+
+#[test]
+fn only_the_active_layout_is_parsed() {
+    let dir = fixture();
+    fs::write(dir.join("layouts/billing.toml"), "this is not toml [").unwrap();
+    let mut s = Session::open(&dir).unwrap();
+    assert!(s.layout().diagnostics.is_empty());
+    s.set_active_layout(Some("billing"));
+    assert_eq!(s.layout().diagnostics[0].code, "KP0850");
+}
+
+#[test]
+fn changing_group_in_the_files_reinterprets_coordinates_with_a_notice() {
+    let dir = fixture();
+    let manifest = fs::read_to_string(dir.join("kpdb.toml")).unwrap();
+    // customer leaves `sales` for the root by hand
+    fs::write(
+        dir.join("kpdb.toml"),
+        manifest.replacen(
+            "[tables.customer]\ngroup = \"sales\"",
+            "[tables.customer]",
+            1,
+        ),
+    )
+    .unwrap();
+    let s = Session::open(&dir).unwrap();
+    let l = s.layout();
+    let c = &l.nodes["customer"];
+    assert_eq!((c.x, c.y, c.abs_x, c.abs_y), (16, 24, 16, 24));
+    assert_eq!(l.diagnostics.len(), 1);
+    assert_eq!(l.diagnostics[0].code, "KP0853");
+    assert_eq!(l.diagnostics[0].id_path.as_deref(), Some("customer"));
+}
+
+#[test]
+fn auto_placement_is_deterministic_and_leaves_stored_positions_alone() {
+    let dir = fixture();
+    fs::remove_file(dir.join("layouts/billing.toml")).unwrap();
+    // only `customer` is placed; the rest is auto-placed below it
+    fs::write(
+        dir.join("layouts/main.toml"),
+        "[entries.customer]\nparent = \"sales\"\nx = 16\ny = 24\n",
+    )
+    .unwrap();
+    let a = Session::open(&dir).unwrap().layout();
+    let b = Session::open(&dir).unwrap().layout();
+    let pos = |r: &kpdb_core::layout::Resolved| -> Vec<(String, i64, i64)> {
+        r.nodes
+            .values()
+            .map(|n| (n.id.clone(), n.abs_x, n.abs_y))
+            .collect()
+    };
+    assert_eq!(pos(&a), pos(&b));
+    assert_eq!((a.nodes["customer"].x, a.nodes["customer"].y), (16, 24));
+    let order = &a.nodes["order"];
+    assert!(!order.stored);
+    assert!(order.rect.y >= a.nodes["customer"].rect.y + a.nodes["customer"].rect.h);
+    // siblings never overlap
+    let all: Vec<_> = a.nodes.values().collect();
+    for (i, p) in all.iter().enumerate() {
+        for q in &all[i + 1..] {
+            if p.parent != q.parent {
+                continue;
+            }
+            let (r, s) = (p.rect, q.rect);
+            let disjoint =
+                r.x + r.w <= s.x || s.x + s.w <= r.x || r.y + r.h <= s.y || s.y + s.h <= r.y;
+            assert!(disjoint, "{} overlaps {}", p.id, q.id);
+        }
+    }
+}

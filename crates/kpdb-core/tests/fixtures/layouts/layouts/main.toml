@@ -1,0 +1,35 @@
+format_version = 1
+
+[entries.sales]
+parent = ""
+x = 200
+y = 120
+
+[entries.customer]
+parent = "sales"
+x = 16
+y = 24
+
+[entries.order]
+parent = "sales"
+x = 256
+y = 24
+collapsed = true
+
+[entries.eu]
+parent = "sales"
+x = 0
+y = 160
+collapsed = true
+color = "teal"
+
+[entries.billing]
+parent = ""
+x = 800
+y = 120
+hidden = true
+
+[entries.settings]
+parent = ""
+x = 0
+y = 0
