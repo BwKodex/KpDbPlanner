@@ -15,11 +15,60 @@ struct Meta {
     unique: Vec<SourceUnique>,
     indexes: Vec<SourceIndex>,
     checks: Vec<SourceCheck>,
+    abstract_: bool,
+    unmanaged: bool,
+}
+
+/// `Meta` options that do not change the schema; never reported.
+const HARMLESS_META: [&str; 11] = [
+    "ordering",
+    "verbose_name",
+    "verbose_name_plural",
+    "get_latest_by",
+    "default_permissions",
+    "permissions",
+    "default_related_name",
+    "base_manager_name",
+    "default_manager_name",
+    "select_on_save",
+    "required_db_features",
+];
+
+/// Whether a class with a base other than `models.Model` is a model that
+/// import skips (as opposed to a helper such as a `TextChoices`).
+fn looks_like_model(body: Node, src: &str, bases: &[String]) -> bool {
+    bases.iter().any(|b| b.contains("Model"))
+        || children(body).into_iter().any(|stmt| {
+            if stmt.kind() == "class_definition" {
+                return stmt.child_by_field_name("name").map(|n| text(n, src)) == Some("Meta");
+            }
+            children(stmt)
+                .iter()
+                .find(|c| c.kind() == "assignment")
+                .and_then(|a| a.child_by_field_name("right"))
+                .is_some_and(|r| matches!(expr(r, src), Py::Call(c) if is_field_like(&c)))
+        })
+}
+
+/// A call that is meant to declare a model field.
+fn is_field_like(call: &pyast::PyCall) -> bool {
+    let name = call.func_name();
+    (call.func.starts_with("models.") && name != "Manager") || name.ends_with("Field")
 }
 
 impl Walk<'_> {
+    fn unmapped(&mut self, node: Node, message: String) {
+        self.diagnostics.push(super::diag(
+            crate::codes::UNMAPPED,
+            message,
+            &self.file.path,
+            line(node),
+        ));
+    }
+
     pub(super) fn class(&mut self, node: Node) {
-        let src = &self.file.text;
+        let file = self.file;
+        let src = &file.text;
         let name = node
             .child_by_field_name("name")
             .map(|n| text(n, src).to_string())
@@ -33,12 +82,21 @@ impl Walk<'_> {
                     .collect()
             })
             .unwrap_or_default();
-        if !is_plain_model_base(&bases) {
-            return;
-        }
         let Some(body) = node.child_by_field_name("body") else {
             return;
         };
+        if !is_plain_model_base(&bases) {
+            if !bases.is_empty() && looks_like_model(body, src, &bases) {
+                self.unmapped(
+                    node,
+                    format!(
+                        "`{name}` inherits from `{}`; inheritance is not resolved statically, the model is not imported",
+                        bases.join(", ")
+                    ),
+                );
+            }
+            return;
+        }
         let mut cols = Vec::new();
         let mut explicit_pk = Vec::new();
         let mut meta_node = None;
@@ -91,6 +149,20 @@ impl Walk<'_> {
             explicit_pk.push("id".into());
         }
         let meta = meta_node.map(|m| self.meta(m, &cols)).unwrap_or_default();
+        if meta.abstract_ {
+            self.unmapped(
+                node,
+                format!("`{name}` is an abstract model; it has no table, and models inheriting from it are not imported"),
+            );
+            return;
+        }
+        if meta.unmanaged {
+            self.unmapped(
+                node,
+                format!("`{name}` is an unmanaged model (`managed = False`); not imported"),
+            );
+            return;
+        }
         let app = meta.app_label.unwrap_or_else(|| self.app.clone());
         let table = meta
             .db_table
@@ -112,7 +184,8 @@ impl Walk<'_> {
 
     /// A field assignment, with whether it is a primary key.
     fn field(&mut self, stmt: &[Node]) -> Option<(Col, bool)> {
-        let src = &self.file.text;
+        let file = self.file;
+        let src = &file.text;
         let assign = stmt.iter().find(|c| c.kind() == "assignment")?;
         let (left, right) = (
             assign.child_by_field_name("left")?,
@@ -129,8 +202,21 @@ impl Walk<'_> {
         let relation = matches!(kind, "ForeignKey" | "OneToOneField");
         let mut column = if relation {
             SourceColumn::new("integer")
+        } else if let Some(c) = plain_column(kind, &call) {
+            c
         } else {
-            plain_column(kind, &call)?
+            if is_field_like(&call) {
+                let why = if kind == "ManyToManyField" {
+                    "its implicit join table is not modelled"
+                } else {
+                    "this field type has no mapping"
+                };
+                self.unmapped(
+                    *assign,
+                    format!("field `{attr}` is a `{kind}`; {why}, so the field is not imported"),
+                );
+            }
+            return None;
         };
         let mut fk = None;
         if relation {
@@ -168,6 +254,14 @@ impl Walk<'_> {
                 .map(|t| SourceDefault::Expression { text: t.into() }),
             _ => call.kwarg("default").and_then(default_of),
         };
+        if column.default.is_none()
+            && !matches!(call.kwarg("default"), None | Some(Py::None))
+        {
+            self.unmapped(
+                *assign,
+                format!("the default of field `{attr}` is not a literal; it is not imported"),
+            );
+        }
         column.comment = call
             .kwarg("db_comment")
             .and_then(Py::as_str)
@@ -199,7 +293,8 @@ impl Walk<'_> {
     }
 
     fn meta(&mut self, node: Node, cols: &[Col]) -> Meta {
-        let src = &self.file.text;
+        let file = self.file;
+        let src = &file.text;
         let mut meta = Meta::default();
         let Some(body) = node.child_by_field_name("body") else {
             return meta;
@@ -287,7 +382,14 @@ impl Walk<'_> {
                         }
                     }
                 }
-                _ => {}
+                ("abstract", Py::Bool(true)) => meta.abstract_ = true,
+                ("managed", Py::Bool(false)) => meta.unmanaged = true,
+                ("abstract" | "managed", _) => {}
+                (k, _) if HARMLESS_META.contains(&k) => {}
+                (k, _) => self.unmapped(
+                    *assign,
+                    format!("Meta option `{k}` is not imported (or its value is not understood)"),
+                ),
             }
         }
         meta
