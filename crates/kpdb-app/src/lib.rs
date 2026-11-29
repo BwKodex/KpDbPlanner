@@ -30,6 +30,20 @@
 //!   `delete_terminal_preset`), never Project files. The shell watches the
 //!   Project folder; real changes on disk emit `files-changed` ([`DiskChange`])
 //!   and, if the Project was reloaded, `project-changed` with `reset`.
+//! * Import and sync (#48, KP1600-KP1649, see `plan_ui.rs`):
+//!   `plan_start` runs an import (`kind = "import"`, a Source of the
+//!   manifest) or a sync (`"sync"`, `django` or `ef`) as a background job;
+//!   progress and the end arrive as the event `plan-progress`
+//!   ([`JobEvent`]), `job_cancel` stops it (a job never writes, so cancelling
+//!   changes nothing). `plan_view` returns the [`PlanView`] to review,
+//!   `plan_decide` answers renames and conflicts and plans again,
+//!   `plan_apply` leaves excluded rows out, makes a restore point (see
+//!   `restore.rs`), applies the Plan as one undo step and saves. Opt-in paths
+//!   that run project code need `confirmed_run_code` (`KP1610`); show
+//!   `run_code_warning` first. Saved connections are app settings with the
+//!   password in the OS keychain (`connections.rs`, KP1620-KP1629);
+//!   `[sources]` and `[targets]` are edited with `set_source`, `set_target`
+//!   and friends (`sections.rs`, KP1630-KP1639).
 //! * Positions in `move_node` are relative to the parent Group (ADR 0006).
 //!
 //! The TypeScript types for every payload are generated from [`dto`]; see
