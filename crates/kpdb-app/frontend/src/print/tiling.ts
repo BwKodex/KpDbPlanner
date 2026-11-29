@@ -5,6 +5,8 @@
 // on paper, and in world units on the canvas; `scale` is paper px per world
 // unit, exactly as on screen.
 
+import { detailLevel, LEVEL_THRESHOLDS } from "../canvas/lod";
+
 export type Paper = "A4" | "A3" | "Letter";
 export type Orientation = "portrait" | "landscape";
 
@@ -74,6 +76,39 @@ export interface TileInput {
   content: Size;
   /** Neighbouring pages share this much, paper px. */
   overlap: number;
+}
+
+// ---- text size ----------------------------------------------------------
+
+/** What a readable printout can show: Group titles with Table boxes, or
+ *  Tables with their Field rows. A print draws what the canvas would draw at
+ *  the same scale (lod.ts), so the two agree. */
+export type PrintDetail = "boxes" | "fields";
+
+// Font sizes in world units as drawn by canvas/draw.ts, and the screen-px
+// size Group titles keep (canvas/title.ts: CORNER_PX).
+const NAME_SIZE = 13;
+const FIELD_TYPE_SIZE = 10;
+const GROUP_TITLE_PX = 14;
+const PT_PER_PX = 0.75;
+export const TARGET_PT = 10;
+
+/** The smallest text on a page printed at `scale`, in points. */
+export function smallestTextPt(scale: number): number {
+  const level = detailLevel(scale);
+  const px =
+    level === "names" ? NAME_SIZE * scale : level === "fields" ? FIELD_TYPE_SIZE * scale : GROUP_TITLE_PX;
+  return Math.min(px, GROUP_TITLE_PX) * PT_PER_PX;
+}
+
+/** The lowest scale (to 0.01) at which `detail` is drawn and nothing is
+ *  printed smaller than 10 pt. */
+export function suggestedScale(detail: PrintDetail): number {
+  if (detail === "boxes") return LEVEL_THRESHOLDS.boxes;
+  // round up so the text is never a hair under 10 pt. (A names-only scale
+  // would need 103%, which is already past where Fields appear, so there is
+  // no names-only suggestion: names alone print under 10 pt.)
+  return Math.max(Math.ceil((TARGET_PT / PT_PER_PX / FIELD_TYPE_SIZE) * 100 - 1e-9) / 100, LEVEL_THRESHOLDS.fields);
 }
 
 const EPS = 1e-6;
