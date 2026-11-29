@@ -7,9 +7,11 @@
 //! members live in separate partial files. Generation is pure: it returns the
 //! files and a report, and the caller writes them.
 
+use std::collections::{HashMap, HashSet};
+
 use serde::Deserialize;
 
-use crate::model::{Field, Literal, Table};
+use crate::model::{Field, Literal, Manifest, Table};
 use crate::Project;
 
 /// Diagnostic codes of this export (KP0760-KP0789).
@@ -65,6 +67,7 @@ struct Cx {
     nullable: bool,
     namespace: String,
     context: String,
+    navs: Navs,
 }
 
 fn cs_string(s: &str) -> String {
@@ -222,9 +225,130 @@ fn entity_file(cx: &Cx, id: &str, t: &Table) -> GeneratedFile {
             )
         })
         .collect();
-    s.push_str(&props.join("\n"));
+    let mut members = props;
+    if let Some(n) = cx.navs.members.get(id) {
+        members.extend(n.refs.iter().cloned());
+        members.extend(n.colls.iter().cloned());
+    }
+    s.push_str(&members.join("\n"));
     s.push_str("}\n");
     file(format!("{class}.g.cs"), s)
+}
+
+/// Navigation properties, planned for the whole Project up front because a
+/// foreign key adds a member to both of its Tables and names must not clash.
+#[derive(Default)]
+struct Navs {
+    /// Table Id -> its generated navigation members.
+    members: HashMap<String, TableNavs>,
+    /// (Table Id, foreign key Id) -> (reference name, collection name).
+    names: HashMap<(String, String), (String, String)>,
+}
+
+#[derive(Default)]
+struct TableNavs {
+    refs: Vec<String>,
+    colls: Vec<String>,
+}
+
+fn claim(used: &mut HashSet<String>, candidates: &[String]) -> String {
+    for c in candidates {
+        if used.insert(c.clone()) {
+            return c.clone();
+        }
+    }
+    let base = &candidates[candidates.len() - 1];
+    (2..)
+        .map(|n| format!("{base}{n}"))
+        .find(|c| used.insert(c.clone()))
+        .expect("unbounded range")
+}
+
+fn plural(name: &str) -> String {
+    let consonant_y = name.ends_with('y')
+        && name
+            .chars()
+            .rev()
+            .nth(1)
+            .is_some_and(|c| !"aeiouAEIOU".contains(c));
+    if consonant_y {
+        format!("{}ies", &name[..name.len() - 1])
+    } else if ["s", "x", "z", "ch", "sh"].iter().any(|e| name.ends_with(e)) {
+        format!("{name}es")
+    } else {
+        format!("{name}s")
+    }
+}
+
+fn plan_navs(cx: &Cx, m: &Manifest) -> Navs {
+    let mut used: HashMap<&str, HashSet<String>> = m
+        .tables
+        .iter()
+        .map(|(id, t)| {
+            let mut set: HashSet<String> = t.fields.keys().map(|f| pascal(f)).collect();
+            set.insert(pascal(id));
+            (id.as_str(), set)
+        })
+        .collect();
+    let mut navs = Navs::default();
+    for (tid, t) in &m.tables {
+        for (fid, fk) in &t.foreign_keys {
+            let Some(principal) = m.tables.get(&fk.references) else {
+                continue;
+            };
+            let stem = pascal(fid.strip_prefix("fk_").or(fid.strip_prefix("fk-")).unwrap_or(fid));
+            let ref_name = claim(
+                used.get_mut(tid.as_str()).expect("table"),
+                &[stem.clone(), format!("{stem}Navigation")],
+            );
+            let coll_name = claim(
+                used.get_mut(fk.references.as_str()).expect("table"),
+                &[
+                    plural(&pascal(tid)),
+                    format!("{}By{stem}", plural(&pascal(tid))),
+                ],
+            );
+            let nullable = fk
+                .fields
+                .iter()
+                .any(|f| t.fields.get(f).is_some_and(|f| f.nullable));
+            let target = pascal(&fk.references);
+            let source = pascal(tid);
+            let mut ty = target.clone();
+            let mut init = "";
+            if nullable {
+                if cx.nullable {
+                    ty.push('?');
+                }
+            } else if cx.nullable {
+                init = " = null!;";
+            }
+            navs.members.entry(tid.clone()).or_default().refs.push(format!(
+                "    // kpdb:{tid}.{fid}\n    public {ty} {ref_name} {{ get; set; }}{init}\n"
+            ));
+            navs.members
+                .entry(fk.references.clone())
+                .or_default()
+                .colls
+                .push(format!(
+                    "    // kpdb:{tid}.{fid}#inverse\n    public ICollection<{source}> {coll_name} {{ get; set; }} = new List<{source}>();\n"
+                ));
+            let _ = principal;
+            navs.names
+                .insert((tid.clone(), fid.clone()), (ref_name, coll_name));
+        }
+    }
+    navs
+}
+
+fn delete_behavior(action: &str) -> Option<&'static str> {
+    Some(match action {
+        "cascade" => "Cascade",
+        "restrict" => "Restrict",
+        "set_null" => "SetNull",
+        "no_action" => "NoAction",
+        _ => return None,
+    })
 }
 
 fn config_file(cx: &Cx, id: &str, t: &Table) -> GeneratedFile {
@@ -326,6 +450,29 @@ fn config_file(cx: &Cx, id: &str, t: &Table) -> GeneratedFile {
         ));
         s.push_str(if unique { "\n            .IsUnique();\n" } else { ";\n" });
     }
+    for (fid, fk) in &t.foreign_keys {
+        let Some((ref_name, coll_name)) = cx.navs.names.get(&(id.to_string(), fid.clone())) else {
+            continue;
+        };
+        s.push_str(&format!(
+            "\n        builder.HasOne(e => e.{ref_name})\n            .WithMany(p => p.{coll_name})\n            .HasForeignKey({})\n",
+            key_lambda("e", &fk.fields)
+        ));
+        if !fk.references_fields.is_empty() {
+            s.push_str(&format!(
+                "            .HasPrincipalKey({})\n",
+                key_lambda("p", &fk.references_fields)
+            ));
+        }
+        s.push_str(&format!(
+            "            .HasConstraintName({})",
+            cs_string(fk.db_name.as_deref().unwrap_or(fid))
+        ));
+        match fk.on_delete.as_deref().and_then(delete_behavior) {
+            Some(b) => s.push_str(&format!("\n            .OnDelete(DeleteBehavior.{b});\n")),
+            None => s.push_str(";\n"),
+        }
+    }
     s.push_str("\n        ConfigureExtra(builder);\n    }\n\n");
     s.push_str(&format!(
         "    partial void ConfigureExtra(EntityTypeBuilder<{class}> builder);\n}}\n"
@@ -391,6 +538,11 @@ pub fn generate(project: &Project) -> EfOutput {
             .and_then(|s| s.db_context.clone())
             .unwrap_or_else(|| format!("{last}DbContext")),
         namespace,
+        navs: Navs::default(),
+    };
+    let cx = Cx {
+        navs: plan_navs(&cx, m),
+        ..cx
     };
     let mut files = Vec::new();
     let mut tables = Vec::new();
