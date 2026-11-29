@@ -12,7 +12,10 @@ use crate::project::{Project, CURRENT_FORMAT_VERSION};
 
 /// The Layout shown on open: the manifest's default, else `default` when
 /// that file exists, else none (pure auto-placement).
-pub(super) fn initial_layout(project: &Project, texts: &BTreeMap<String, String>) -> Option<String> {
+pub(super) fn initial_layout(
+    project: &Project,
+    texts: &BTreeMap<String, String>,
+) -> Option<String> {
     match &project.manifest.default_layout {
         Some(n) => Some(n.clone()),
         None => texts
@@ -155,7 +158,10 @@ pub fn rebase_layouts(
         let file = layout::parse(&path, &text).ok();
         // an unreadable Layout is left alone
         let Some(file) = file else { continue };
-        let has_position = file.entries.get(id).is_some_and(|e| e.x.is_some() && e.y.is_some());
+        let has_position = file
+            .entries
+            .get(id)
+            .is_some_and(|e| e.x.is_some() && e.y.is_some());
         if !has_position && also != Some(name.as_str()) {
             continue;
         }
@@ -204,7 +210,10 @@ impl Command for MoveIntoGroup {
         let NodeKind::Object(kind) = kind else {
             return Err(diag(
                 codes::CANNOT_MOVE,
-                format!("`{}` is a Group; moving Groups is not supported here", self.id),
+                format!(
+                    "`{}` is a Group; moving Groups is not supported here",
+                    self.id
+                ),
                 Some(self.id.clone()),
             ));
         };
@@ -235,6 +244,49 @@ impl Command for MoveIntoGroup {
             }
         }
         Ok(vec![self.id.clone()])
+    }
+}
+
+/// Name the default Layout in the manifest (`None` removes the key). The
+/// file need not exist yet; it is created by the first command that writes
+/// to it.
+#[derive(Debug, Clone)]
+pub struct SetDefaultLayout {
+    pub name: Option<String>,
+}
+
+impl SetDefaultLayout {
+    pub fn new(name: Option<&str>) -> Self {
+        SetDefaultLayout {
+            name: name.map(String::from),
+        }
+    }
+}
+
+impl Command for SetDefaultLayout {
+    fn apply(&self, tx: &mut Tx<'_>) -> Result<Vec<String>, Diagnostic> {
+        if let Some(n) = &self.name {
+            check_name(n)?;
+        }
+        let manifest = tx.manifest_file().to_string();
+        let doc = tx.doc_mut(&manifest)?;
+        match &self.name {
+            Some(n) => {
+                if let Some(toml_edit::Item::Value(old)) = doc.get("default_layout") {
+                    let mut v = Value::from(n.as_str());
+                    *v.decor_mut() = old.decor().clone();
+                    doc["default_layout"] = toml_edit::Item::Value(v);
+                } else {
+                    // after the other top-level scalars, before any table
+                    doc.as_table_mut()
+                        .insert("default_layout", toml_edit::value(n.as_str()));
+                }
+            }
+            None => {
+                doc.remove("default_layout");
+            }
+        }
+        Ok(Vec::new())
     }
 }
 

@@ -1,0 +1,5 @@
+# Layout entries record the parent Group their coordinates are relative to
+
+Each Layout entry that has an `x` and `y` also carries `parent`: the Id of the Group the coordinates are relative to, or `""` for the Project root. Commands always write it. It exists so that a membership change made outside the app (a hand edit, an agent, a git merge) can be noticed: when `parent` differs from the Object's actual Group, the coordinates are still read relative to the new Group (ADR 0006) and a warning Diagnostic (KP0853) says so. An entry without `parent` is never checked, so an agent can place a new Table near `0,0` inside a Group without knowing about it. Moving an Object between Groups through a command rebases the coordinates in every Layout that positions it, so the on-screen position is kept.
+
+Layout files are read in full on open but only the active one is parsed; every Layout entry keeps its Id reserved (a warning on reuse), even after the Object is deleted. The default Layout is named by `default_layout` in the manifest.

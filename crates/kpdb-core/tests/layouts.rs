@@ -69,13 +69,14 @@ use kpdb_core::command::MoveNode;
 fn a_move_creates_the_layout_file_snapped_to_the_grid_and_undo_removes_it() {
     let dir = project(&[("kpdb.toml", TWO_TABLES)]);
     let mut s = Session::open(&dir).unwrap();
-    let applied = s
-        .apply(&MoveNode::new("main", "customer", 13, -3))
-        .unwrap();
+    let applied = s.apply(&MoveNode::new("main", "customer", 13, -3)).unwrap();
     assert_eq!(applied.changed_ids, vec!["customer".to_string()]);
     assert_eq!(applied.files, vec!["layouts/main.toml".to_string()]);
     assert!(s.is_dirty());
-    assert!(!dir.join("layouts").exists(), "nothing is written before save");
+    assert!(
+        !dir.join("layouts").exists(),
+        "nothing is written before save"
+    );
     s.set_active_layout(Some("main"));
     let c = &s.layout().nodes["customer"];
     assert!(c.stored);
@@ -92,7 +93,13 @@ fn a_move_creates_the_layout_file_snapped_to_the_grid_and_undo_removes_it() {
     s.save().unwrap();
     assert!(!dir.join("layouts/main.toml").exists());
     assert!(s.redo().unwrap());
-    assert_eq!((s.layout().nodes["customer"].x, s.layout().nodes["customer"].y), (16, 0));
+    assert_eq!(
+        (
+            s.layout().nodes["customer"].x,
+            s.layout().nodes["customer"].y
+        ),
+        (16, 0)
+    );
 }
 
 #[test]
@@ -104,7 +111,10 @@ fn a_drag_is_one_undo_step_and_other_entries_survive() {
         let cmd = MoveNode::new("main", "customer", x, 40);
         s.apply_coalescing(&cmd, &cmd.coalescing_key()).unwrap();
     }
-    assert_eq!(MoveNode::new("main", "customer", 0, 0).coalescing_key(), "move/customer");
+    assert_eq!(
+        MoveNode::new("main", "customer", 0, 0).coalescing_key(),
+        "move/customer"
+    );
     assert_eq!(s.layout().nodes["customer"].x, 104);
     s.save().unwrap();
     let after = read(&dir, "layouts/main.toml");
@@ -171,7 +181,8 @@ fn a_group_entry_always_stores_its_anchor() {
         ),
     ]);
     let mut s = Session::open(&dir).unwrap();
-    s.apply(&SetCollapsed::new("main", &["sales"], true)).unwrap();
+    s.apply(&SetCollapsed::new("main", &["sales"], true))
+        .unwrap();
     s.set_active_layout(Some("main"));
     let g = &s.layout().nodes["sales"];
     assert!(g.stored && g.collapsed);
@@ -209,7 +220,13 @@ fn moving_into_another_group_keeps_the_on_screen_position_in_every_layout() {
     assert!(s.undo().unwrap());
     s.save().unwrap();
     assert!(read(&dir, "kpdb.toml").contains("[tables.customer]\ngroup = \"sales\""));
-    assert_eq!((s.layout().nodes["customer"].x, s.layout().nodes["customer"].y), (16, 24));
+    assert_eq!(
+        (
+            s.layout().nodes["customer"].x,
+            s.layout().nodes["customer"].y
+        ),
+        (16, 24)
+    );
 }
 
 #[test]
@@ -218,7 +235,8 @@ fn moving_to_the_root_and_an_unplaced_object_get_their_position_written() {
     let mut s = Session::open(&dir).unwrap();
     // `vat_rate` has no entry in `main`: its auto-placed spot is preserved
     let before = s.layout().nodes["vat_rate"].clone();
-    s.apply(&MoveIntoGroup::new("vat_rate", None, "main")).unwrap();
+    s.apply(&MoveIntoGroup::new("vat_rate", None, "main"))
+        .unwrap();
     let after = s.layout().nodes["vat_rate"].clone();
     assert!(after.stored && after.parent.is_none());
     assert_eq!((after.abs_x, after.abs_y), (before.abs_x, before.abs_y));
@@ -238,6 +256,77 @@ fn a_move_into_a_group_can_be_refused() {
         .unwrap_err();
     assert_eq!(r.diagnostics[0].code, "KP0855");
     assert!(!s.is_dirty());
+}
+
+use kpdb_core::command::{AddTable, DeleteTable, SetDefaultLayout};
+
+#[test]
+fn an_id_still_in_a_layout_stays_reserved_after_its_object_is_deleted() {
+    let dir = fixture();
+    let mut s = Session::open(&dir).unwrap();
+    s.apply(&DeleteTable {
+        id: "settings".into(),
+    })
+    .unwrap();
+    let applied = s
+        .apply(&AddTable {
+            id: Some("settings".into()),
+            ..AddTable::default()
+        })
+        .unwrap();
+    assert_eq!(applied.warnings.len(), 1);
+    assert_eq!(applied.warnings[0].code, "KP0600");
+    assert!(applied.warnings[0].message.contains("Layout \"main\""));
+    // an Id no Layout knows is fine
+    let applied = s
+        .apply(&AddTable {
+            id: Some("brand_new".into()),
+            ..AddTable::default()
+        })
+        .unwrap();
+    assert!(applied.warnings.is_empty());
+}
+
+#[test]
+fn the_default_layout_is_a_manifest_key() {
+    let dir = fixture();
+    let mut s = Session::open(&dir).unwrap();
+    s.apply(&SetDefaultLayout::new(Some("billing"))).unwrap();
+    s.save().unwrap();
+    assert!(read(&dir, "kpdb.toml").contains("default_layout = \"billing\""));
+    assert_eq!(
+        Session::open(&dir).unwrap().active_layout(),
+        Some("billing")
+    );
+    s.apply(&SetDefaultLayout::new(None)).unwrap();
+    s.save().unwrap();
+    assert!(!read(&dir, "kpdb.toml").contains("default_layout"));
+    let r = s
+        .apply(&SetDefaultLayout::new(Some("Bad Name")))
+        .unwrap_err();
+    assert_eq!(r.diagnostics[0].code, "KP0854");
+}
+
+#[test]
+fn the_layouts_folder_is_not_a_group_in_a_split_project() {
+    let dir = project(&[
+        ("kpdb.toml", "format_version = 1\n"),
+        (
+            "sales/group.toml",
+            "[tables.customer.fields.id]\ntype = \"integer\"\n",
+        ),
+        (
+            "layouts/main.toml",
+            "[entries.sales]\nx = 8\ny = 8\n[entries.customer]\nparent = \"sales\"\nx = 8\ny = 8\n",
+        ),
+    ]);
+    let mut s = Session::open(&dir).unwrap();
+    s.set_active_layout(Some("main"));
+    assert!(s.diagnostics().is_empty(), "{:?}", s.diagnostics());
+    assert!(!s.layout().nodes.contains_key("layouts"));
+    assert_eq!(s.layout().nodes["customer"].abs_x, 16);
+    s.apply(&MoveNode::new("main", "customer", 40, 40)).unwrap();
+    assert_eq!(s.save().unwrap(), vec!["layouts/main.toml".to_string()]);
 }
 
 fn fixture() -> PathBuf {

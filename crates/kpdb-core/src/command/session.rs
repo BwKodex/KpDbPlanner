@@ -489,8 +489,7 @@ impl Session {
 
     fn apply_keyed(&mut self, cmd: &dyn Command, key: Option<&str>) -> Result<Applied, Rejected> {
         let layout_reservations = crate::layout::LayoutReservations::new(&self.texts);
-        let reservations =
-            crate::layout::Both(&layout_reservations, self.reservations.as_ref());
+        let reservations = crate::layout::Both(&layout_reservations, self.reservations.as_ref());
         let mut tx = Tx {
             texts: &self.texts,
             docs: BTreeMap::new(),

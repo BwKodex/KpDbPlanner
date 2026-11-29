@@ -143,7 +143,10 @@ pub fn parse(path: &str, text: &str) -> Result<LayoutFile, Diagnostic> {
         });
         d
     })?;
-    if file.format_version.is_some_and(|v| v > CURRENT_FORMAT_VERSION) {
+    if file
+        .format_version
+        .is_some_and(|v| v > CURRENT_FORMAT_VERSION)
+    {
         return Err(diag(
             Severity::Warning,
             codes::FORMAT_VERSION,
@@ -469,11 +472,7 @@ impl Arranger<'_> {
                 first.y + first.oy + first.h,
             );
             for i in placed {
-                b = (
-                    b.0.min(i.x + i.ox),
-                    b.1,
-                    b.2.max(i.y + i.oy + i.h),
-                );
+                b = (b.0.min(i.x + i.ox), b.1, b.2.max(i.y + i.oy + i.h));
             }
             origin = (snap(b.0), snap(b.2 + GAP));
         }
@@ -495,8 +494,19 @@ impl Arranger<'_> {
         }
     }
 
-    fn emit(&self, parent: Option<&str>, at: (i64, i64), visible: bool, out: &mut IndexMap<String, Node>) {
-        for (id, _) in self.kids.get(&parent.map(String::from)).into_iter().flatten() {
+    fn emit(
+        &self,
+        parent: Option<&str>,
+        at: (i64, i64),
+        visible: bool,
+        out: &mut IndexMap<String, Node>,
+    ) {
+        for (id, _) in self
+            .kids
+            .get(&parent.map(String::from))
+            .into_iter()
+            .flatten()
+        {
             let it = &self.items[id];
             let (ax, ay) = (at.0 + it.x, at.1 + it.y);
             let vis = visible && !it.hidden;

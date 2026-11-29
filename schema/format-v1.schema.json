@@ -28,6 +28,13 @@
       },
       "default": []
     },
+    "default_layout": {
+      "description": "The name of the default Layout: the file `layouts/<name>.toml`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "groups": {
       "type": "object",
       "additionalProperties": {
