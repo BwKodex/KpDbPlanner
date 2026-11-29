@@ -54,3 +54,21 @@ pub fn obj<'a>(r: &'a ReadResult, name: &str) -> &'a SourceObject {
         .find(|o| o.name.name == name)
         .unwrap_or_else(|| panic!("no object {name}"))
 }
+
+/// SQL creating `n` small tables `t0000 .. tNNNN` (each references the
+/// one before it), plus a view over the first two: a synthetic big database.
+pub fn synthetic_sqlite_sql(n: usize) -> String {
+    let mut sql = String::from("BEGIN;\n");
+    for i in 0..n {
+        let fk = if i > 0 {
+            format!(", prev_id INTEGER REFERENCES t{:04} (id)", i - 1)
+        } else {
+            String::new()
+        };
+        sql.push_str(&format!(
+            "CREATE TABLE t{i:04} (id INTEGER PRIMARY KEY, name VARCHAR(40) NOT NULL, note TEXT{fk});\n"
+        ));
+    }
+    sql.push_str("CREATE VIEW v_first AS SELECT a.id FROM t0000 a JOIN t0001 b ON b.prev_id = a.id;\nCOMMIT;\n");
+    sql
+}

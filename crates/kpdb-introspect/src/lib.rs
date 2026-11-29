@@ -36,7 +36,7 @@ use std::sync::Arc;
 use kpdb_core::import::ReadResult;
 use kpdb_core::{Diagnostic, Severity};
 
-pub use connect::{connect, Target};
+pub use connect::{connect, resolve_location, Request};
 pub use filter::Filter;
 
 /// Diagnostic codes of live introspection (KP1250-KP1299).
