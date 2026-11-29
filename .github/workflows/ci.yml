@@ -53,6 +53,66 @@ jobs:
       - name: Arrange performance (release)
         run: cargo test --release -p kpdb-arrange -p kpdb-core --test perf --test auto_arrange -- --ignored
 
+  # The desktop app (crates/kpdb-app). The Tauri shell sits behind the
+  # `shell` cargo feature so `cargo test --workspace` above needs no system
+  # webview libraries: the command layer and the generated-TypeScript check
+  # (tests/generated_types.rs) run there on every OS. This job builds the real
+  # app (frontend, then the Tauri binary with `--features shell`, which the
+  # tauri.conf.json build.features setting turns on) on all three platforms.
+  app:
+    name: app (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: crates/kpdb-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/kpdb-app/package-lock.json
+      - name: System libraries (Linux WebKitGTK)
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev \
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb
+      - run: npm ci
+      - name: Frontend type check and tests
+        run: |
+          npm run typecheck
+          npm test
+      # Fails when frontend/src/generated no longer matches the Rust types.
+      - name: Generated TypeScript is up to date
+        run: cargo test -p kpdb-app --test generated_types
+      - name: Clippy (with the Tauri shell)
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: .
+        run: cargo clippy -p kpdb-app --features shell --all-targets -- -D warnings
+      - name: Build the app
+        run: npm run tauri -- build --debug --no-bundle
+      # Opens a synthetic Project in the real webview, waits until the canvas
+      # drew it, and exits (see smoke_report in src/shell.rs). Run under a
+      # virtual display on Linux; informational until it has proven itself on
+      # all runners.
+      - name: Smoke test (Linux, virtual display)
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: .
+        continue-on-error: true
+        run: |
+          cargo run -q -p kpdb-app --example sample_project -- "$RUNNER_TEMP/sample" small
+          KPDB_SMOKE=1 timeout 60 xvfb-run -a target/debug/kpdb-app "$RUNNER_TEMP/sample"
+
   # Slower job: the live readers against real databases (containerised
   # PostgreSQL, MySQL, MariaDB and SQL Server services; SQLite runs from
   # files). Each engine's live import is compared with its DDL fixture, and

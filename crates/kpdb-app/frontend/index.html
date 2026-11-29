@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>KpDbPlanner</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header id="toolbar">
+      <button id="open" type="button">Open Project…</button>
+      <button id="undo" type="button" disabled>Undo</button>
+      <button id="redo" type="button" disabled>Redo</button>
+      <button id="save" type="button" disabled>Save</button>
+      <button id="fit" type="button">Fit</button>
+      <span id="title"></span>
+      <span id="problems"></span>
+      <button id="theme" type="button" title="Theme: follows the system, or force light or dark"></button>
+    </header>
+    <main>
+      <div id="canvas-wrap"></div>
+      <aside id="details" hidden></aside>
+    </main>
+    <div id="message" role="status"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
