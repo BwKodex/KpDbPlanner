@@ -347,6 +347,11 @@ impl Session {
         &self.dir
     }
 
+    /// Paths of every Project file in the working copy, sorted.
+    pub fn files(&self) -> Vec<String> {
+        self.texts.keys().cloned().collect()
+    }
+
     /// The working text of a Project file.
     pub fn file_text(&self, path: &str) -> Option<&str> {
         self.texts.get(path).map(String::as_str)
@@ -656,7 +661,11 @@ impl Tx<'_> {
     pub fn doc_mut(&mut self, path: &str) -> Result<&mut DocumentMut, Diagnostic> {
         if !self.docs.contains_key(path) {
             if self.removed.contains(path) {
-                return Err(diag(codes::NOT_FOUND, format!("no such file `{path}`"), None));
+                return Err(diag(
+                    codes::NOT_FOUND,
+                    format!("no such file `{path}`"),
+                    None,
+                ));
             }
             let text = self
                 .texts

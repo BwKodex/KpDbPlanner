@@ -50,7 +50,10 @@ fn moving_in_a_single_file_project_changes_only_the_group_key() {
     assert_eq!(applied.changed_ids, vec!["customer".to_string()]);
     assert_eq!(
         s.file_text("kpdb.toml").unwrap(),
-        SINGLE.replace("group = \"sales\"\nprimary_key", "group = \"billing\"\nprimary_key")
+        SINGLE.replace(
+            "group = \"sales\"\nprimary_key",
+            "group = \"billing\"\nprimary_key"
+        )
     );
     // to the root removes the key; references still resolve
     s.apply(&MoveObject {
@@ -90,15 +93,31 @@ fn moving_in_a_split_project_moves_the_content_between_files_in_one_step() {
         to: Some("billing".into()),
     })
     .unwrap();
-    assert_eq!(s.file_text("sales/group.toml").unwrap().trim_end(), "display_name = \"Sales\"");
+    assert_eq!(
+        s.file_text("sales/group.toml").unwrap().trim_end(),
+        "display_name = \"Sales\""
+    );
     let b = s.file_text("billing/group.toml").unwrap();
-    assert!(b.contains("# Customers.\n[tables.customer]\nprimary_key"), "{b}");
-    assert!(b.contains("[tables.customer.fields.id]\ntype = \"integer\" # key"), "{b}");
+    assert!(
+        b.contains("# Customers.\n[tables.customer]\nprimary_key"),
+        "{b}"
+    );
+    assert!(
+        b.contains("[tables.customer.fields.id]\ntype = \"integer\" # key"),
+        "{b}"
+    );
     assert!(b.contains("[tables.customer.indexes.i]"), "{b}");
     let m = &s.project().manifest;
     assert_eq!(m.tables["customer"].group.as_deref(), Some("billing"));
-    assert_eq!(m.tables["invoice"].foreign_keys["customer"].references, "customer");
-    assert!(s.diagnostics().iter().all(|d| !d.is_error()), "{:?}", s.diagnostics());
+    assert_eq!(
+        m.tables["invoice"].foreign_keys["customer"].references,
+        "customer"
+    );
+    assert!(
+        s.diagnostics().iter().all(|d| !d.is_error()),
+        "{:?}",
+        s.diagnostics()
+    );
     assert!(s.undo().unwrap());
     assert_eq!(s.file_text("sales/group.toml").unwrap(), sales);
     assert_eq!(s.file_text("billing/group.toml").unwrap(), billing);
@@ -115,8 +134,16 @@ fn moving_to_the_root_of_a_split_project_and_bulk_moves() {
     })
     .unwrap();
     let root = s.file_text("kpdb.toml").unwrap();
-    assert!(root.contains("[tables.customer]") && root.contains("[tables.invoice."), "{root}");
-    assert!(s.project().manifest.tables.values().all(|t| t.group.is_none()));
+    assert!(
+        root.contains("[tables.customer]") && root.contains("[tables.invoice."),
+        "{root}"
+    );
+    assert!(s
+        .project()
+        .manifest
+        .tables
+        .values()
+        .all(|t| t.group.is_none()));
     assert!(s.undo().unwrap());
     assert!(!s.can_undo());
 }

@@ -21,7 +21,10 @@ impl Command for BulkEditFields {
         let mut changed = Vec::new();
         for (table, field) in &self.targets {
             let file = tx.table_file(table)?;
-            if !tx.project().manifest.tables[table].fields.contains_key(field) {
+            if !tx.project().manifest.tables[table]
+                .fields
+                .contains_key(field)
+            {
                 return Err(no_field(table, field));
             }
             let t = table_at_mut(tx.doc_mut(&file)?, &field_path(table, field))

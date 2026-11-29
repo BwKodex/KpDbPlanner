@@ -64,10 +64,15 @@ fn add_and_edit_a_nested_group_in_a_single_file_project() {
         })
         .unwrap();
     assert_eq!(applied.changed_ids, vec!["us".to_string()]);
-    assert!(s.project().manifest.groups["sales"].groups.contains_key("us"));
+    assert!(s.project().manifest.groups["sales"]
+        .groups
+        .contains_key("us"));
     s.apply(&EditGroup {
         id: "us".into(),
-        edits: vec![GroupEdit::Color(Some("#336699".into())), GroupEdit::DisplayName(None)],
+        edits: vec![
+            GroupEdit::Color(Some("#336699".into())),
+            GroupEdit::DisplayName(None),
+        ],
     })
     .unwrap();
     let us = &s.project().manifest.groups["sales"].groups["us"];
@@ -107,13 +112,19 @@ fn adding_a_group_to_a_split_project_creates_its_file_and_undo_removes_it() {
         color: None,
     })
     .unwrap();
-    assert_eq!(s.file_text("sales/us/group.toml").unwrap(), "display_name = \"US\"\n");
+    assert_eq!(
+        s.file_text("sales/us/group.toml").unwrap(),
+        "display_name = \"US\"\n"
+    );
     s.apply(&EditGroup {
         id: "us".into(),
         edits: vec![GroupEdit::Comment(Some("c".into()))],
     })
     .unwrap();
-    assert!(s.file_text("sales/us/group.toml").unwrap().contains("comment = \"c\""));
+    assert!(s
+        .file_text("sales/us/group.toml")
+        .unwrap()
+        .contains("comment = \"c\""));
     s.save().unwrap();
     assert!(dir.join("sales/us/group.toml").exists());
     while s.undo().unwrap() {}
@@ -136,7 +147,11 @@ fn deleting_a_group_moves_its_contents_to_the_parent_by_default_single_file() {
     assert!(m.groups.contains_key("eu"), "child group moves to the root");
     assert_eq!(m.tables["customer"].group, None);
     assert_eq!(m.tables["order"].group.as_deref(), Some("eu"));
-    assert!(s.diagnostics().iter().all(|d| !d.is_error()), "{:?}", s.diagnostics());
+    assert!(
+        s.diagnostics().iter().all(|d| !d.is_error()),
+        "{:?}",
+        s.diagnostics()
+    );
     assert!(s.undo().unwrap());
     assert_eq!(s.file_text("kpdb.toml").unwrap(), SINGLE);
     assert!(!s.can_undo());
@@ -146,10 +161,15 @@ fn deleting_a_group_moves_its_contents_to_the_parent_by_default_single_file() {
 fn deleting_a_group_moves_its_contents_to_the_parent_by_default_split() {
     let dir = split();
     let mut s = Session::open(&dir).unwrap();
-    let before: Vec<_> = ["kpdb.toml", "sales/group.toml", "sales/eu/group.toml", "billing/group.toml"]
-        .iter()
-        .map(|f| s.file_text(f).map(String::from))
-        .collect();
+    let before: Vec<_> = [
+        "kpdb.toml",
+        "sales/group.toml",
+        "sales/eu/group.toml",
+        "billing/group.toml",
+    ]
+    .iter()
+    .map(|f| s.file_text(f).map(String::from))
+    .collect();
     s.apply(&DeleteGroup {
         id: "sales".into(),
         contents: GroupContents::MoveToParent,
@@ -157,19 +177,34 @@ fn deleting_a_group_moves_its_contents_to_the_parent_by_default_split() {
     .unwrap();
     assert_eq!(s.file_text("sales/group.toml"), None);
     assert_eq!(s.file_text("sales/eu/group.toml"), None);
-    assert!(s.file_text("eu/group.toml").unwrap().contains("[tables.order.fields.id]"));
-    assert!(s.file_text("kpdb.toml").unwrap().contains("[tables.customer]\nprimary_key"));
+    assert!(s
+        .file_text("eu/group.toml")
+        .unwrap()
+        .contains("[tables.order.fields.id]"));
+    assert!(s
+        .file_text("kpdb.toml")
+        .unwrap()
+        .contains("[tables.customer]\nprimary_key"));
     let m = &s.project().manifest;
     assert_eq!(m.tables["customer"].group, None);
     assert_eq!(m.tables["order"].group.as_deref(), Some("eu"));
-    assert!(s.diagnostics().iter().all(|d| !d.is_error()), "{:?}", s.diagnostics());
+    assert!(
+        s.diagnostics().iter().all(|d| !d.is_error()),
+        "{:?}",
+        s.diagnostics()
+    );
     s.save().unwrap();
     assert!(!dir.join("sales").exists());
     assert!(s.undo().unwrap());
-    let after: Vec<_> = ["kpdb.toml", "sales/group.toml", "sales/eu/group.toml", "billing/group.toml"]
-        .iter()
-        .map(|f| s.file_text(f).map(String::from))
-        .collect();
+    let after: Vec<_> = [
+        "kpdb.toml",
+        "sales/group.toml",
+        "sales/eu/group.toml",
+        "billing/group.toml",
+    ]
+    .iter()
+    .map(|f| s.file_text(f).map(String::from))
+    .collect();
     assert_eq!(before, after);
     assert_eq!(s.file_text("eu/group.toml"), None);
 }

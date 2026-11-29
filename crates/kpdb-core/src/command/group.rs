@@ -105,7 +105,11 @@ pub struct AddGroup {
 impl Command for AddGroup {
     fn apply(&self, tx: &mut Tx<'_>) -> Result<Vec<String>, Diagnostic> {
         let m = &tx.project().manifest;
-        let mut taken = m.objects().iter().map(|(i, _)| i.to_string()).collect::<Vec<_>>();
+        let mut taken = m
+            .objects()
+            .iter()
+            .map(|(i, _)| i.to_string())
+            .collect::<Vec<_>>();
         for (gid, g) in &m.groups {
             taken.push(gid.clone());
             subtree_ids(g, &mut taken);
@@ -141,13 +145,7 @@ impl Command for AddGroup {
         } else {
             let manifest = tx.manifest_file().to_string();
             let parent = children_path(&parent_chain);
-            insert_table(
-                tx.doc_mut(&manifest)?,
-                &parent,
-                &self.id,
-                body,
-                &[&parent],
-            )?;
+            insert_table(tx.doc_mut(&manifest)?, &parent, &self.id, body, &[&parent])?;
         }
         tx.check_reserved(&self.id);
         Ok(vec![self.id.clone()])
@@ -253,7 +251,13 @@ impl Command for DeleteGroup {
                         let from_parent = children_path(&ch);
                         let tree = take_tree(tx.doc_mut(&manifest)?, &from_parent, child)?;
                         let to_parent = children_path(&parent);
-                        put_tree(tx.doc_mut(&manifest)?, &to_parent, child, tree, &[&to_parent])?;
+                        put_tree(
+                            tx.doc_mut(&manifest)?,
+                            &to_parent,
+                            child,
+                            tree,
+                            &[&to_parent],
+                        )?;
                     }
                     changed.push(child.clone());
                 }

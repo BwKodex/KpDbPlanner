@@ -3,7 +3,9 @@
 mod common;
 
 use common::project;
-use kpdb_core::command::{AddForeignKey, ConstraintKind, DeleteConstraint, EditForeignKey, Session};
+use kpdb_core::command::{
+    AddForeignKey, ConstraintKind, DeleteConstraint, EditForeignKey, Session,
+};
 
 const SHOP: &str = r#"format_version = 1
 
@@ -49,7 +51,9 @@ fn the_helper_creates_the_missing_column_copying_type_and_nullability_in_one_ste
     let dir = project(&[("kpdb.toml", SHOP)]);
     let mut s = Session::open(&dir).unwrap();
     let applied = s.apply(&fk(true)).unwrap();
-    assert!(applied.changed_ids.contains(&"invoice.customer_id".to_string()));
+    assert!(applied
+        .changed_ids
+        .contains(&"invoice.customer_id".to_string()));
     let f = &s.project().manifest.tables["invoice"].fields["customer_id"];
     assert_eq!(f.ty, "integer");
     assert_eq!(f.bits, Some(64));
@@ -86,5 +90,7 @@ fn edit_and_delete_a_foreign_key() {
         id: "customer".into(),
     })
     .unwrap();
-    assert!(s.project().manifest.tables["invoice"].foreign_keys.is_empty());
+    assert!(s.project().manifest.tables["invoice"]
+        .foreign_keys
+        .is_empty());
 }

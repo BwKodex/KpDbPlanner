@@ -74,7 +74,12 @@ pub(super) fn impact(
     for (tid, t) in &m.tables {
         for (fk_id, fk) in &t.foreign_keys {
             if fk.references == id {
-                out.push(r(ReferenceKind::ForeignKey, format!("{tid}.{fk_id}"), tid, true));
+                out.push(r(
+                    ReferenceKind::ForeignKey,
+                    format!("{tid}.{fk_id}"),
+                    tid,
+                    true,
+                ));
             }
         }
     }
@@ -91,7 +96,12 @@ pub(super) fn impact(
     for (tid, t) in &m.tables {
         for (fid, f) in &t.fields {
             if f.enum_ref.as_deref() == Some(id) {
-                out.push(r(ReferenceKind::EnumField, format!("{tid}.{fid}"), tid, false));
+                out.push(r(
+                    ReferenceKind::EnumField,
+                    format!("{tid}.{fid}"),
+                    tid,
+                    false,
+                ));
             }
         }
     }

@@ -81,7 +81,9 @@ fn primary_key_check_and_delete_constraint_round_trip() {
         db_name: None,
     })
     .unwrap();
-    assert!(s.project().manifest.tables["customer"].checks.contains_key("ok"));
+    assert!(s.project().manifest.tables["customer"]
+        .checks
+        .contains_key("ok"));
     s.apply(&DeleteConstraint {
         table: "customer".into(),
         kind: ConstraintKind::Check,

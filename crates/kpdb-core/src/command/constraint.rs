@@ -175,7 +175,10 @@ impl Command for DeleteConstraint {
             }
             _ => Err(diag(
                 codes::NOT_FOUND,
-                format!("Table `{}` has no {section} entry `{}`", self.table, self.id),
+                format!(
+                    "Table `{}` has no {section} entry `{}`",
+                    self.table, self.id
+                ),
                 Some(path),
             )),
         }

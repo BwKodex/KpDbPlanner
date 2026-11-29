@@ -132,7 +132,13 @@ impl Command for AddObject {
             Some(id) => id.clone(),
             None => tx.suggest_id(name.unwrap_or(self.kind.as_str())),
         };
-        if tx.project().manifest.objects().iter().any(|(i, _)| *i == id) {
+        if tx
+            .project()
+            .manifest
+            .objects()
+            .iter()
+            .any(|(i, _)| *i == id)
+        {
             return Err(diag(
                 codes::ALREADY_EXISTS,
                 format!("an Object with Id `{id}` already exists"),

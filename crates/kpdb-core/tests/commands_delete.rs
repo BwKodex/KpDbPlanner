@@ -4,9 +4,7 @@
 mod common;
 
 use common::project;
-use kpdb_core::command::{
-    BulkDeleteObjects, DeleteObject, IdReservations, ReferenceKind, Session,
-};
+use kpdb_core::command::{BulkDeleteObjects, DeleteObject, IdReservations, ReferenceKind, Session};
 
 const SHOP: &str = r#"format_version = 1
 
@@ -141,7 +139,9 @@ fn bulk_delete_is_one_step_and_references_inside_the_set_do_not_block() {
     })
     .unwrap();
     assert!(s.project().manifest.tables.is_empty());
-    assert!(s.project().manifest.views["customer_names"].depends_on.is_empty());
+    assert!(s.project().manifest.views["customer_names"]
+        .depends_on
+        .is_empty());
     assert!(s.undo().unwrap());
     assert_eq!(s.file_text("kpdb.toml").unwrap(), SHOP);
     assert!(!s.can_undo());
