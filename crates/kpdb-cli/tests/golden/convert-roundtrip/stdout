@@ -1,0 +1,12 @@
+Groups
+  sales  Sales
+    billing  Billing
+  ops  Ops
+Objects
+  table  job  job  [ops]
+  table  customer  customer  [sales]
+  table  invoice  invoice  [sales/billing]
+  table  audit_log  audit_log  [(root)]
+  view  open_invoice  open_invoice  [sales/billing]
+  sequence  job_no  job_no  [ops]
+  enum  status  status  [ops]

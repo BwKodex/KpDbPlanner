@@ -1,0 +1,64 @@
+# Shop schema, hand-edited; comments must survive conversion.
+format_version = 1
+name = "shop"
+dialects = ["postgresql"]
+
+# The sales area.
+[groups.sales]
+display_name = "Sales"
+color = "#ff0000"
+
+# Billing lives inside sales.
+[groups.sales.groups.billing]
+display_name = "Billing"
+comment = "Money things."
+
+[groups.ops]
+display_name = "Ops"
+
+# Declared first even though sales sorts before ops.
+[tables.job]
+group = "ops"
+primary_key = ["id"]
+
+[tables.job.fields.id]
+type = "integer"
+
+# The customer table.
+[tables.customer]
+group = "sales"
+primary_key = ["id"]  # surrogate key
+
+# Its only field.
+[tables.customer.fields.id]
+type = "integer"
+
+[tables.invoice]
+group = "billing"
+primary_key = ["id"]
+
+[tables.invoice.fields.id]
+type = "integer"
+
+[tables.audit_log]
+comment = "Lives at the Project root."
+
+[tables.audit_log.fields.at]
+type = "datetime"
+
+# A view inside billing.
+[views.open_invoice]
+group = "billing"
+depends_on = ["invoice"]
+definition = "select * from invoice"
+
+[sequences.job_no]
+group = "ops"
+start = 1
+
+[enums.status]
+group = "ops"
+
+[enums.status.values.active]
+
+[enums.status.values.closed]

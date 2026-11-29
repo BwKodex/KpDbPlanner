@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use kpdb_core::convert::{ConvertError, Storage};
 use kpdb_core::diagnostic::code;
 use kpdb_core::model::{Literal, ObjectKind};
 use kpdb_core::view::{DefaultView, FieldView, Head, Listing, Shown};
@@ -45,6 +46,14 @@ enum Command {
         #[command(flatten)]
         common: Common,
     },
+    /// Convert a Project between single-file and split storage, in place.
+    Convert {
+        /// The storage form to convert to.
+        #[arg(long, value_parser = ["split", "single"])]
+        to: String,
+        #[command(flatten)]
+        common: Common,
+    },
     /// Show one Object, Group or Field (`table.field`) by Id.
     Show {
         id: String,
@@ -64,6 +73,14 @@ struct Envelope<T: Serialize> {
 struct Failure<'a> {
     ok: bool,
     diagnostics: &'a [Diagnostic],
+}
+
+#[derive(Serialize)]
+struct ConvertOk<'a> {
+    ok: bool,
+    to: &'a str,
+    written: &'a [String],
+    removed: &'a [String],
 }
 
 fn print_json<T: Serialize>(body: T) {
@@ -138,6 +155,50 @@ fn main() -> ExitCode {
                 print_listing(&listing);
             }
             exit(EXIT_OK)
+        }
+        Command::Convert { to, common } => {
+            let target = if to == "split" {
+                Storage::Split
+            } else {
+                Storage::Single
+            };
+            match kpdb_core::convert::convert(&common.project, target) {
+                Ok(report) => {
+                    if common.json {
+                        print_json(ConvertOk {
+                            ok: true,
+                            to: &to,
+                            written: &report.written,
+                            removed: &report.removed,
+                        });
+                    } else {
+                        println!("Converted to {to} storage");
+                        for f in &report.written {
+                            println!("  wrote {f}");
+                        }
+                        for f in &report.removed {
+                            println!("  removed {f}");
+                        }
+                    }
+                    exit(EXIT_OK)
+                }
+                Err(ConvertError::Invalid(diags)) => {
+                    print_diagnostics(&diags, common.json, false);
+                    exit(EXIT_ERRORS)
+                }
+                Err(ConvertError::Refused(msg) | ConvertError::Io(msg)) => {
+                    let d = Diagnostic {
+                        severity: Severity::Error,
+                        code: code::CONVERT,
+                        message: msg,
+                        file: None,
+                        line: None,
+                        id_path: None,
+                    };
+                    print_diagnostics(&[d], common.json, false);
+                    exit(EXIT_ERRORS)
+                }
+            }
         }
         Command::Show { id, common } => {
             let Some((project, _warnings)) = open_clean(&common) else {

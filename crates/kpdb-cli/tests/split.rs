@@ -52,6 +52,8 @@ pub fn read_tree(dir: &Path) -> Vec<(String, String)> {
         for e in fs::read_dir(dir).unwrap() {
             let p = e.unwrap().path();
             if p.is_dir() {
+                let rel = p.strip_prefix(base).unwrap().to_string_lossy().into_owned();
+                out.push((format!("{rel}/"), String::new()));
                 walk(base, &p, out);
             } else {
                 let rel = p.strip_prefix(base).unwrap().to_string_lossy().into_owned();
@@ -86,4 +88,89 @@ fn same_fixture_reads_identically_in_both_forms() {
             args.join(" ")
         );
     }
+}
+
+#[test]
+fn conversion_round_trips_losslessly() {
+    for case in [
+        "list",
+        "convert-roundtrip",
+        "show-group-objects",
+        "list-objects",
+    ] {
+        let dir = scratch(case, &format!("rt-{case}"));
+        let original = read_tree(&dir);
+        let list_before = kpdb(&dir, &["list", "--json"]);
+        assert_eq!(list_before.1, 0, "{case} must be a valid fixture");
+
+        let (_, code) = kpdb(&dir, &["convert", "--to", "split"]);
+        assert_eq!(code, 0, "{case}: convert --to split");
+        assert!(
+            read_tree(&dir)
+                .iter()
+                .any(|(p, _)| p.ends_with("group.toml")),
+            "{case}: split storage has Group files"
+        );
+        assert_eq!(
+            kpdb(&dir, &["list", "--json"]),
+            list_before,
+            "{case}: split lists like the original"
+        );
+        assert_eq!(kpdb(&dir, &["validate"]).1, 0, "{case}: split validates");
+
+        let (_, code) = kpdb(&dir, &["convert", "--to", "single"]);
+        assert_eq!(code, 0, "{case}: convert --to single");
+        assert_eq!(read_tree(&dir), original, "{case}: round trip is lossless");
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn split_files_keep_comments_with_their_tables() {
+    let dir = scratch("convert-roundtrip", "comments");
+    kpdb(&dir, &["convert", "--to", "split"]);
+    let tree = read_tree(&dir);
+    let file = |p: &str| {
+        tree.iter()
+            .find(|(n, _)| n == p)
+            .unwrap_or_else(|| panic!("{p} missing"))
+            .1
+            .clone()
+    };
+    let sales = file("sales/group.toml");
+    assert!(
+        sales.starts_with("# The sales area.\ndisplay_name = \"Sales\""),
+        "{sales}"
+    );
+    assert!(sales.contains("# The customer table.\n[tables.customer]"));
+    assert!(sales.contains("primary_key = [\"id\"]  # surrogate key"));
+    assert!(file("sales/billing/group.toml").starts_with("# Billing lives inside sales.\n"));
+    assert!(
+        !sales.contains("group = "),
+        "membership is location, not a key"
+    );
+    assert!(
+        file("kpdb.toml").contains("[order]"),
+        "ordering is recorded"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn convert_refuses_an_invalid_project_and_changes_nothing() {
+    let dir = scratch("validate-invalid", "invalid");
+    let original = read_tree(&dir);
+    let (out, code) = kpdb(&dir, &["convert", "--to", "split"]);
+    assert_eq!(code, 1, "{out}");
+    assert_eq!(read_tree(&dir), original);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn convert_refuses_when_already_in_the_requested_form() {
+    let dir = scratch("list-split", "already");
+    let (out, code) = kpdb(&dir, &["convert", "--to", "split"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("already split"), "{out}");
+    let _ = fs::remove_dir_all(&dir);
 }

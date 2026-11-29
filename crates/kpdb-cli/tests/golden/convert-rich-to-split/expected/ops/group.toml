@@ -1,0 +1,17 @@
+display_name = "Ops"
+
+# Declared first even though sales sorts before ops.
+[tables.job]
+primary_key = ["id"]
+
+[tables.job.fields.id]
+type = "integer"
+
+[sequences.job_no]
+start = 1
+
+[enums.status]
+
+[enums.status.values.active]
+
+[enums.status.values.closed]

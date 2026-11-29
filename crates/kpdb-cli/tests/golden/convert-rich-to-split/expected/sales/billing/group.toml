@@ -1,0 +1,14 @@
+# Billing lives inside sales.
+display_name = "Billing"
+comment = "Money things."
+
+[tables.invoice]
+primary_key = ["id"]
+
+[tables.invoice.fields.id]
+type = "integer"
+
+# A view inside billing.
+[views.open_invoice]
+depends_on = ["invoice"]
+definition = "select * from invoice"

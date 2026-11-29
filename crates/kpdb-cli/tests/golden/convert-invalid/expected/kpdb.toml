@@ -1,0 +1,42 @@
+format_version = 1
+name = "broken"
+
+[groups.sales]
+display_name = "Sales"
+
+[groups.sales.groups.ops]
+
+[groups.ops]
+
+[tables.customer]
+group = "nowhere"
+primary_key = ["id", "missing"]
+colour = "red"
+x-note = "reserved keys are not reported"
+
+[tables.customer.fields.id]
+type = "integer"
+
+[tables.customer.fields.born]
+type = "timestamp"
+
+[tables.Bad_Id]
+
+[tables.Bad_Id.fields.x]
+type = "string"
+
+[tables.order]
+group = "sales"
+
+[tables.order.fields.customer_id]
+type = "integer"
+
+[tables.order.foreign_keys.fk_customer]
+fields = ["customer_id"]
+references = "client"
+references_fields = ["id"]
+
+[tables.order.foreign_keys.fk_bad_field]
+fields = ["nope"]
+references = "customer"
+references_fields = ["id"]

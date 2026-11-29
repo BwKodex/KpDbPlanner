@@ -1,0 +1,14 @@
+# Shop schema, hand-edited; comments must survive conversion.
+format_version = 1
+name = "shop"
+dialects = ["postgresql"]
+
+[tables.audit_log]
+comment = "Lives at the Project root."
+
+[tables.audit_log.fields.at]
+type = "datetime"
+
+[order]
+groups = ["sales", "sales/billing", "ops"]
+tables = ["job", "customer", "invoice", "audit_log"]

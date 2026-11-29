@@ -25,6 +25,7 @@ pub mod code {
     pub const NO_PROJECT: &str = "KP0002";
     pub const FORMAT_VERSION: &str = "KP0003";
     pub const SHAPE: &str = "KP0004";
+    pub const CONVERT: &str = "KP0005";
     pub const INVALID_ID: &str = "KP0100";
     pub const UNKNOWN_TYPE: &str = "KP0101";
     pub const UNKNOWN_GROUP: &str = "KP0102";

@@ -1,0 +1,11 @@
+# The sales area.
+display_name = "Sales"
+color = "#ff0000"
+
+# The customer table.
+[tables.customer]
+primary_key = ["id"]  # surrogate key
+
+# Its only field.
+[tables.customer.fields.id]
+type = "integer"
