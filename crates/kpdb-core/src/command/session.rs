@@ -88,6 +88,17 @@ struct Entry {
     patch: Patch,
 }
 
+/// Why a save did not (fully) happen.
+#[derive(Debug)]
+pub enum SaveError {
+    /// These files changed on disk since they were loaded; nothing was
+    /// written. Reload, or confirm with [`Session::save_overwriting`].
+    ChangedOnDisk(Vec<String>),
+    /// A file could not be written. Files written before it stay written
+    /// and are no longer dirty.
+    Io(Diagnostic),
+}
+
 /// An open Project being edited. Holds the files in memory; nothing reaches
 /// the disk until [`Session::save`].
 pub struct Session {
@@ -96,6 +107,8 @@ pub struct Session {
     split: bool,
     /// Working copy of every Project file.
     texts: BTreeMap<String, String>,
+    /// What each file held on disk when last read or written by us.
+    disk: BTreeMap<String, String>,
     project: Project,
     diagnostics: Vec<Diagnostic>,
     undo: Vec<Entry>,
@@ -218,6 +231,7 @@ impl Session {
             dir,
             manifest_file,
             split,
+            disk: texts.clone(),
             texts,
             project,
             diagnostics: opened.diagnostics,
@@ -294,6 +308,76 @@ impl Session {
     /// The working text of a Project file.
     pub fn file_text(&self, path: &str) -> Option<&str> {
         self.texts.get(path).map(String::as_str)
+    }
+
+    /// Whether any file differs from what is on disk (as we last saw it).
+    pub fn is_dirty(&self) -> bool {
+        !self.dirty_paths().is_empty()
+    }
+
+    fn dirty_paths(&self) -> Vec<String> {
+        let mut paths: BTreeSet<&String> = self.texts.keys().collect();
+        paths.extend(self.disk.keys());
+        paths
+            .into_iter()
+            .filter(|p| self.texts.get(*p) != self.disk.get(*p))
+            .cloned()
+            .collect()
+    }
+
+    fn disk_content(&self, path: &str) -> Option<String> {
+        fs::read_to_string(self.dir.join(path)).ok()
+    }
+
+    /// Files whose content on disk is no longer what we loaded or wrote.
+    pub fn changed_on_disk(&self) -> Vec<String> {
+        let mut paths: BTreeSet<&String> = self.texts.keys().collect();
+        paths.extend(self.disk.keys());
+        paths
+            .into_iter()
+            .filter(|p| self.disk_content(p) != self.disk.get(*p).cloned())
+            .cloned()
+            .collect()
+    }
+
+    /// Write the changed files, each atomically (temp file, then rename).
+    /// Files that did not change are not touched. Refuses, writing nothing,
+    /// when any file to be written changed on disk since it was loaded.
+    /// Returns the files written.
+    pub fn save(&mut self) -> Result<Vec<String>, SaveError> {
+        let conflicts: Vec<String> = self
+            .dirty_paths()
+            .into_iter()
+            .filter(|p| self.disk_content(p) != self.disk.get(p).cloned())
+            .collect();
+        if !conflicts.is_empty() {
+            return Err(SaveError::ChangedOnDisk(conflicts));
+        }
+        self.save_overwriting()
+    }
+
+    /// Like [`Session::save`], but overwrites files changed on disk. Call
+    /// this only after the user confirmed.
+    pub fn save_overwriting(&mut self) -> Result<Vec<String>, SaveError> {
+        let mut written = Vec::new();
+        for path in self.dirty_paths() {
+            let full = self.dir.join(&path);
+            let result = match self.texts.get(&path) {
+                Some(text) => write_atomic(&full, text),
+                None => fs::remove_file(&full),
+            };
+            result.map_err(|e| {
+                let mut d = diag(codes::IO, format!("cannot write {path}: {e}"), None);
+                d.file = Some(path.clone());
+                SaveError::Io(d)
+            })?;
+            match self.texts.get(&path) {
+                Some(t) => self.disk.insert(path.clone(), t.clone()),
+                None => self.disk.remove(&path),
+            };
+            written.push(path);
+        }
+        Ok(written)
     }
 
     /// Plug in where Baselines and Layouts refer to Ids.
@@ -549,4 +633,28 @@ fn not_found_group(g: &str) -> Diagnostic {
         format!("no Group with Id `{g}`"),
         Some(g.to_string()),
     )
+}
+
+/// Write `text` to a temp file next to `path`, then rename it into place, so
+/// a crash leaves either the old or the new file, never half of one.
+fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let tmp = path.with_file_name(format!(".{name}.kpdb-tmp"));
+    let result = (|| {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+        fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    result
 }

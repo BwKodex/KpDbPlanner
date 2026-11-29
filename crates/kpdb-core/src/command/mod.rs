@@ -13,7 +13,7 @@ mod session;
 mod table;
 
 pub use session::{
-    Applied, FilePatch, IdReservations, NoReservations, Patch, Rejected, Session, Tx,
+    Applied, FilePatch, IdReservations, NoReservations, Patch, Rejected, SaveError, Session, Tx,
 };
 pub use table::{AddTable, DeleteTable};
 
