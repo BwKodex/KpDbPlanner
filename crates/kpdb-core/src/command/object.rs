@@ -154,10 +154,10 @@ impl Command for AddObject {
             }
         }
         apply_attrs(&mut t, &id, self.kind, &self.attrs)?;
-        insert_table(tx.doc_mut(&file)?, &[section], &id, t, &[&[section]])?;
+        tx.insert_table(&file, &[section], &id, t, &[&[section]])?;
         for key in &self.enum_values {
-            insert_table(
-                tx.doc_mut(&file)?,
+            tx.insert_table(
+                &file,
                 &[section, &id, "values"],
                 key,
                 Table::new(),
@@ -191,8 +191,11 @@ pub(super) fn edit_object(
 ) -> Result<(), Diagnostic> {
     let (kind, group) = locate(&tx.project().manifest, id).ok_or_else(|| no_object(id))?;
     let file = tx.group_file(group.as_deref())?;
-    let t = table_at_mut(tx.doc_mut(&file)?, &[kind.section(), id])
-        .ok_or_else(|| unsupported(&format!("Object `{id}`")))?;
+    let t = table_at_mut(
+        tx.doc_at(&file, &[kind.section(), id])?,
+        &[kind.section(), id],
+    )
+    .ok_or_else(|| unsupported(&format!("Object `{id}`")))?;
     apply_attrs(t, id, kind, attrs)
 }
 
@@ -225,7 +228,7 @@ impl Command for SetEnumValue {
         let exists = e.values.contains_key(&self.key);
         let file = tx.group_file(e.group.as_deref())?;
         let id = self.enum_id.as_str();
-        let doc = tx.doc_mut(&file)?;
+        let doc = tx.doc_at(&file, &["enums", id])?;
         if exists {
             let t = table_at_mut(doc, &["enums", id, "values", &self.key])
                 .ok_or_else(|| unsupported(&format!("enum value `{id}.{}`", self.key)))?;
@@ -273,7 +276,10 @@ impl Command for DeleteEnumValue {
             .ok_or_else(|| enum_not_found(&self.enum_id))?;
         let file = tx.group_file(e.group.as_deref())?;
         let path = format!("{}.{}", self.enum_id, self.key);
-        match table_at_mut(tx.doc_mut(&file)?, &["enums", &self.enum_id, "values"]) {
+        match table_at_mut(
+            tx.doc_at(&file, &["enums", &self.enum_id])?,
+            &["enums", &self.enum_id, "values"],
+        ) {
             Some(vals) if vals.contains_key(&self.key) => {
                 vals.remove(&self.key);
                 Ok(vec![path])

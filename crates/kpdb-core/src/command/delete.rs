@@ -127,7 +127,7 @@ fn remove_from_doc(tx: &mut Tx<'_>, r: &Reference, id: &str) -> Result<(), Diagn
     let owner = r.owner.as_str();
     let (kind, group) = locate(&tx.project().manifest, owner).ok_or_else(|| no_object(owner))?;
     let file = tx.group_file(group.as_deref())?;
-    let doc = tx.doc_mut(&file)?;
+    let doc = tx.doc_at(&file, &[kind.section(), owner])?;
     match r.kind {
         ReferenceKind::ForeignKey => {
             let fk = r.from.split_once('.').map_or("", |p| p.1);
@@ -213,7 +213,7 @@ pub(super) fn delete_objects(
         let (kind, group) = locate(&tx.project().manifest, id).ok_or_else(|| no_object(id))?;
         let file = tx.group_file(group.as_deref())?;
         let section = kind.section();
-        let sec = table_at_mut(tx.doc_mut(&file)?, &[section])
+        let sec = table_at_mut(tx.doc_at(&file, &[section, id])?, &[section])
             .ok_or_else(|| unsupported(&format!("Object `{id}`")))?;
         sec.remove(id);
         tx.order_remove(section, id)?;

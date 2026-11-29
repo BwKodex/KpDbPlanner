@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 12031b1353eccc58c3c2bfe9a62dc3518520ff3adcaa06cc638fcfa45241b778 # shrinks to split = true, ops = [BulkDelete([0], true), DeleteGroup(0, 0)]
+cc 99bd9f76668312a005bb9309fc6ea30cffcdeb9ac40f0fc651d8725551b532a4 # shrinks to split = true, ops = [EditObject(6, 0)]

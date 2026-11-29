@@ -101,7 +101,7 @@ fn table_toml(shape: &Shape, i: usize, rng: &mut Lcg, in_manifest: bool, out: &m
     let types = [
         "string", "integer", "datetime", "boolean", "decimal", "uuid",
     ];
-    let fk = i > 0 && i % 10 != 0;
+    let fk = i > 0 && !i.is_multiple_of(10);
     let mut fields = 1;
     if fk {
         let _ = writeln!(
@@ -138,7 +138,7 @@ fn table_toml(shape: &Shape, i: usize, rng: &mut Lcg, in_manifest: bool, out: &m
             table_id(i - back)
         );
     }
-    if i % 5 == 0 && shape.fields_per_table > 3 {
+    if i.is_multiple_of(5) && shape.fields_per_table > 3 {
         let _ = writeln!(out, "[tables.{id}.indexes.ix_f0]\nfields = [\"f0\"]\n");
     }
 }

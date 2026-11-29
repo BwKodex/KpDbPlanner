@@ -494,3 +494,41 @@ proptest! {
         }
     }
 }
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(128))]
+
+    /// Editing in tiny chunks gives exactly the files, accept/reject
+    /// decisions and diagnostics of editing each file whole, and undo/redo
+    /// walk the same states.
+    #[test]
+    fn chunked_editing_matches_whole_file_editing(
+        split in any::<bool>(),
+        ops in proptest::collection::vec(op(), 1..12),
+    ) {
+        let dir = fixture(split);
+        let mut whole = Session::open_with_chunk_bytes(&dir, usize::MAX / 4).unwrap();
+        let mut chunked = Session::open_with_chunk_bytes(&dir, 1).unwrap();
+        prop_assert_eq!(snapshot(&whole), snapshot(&chunked));
+        for o in &ops {
+            let a = whole.apply(o.command().as_ref());
+            let b = chunked.apply(o.command().as_ref());
+            prop_assert_eq!(a.is_ok(), b.is_ok());
+            if let (Ok(a), Ok(b)) = (&a, &b) {
+                prop_assert_eq!(&a.changed_ids, &b.changed_ids);
+                prop_assert_eq!(&a.files, &b.files);
+            }
+            prop_assert_eq!(snapshot(&whole), snapshot(&chunked));
+            prop_assert_eq!(whole.diagnostics(), chunked.diagnostics());
+        }
+        while whole.undo().unwrap() {
+            prop_assert!(chunked.undo().unwrap());
+            prop_assert_eq!(snapshot(&whole), snapshot(&chunked));
+        }
+        prop_assert!(!chunked.undo().unwrap());
+        while whole.redo().unwrap() {
+            prop_assert!(chunked.redo().unwrap());
+        }
+        prop_assert_eq!(snapshot(&whole), snapshot(&chunked));
+    }
+}

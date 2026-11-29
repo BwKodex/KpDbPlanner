@@ -2,7 +2,7 @@
 
 use toml_edit::{value, Array, Item, Table, Value};
 
-use super::edit::{diag, insert_table, table_at_mut, unsupported};
+use super::edit::{diag, table_at_mut, unsupported};
 use super::field::set_or_remove;
 use super::{codes, Command, Tx};
 use crate::diagnostic::Diagnostic;
@@ -42,8 +42,8 @@ pub(super) fn insert_constraint(
             Some(path),
         ));
     }
-    insert_table(
-        tx.doc_mut(&file)?,
+    tx.insert_table(
+        &file,
         &["tables", table, section],
         id,
         body,
@@ -126,8 +126,11 @@ pub struct SetPrimaryKey {
 impl Command for SetPrimaryKey {
     fn apply(&self, tx: &mut Tx<'_>) -> Result<Vec<String>, Diagnostic> {
         let file = tx.table_file(&self.table)?;
-        let t = table_at_mut(tx.doc_mut(&file)?, &["tables", &self.table])
-            .ok_or_else(|| unsupported(&format!("Table `{}`", self.table)))?;
+        let t = table_at_mut(
+            tx.doc_at(&file, &["tables", &self.table])?,
+            &["tables", &self.table],
+        )
+        .ok_or_else(|| unsupported(&format!("Table `{}`", self.table)))?;
         let v = (!self.fields.is_empty()).then(|| str_array(&self.fields));
         set_or_remove(t, "primary_key", v);
         Ok(vec![self.table.clone()])
@@ -167,7 +170,10 @@ impl Command for DeleteConstraint {
         let file = tx.table_file(&self.table)?;
         let path = format!("{}.{}", self.table, self.id);
         let section = self.kind.section();
-        let sec = table_at_mut(tx.doc_mut(&file)?, &["tables", &self.table, section]);
+        let sec = table_at_mut(
+            tx.doc_at(&file, &["tables", &self.table])?,
+            &["tables", &self.table, section],
+        );
         match sec {
             Some(sec) if sec.contains_key(&self.id) => {
                 sec.remove(&self.id);

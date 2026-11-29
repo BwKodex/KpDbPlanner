@@ -9,6 +9,7 @@
 //! ([`Session::save`]).
 
 mod bulk;
+mod chunks;
 mod constraint;
 mod delete;
 mod edit;
