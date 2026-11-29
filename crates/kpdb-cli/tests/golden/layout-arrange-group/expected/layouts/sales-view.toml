@@ -1,0 +1,36 @@
+format_version = 1
+
+[entries.sales]
+parent = ""
+x = 0
+y = 0
+
+[entries.catalog]
+parent = "sales"
+x = 232
+y = 160
+
+[entries.product]
+parent = "catalog"
+x = 24
+y = 56
+
+[entries.category]
+parent = "catalog"
+x = 248
+y = 56
+
+[entries.customer]
+parent = "sales"
+x = 232
+y = 56
+
+[entries.order]
+parent = "sales"
+x = 24
+y = 56
+
+[entries.order_line]
+parent = "sales"
+x = 24
+y = 160

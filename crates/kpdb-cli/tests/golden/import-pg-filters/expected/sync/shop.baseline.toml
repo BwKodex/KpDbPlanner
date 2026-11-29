@@ -1,0 +1,124 @@
+format_version = 1
+source = "shop"
+dialect = "postgresql"
+
+[groups]
+public = "public"
+
+[objects.order_status]
+kind = "enum"
+values = [
+    "new",
+    "paid",
+    "shipped",
+]
+
+[objects.order_status.name]
+schema = "public"
+name = "order_status"
+
+[objects.customer]
+comment = "People who buy things."
+kind = "table"
+primary_key = ["id"]
+
+[objects.customer.name]
+schema = "public"
+name = "customer"
+
+[objects.customer.columns.id]
+type = "integer"
+bits = 32
+identity = true
+
+[objects.customer.columns.email]
+type = "string"
+length = 255
+comment = "Login and contact address."
+
+[objects.customer.columns.name]
+type = "string"
+nullable = true
+
+[objects.customer.columns.created_at]
+type = "datetime"
+timezone = true
+
+[objects.customer.columns.created_at.default]
+kind = "expression"
+text = "now()"
+
+[[objects.customer.unique]]
+name = "customer_email_key"
+columns = ["email"]
+
+[objects.order]
+kind = "table"
+primary_key = ["id"]
+
+[objects.order.name]
+schema = "public"
+name = "Order"
+
+[objects.order.columns.id]
+type = "integer"
+bits = 64
+identity = true
+
+[objects.order.columns.customer_id]
+type = "integer"
+bits = 32
+
+[objects.order.columns.status]
+type = "enum"
+
+[objects.order.columns.status.user_type]
+schema = "public"
+name = "order_status"
+
+[objects.order.columns.status.default]
+kind = "str"
+value = "new"
+
+[objects.order.columns.ticket]
+type = "integer"
+bits = 32
+nullable = true
+
+[objects.order.columns.ticket.default]
+kind = "sequence"
+
+[objects.order.columns.ticket.default.name]
+schema = "public"
+name = "ticket_seq"
+
+[objects.order.columns.total]
+type = "decimal"
+precision = 12
+scale = 2
+
+[objects.order.columns.total.default]
+kind = "int"
+value = 0
+
+[objects.order.columns.meta]
+type = "json"
+native = "jsonb"
+nullable = true
+
+[[objects.order.indexes]]
+name = "order_customer_idx"
+columns = ["customer_id"]
+
+[[objects.order.checks]]
+name = "order_total_positive"
+expression = "total >= 0"
+
+[[objects.order.foreign_keys]]
+columns = ["customer_id"]
+references_columns = ["id"]
+on_delete = "cascade"
+
+[objects.order.foreign_keys.references]
+schema = "public"
+name = "customer"

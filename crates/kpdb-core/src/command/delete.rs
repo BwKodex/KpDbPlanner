@@ -57,10 +57,21 @@ impl Reference {
     }
 }
 
+/// Everything that refers to `id` in a bare Project, by building an index
+/// of it first (use [`impact_indexed`] when an index is at hand).
+pub(crate) fn impact(
+    project: &Project,
+    reservations: &dyn IdReservations,
+    id: &str,
+) -> Vec<Reference> {
+    let index = Index::build(&project.manifest);
+    impact_indexed(project, &index, reservations, id)
+}
+
 /// Everything that refers to `id`, in a stable order: foreign keys, view
 /// dependencies, triggers, enum Fields, sequence defaults, then Layouts. The
 /// inbound references come from the [`Index`]; nothing is scanned.
-pub(super) fn impact(
+pub(crate) fn impact_indexed(
     project: &Project,
     index: &Index,
     reservations: &dyn IdReservations,

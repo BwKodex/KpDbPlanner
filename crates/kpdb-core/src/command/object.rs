@@ -69,7 +69,7 @@ impl ObjectAttr {
 }
 
 /// The kind and Group of the Object `id`.
-pub(super) fn locate(m: &Manifest, id: &str) -> Option<(ObjectKind, Option<String>)> {
+pub(crate) fn locate(m: &Manifest, id: &str) -> Option<(ObjectKind, Option<String>)> {
     let kind = ObjectKind::ALL
         .into_iter()
         .find(|k| crate::validate::has_kind(m, *k, id))?;

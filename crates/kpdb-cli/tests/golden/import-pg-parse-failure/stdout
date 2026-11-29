@@ -1,0 +1,11 @@
+Plan for source `shop` (postgresql): 3 changes
+  add group `public`
+  add table `good` in group `public` [public.good]: 1 fields, primary key (id)
+  add table `also_good` in group `public` [public.also_good]: 2 fields, primary key (id), 1 foreign keys
+Imported source `shop`: 3 changes
+  wrote kpdb.toml
+  wrote sync/shop.baseline.toml
+error[KP1100]: cannot parse statement: Expected: ), found: NOT
+  --> db/schema.sql:7
+error[KP1100]: cannot parse statement: Expected: column name or constraint definition, found: EOF
+  --> db/schema.sql:15

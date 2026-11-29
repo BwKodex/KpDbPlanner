@@ -1,0 +1,507 @@
+{
+  "schema_version": 1,
+  "ok": true,
+  "source": "shop",
+  "dialect": "postgresql",
+  "applied": false,
+  "changes": [
+    {
+      "change": "add_group",
+      "id": "public",
+      "parent": null,
+      "display_name": "public"
+    },
+    {
+      "change": "add_group",
+      "id": "billing",
+      "parent": null,
+      "display_name": "billing"
+    },
+    {
+      "change": "add_object",
+      "id": "order_status",
+      "kind": "enum",
+      "group": "public",
+      "db_name": "order_status",
+      "comment": null,
+      "source": {
+        "source": "shop",
+        "dialect": "postgresql",
+        "schema": "public",
+        "db_name": "order_status"
+      },
+      "body": {
+        "kind": "enum",
+        "values": [
+          "new",
+          "paid",
+          "shipped"
+        ]
+      }
+    },
+    {
+      "change": "add_object",
+      "id": "ticket_seq",
+      "kind": "sequence",
+      "group": "public",
+      "db_name": "ticket_seq",
+      "comment": null,
+      "source": {
+        "source": "shop",
+        "dialect": "postgresql",
+        "schema": "public",
+        "db_name": "ticket_seq"
+      },
+      "body": {
+        "kind": "sequence",
+        "start": 1000,
+        "increment": 1,
+        "min_value": null,
+        "max_value": null,
+        "cycle": null
+      }
+    },
+    {
+      "change": "add_object",
+      "id": "public_customer",
+      "kind": "table",
+      "group": "public",
+      "db_name": "customer",
+      "comment": "People who buy things.",
+      "source": {
+        "source": "shop",
+        "dialect": "postgresql",
+        "schema": "public",
+        "db_name": "customer"
+      },
+      "body": {
+        "kind": "table",
+        "fields": [
+          {
+            "id": "id",
+            "db_name": "id",
+            "type": "integer",
+            "bits": 32,
+            "length": null,
+            "precision": null,
+            "scale": null,
+            "timezone": null,
+            "native": null,
+            "enum_ref": null,
+            "nullable": false,
+            "identity": true,
+            "default": null,
+            "comment": null
+          },
+          {
+            "id": "email",
+            "db_name": "email",
+            "type": "string",
+            "bits": null,
+            "length": 255,
+            "precision": null,
+            "scale": null,
+            "timezone": null,
+            "native": null,
+            "enum_ref": null,
+            "nullable": false,
+            "identity": false,
+            "default": null,
+            "comment": "Login and contact address."
+          },
+          {
+            "id": "name",
+            "db_name": "name",
+            "type": "string",
+            "bits": null,
+            "length": null,
+            "precision": null,
+            "scale": null,
+            "timezone": null,
+            "native": null,
+            "enum_ref": null,
+            "nullable": true,
+            "identity": false,
+            "default": null,
+            "comment": null
+          },
+          {
+            "id": "created_at",
+            "db_name": "created_at",
+            "type": "datetime",
+            "bits": null,
+            "length": null,
+            "precision": null,
+            "scale": null,
+            "timezone": true,
+            "native": null,
+            "enum_ref": null,
+            "nullable": false,
+            "identity": false,
+            "default": {
+              "kind": "expression",
+              "expression": "now()"
+            },
+            "comment": null
+          }
+        ],
+        "primary_key": [
+          "id"
+        ],
+        "unique": [
+          {
+            "id": "customer_email_key",
+            "db_name": "customer_email_key",
+            "fields": [
+              "email"
+            ]
+          }
+        ],
+        "indexes": [],
+        "checks": [],
+        "foreign_keys": []
+      }
+    },
+    {
+      "change": "add_object",
+      "id": "order",
+      "kind": "table",
+      "group": "public",
+      "db_name": "Order",
+      "comment": null,
+      "source": {
+        "source": "shop",
+        "dialect": "postgresql",
+        "schema": "public",
+        "db_name": "Order"
+      },
+      "body": {
+        "kind": "table",
+        "fields": [
+          {
+            "id": "id",
+            "db_name": "id",
+            "type": "integer",
+            "bits": 64,
+            "length": null,
+            "precision": null,
+            "scale": null,
+            "timezone": null,
+            "native": null,
+            "enum_ref": null,
+            "nullable": false,
+            "identity": true,
+            "default": null,
+            "comment": null
+          },
+          {
+            "id": "customer_id",
+            "db_name": "customer_id",
+            "type": "integer",
+            "bits": 32,
+            "length": null,
+            "precision": null,
+            "scale": null,
+            "timezone": null,
+            "native": null,
+            "enum_ref": null,
+            "nullable": false,
+            "identity": false,
+            "default": null,
+            "comment": null
+          },
+          {
+            "id": "status",
+            "db_name": "status",
+            "type": "enum",
+            "bits": null,
+            "length": null,
+            "precision": null,
+            "scale": null,
+            "timezone": null,
+            "native": null,
+            "enum_ref": "order_status",
+            "nullable": false,
+            "identity": false,
+            "default": {
+              "kind": "value",
+              "value": "new"
+            },
+            "comment": null
+          },
+          {
+            "id": "ticket",
+            "db_name": "ticket",
+            "type": "integer",
+            "bits": 32,
+            "length": null,
+            "precision": null,
+            "scale": null,
+            "timezone": null,
+            "native": null,
+            "enum_ref": null,
+            "nullable": true,
+            "identity": false,
+            "default": {
+              "kind": "sequence",
+              "sequence": "ticket_seq"
+            },
+            "comment": null
+          },
+          {
+            "id": "total",
+            "db_name": "total",
+            "type": "decimal",
+            "bits": null,
+            "length": null,
+            "precision": 12,
+            "scale": 2,
+            "timezone": null,
+            "native": null,
+            "enum_ref": null,
+            "nullable": false,
+            "identity": false,
+            "default": {
+              "kind": "value",
+              "value": 0
+            },
+            "comment": null
+          },
+          {
+            "id": "meta",
+            "db_name": "meta",
+            "type": "json",
+            "bits": null,
+            "length": null,
+            "precision": null,
+            "scale": null,
+            "timezone": null,
+            "native": "jsonb",
+            "enum_ref": null,
+            "nullable": true,
+            "identity": false,
+            "default": null,
+            "comment": null
+          }
+        ],
+        "primary_key": [
+          "id"
+        ],
+        "unique": [],
+        "indexes": [
+          {
+            "id": "order_customer_idx",
+            "db_name": "order_customer_idx",
+            "fields": [
+              "customer_id"
+            ],
+            "unique": false
+          }
+        ],
+        "checks": [
+          {
+            "id": "order_total_positive",
+            "db_name": "order_total_positive",
+            "expression": "total >= 0"
+          }
+        ],
+        "foreign_keys": [
+          {
+            "id": "fk_customer_id",
+            "db_name": null,
+            "fields": [
+              "customer_id"
+            ],
+            "references": "public_customer",
+            "references_fields": [
+              "id"
+            ],
+            "on_delete": "cascade",
+            "on_update": null
+          }
+        ]
+      }
+    },
+    {
+      "change": "add_object",
+      "id": "invoice",
+      "kind": "table",
+      "group": "billing",
+      "db_name": "invoice",
+      "comment": null,
+      "source": {
+        "source": "shop",
+        "dialect": "postgresql",
+        "schema": "billing",
+        "db_name": "invoice"
+      },
+      "body": {
+        "kind": "table",
+        "fields": [
+          {
+            "id": "id",
+            "db_name": "id",
+            "type": "integer",
+            "bits": 32,
+            "length": null,
+            "precision": null,
+            "scale": null,
+            "timezone": null,
+            "native": null,
+            "enum_ref": null,
+            "nullable": false,
+            "identity": false,
+            "default": null,
+            "comment": null
+          },
+          {
+            "id": "order_id",
+            "db_name": "order_id",
+            "type": "integer",
+            "bits": 64,
+            "length": null,
+            "precision": null,
+            "scale": null,
+            "timezone": null,
+            "native": null,
+            "enum_ref": null,
+            "nullable": false,
+            "identity": false,
+            "default": null,
+            "comment": null
+          },
+          {
+            "id": "issued",
+            "db_name": "issued",
+            "type": "date",
+            "bits": null,
+            "length": null,
+            "precision": null,
+            "scale": null,
+            "timezone": null,
+            "native": null,
+            "enum_ref": null,
+            "nullable": false,
+            "identity": false,
+            "default": null,
+            "comment": null
+          }
+        ],
+        "primary_key": [
+          "id"
+        ],
+        "unique": [],
+        "indexes": [],
+        "checks": [],
+        "foreign_keys": [
+          {
+            "id": "invoice_order_fk",
+            "db_name": "invoice_order_fk",
+            "fields": [
+              "order_id"
+            ],
+            "references": "order",
+            "references_fields": [
+              "id"
+            ],
+            "on_delete": null,
+            "on_update": null
+          }
+        ]
+      }
+    },
+    {
+      "change": "add_object",
+      "id": "billing_customer",
+      "kind": "table",
+      "group": "billing",
+      "db_name": "customer",
+      "comment": null,
+      "source": {
+        "source": "shop",
+        "dialect": "postgresql",
+        "schema": "billing",
+        "db_name": "customer"
+      },
+      "body": {
+        "kind": "table",
+        "fields": [
+          {
+            "id": "id",
+            "db_name": "id",
+            "type": "integer",
+            "bits": 32,
+            "length": null,
+            "precision": null,
+            "scale": null,
+            "timezone": null,
+            "native": null,
+            "enum_ref": null,
+            "nullable": false,
+            "identity": false,
+            "default": null,
+            "comment": null
+          },
+          {
+            "id": "vat",
+            "db_name": "vat",
+            "type": "string",
+            "bits": null,
+            "length": null,
+            "precision": null,
+            "scale": null,
+            "timezone": null,
+            "native": null,
+            "enum_ref": null,
+            "nullable": true,
+            "identity": false,
+            "default": null,
+            "comment": null
+          }
+        ],
+        "primary_key": [
+          "id"
+        ],
+        "unique": [],
+        "indexes": [],
+        "checks": [],
+        "foreign_keys": []
+      }
+    },
+    {
+      "change": "add_object",
+      "id": "open_orders",
+      "kind": "view",
+      "group": "public",
+      "db_name": "open_orders",
+      "comment": null,
+      "source": {
+        "source": "shop",
+        "dialect": "postgresql",
+        "schema": "public",
+        "db_name": "open_orders"
+      },
+      "body": {
+        "kind": "view",
+        "definition": "SELECT o.id, c.email FROM public.\"Order\" o JOIN public.customer c ON c.id = o.customer_id WHERE o.status <> 'shipped'",
+        "depends_on": [
+          "order",
+          "public_customer"
+        ]
+      }
+    }
+  ],
+  "conflicts": [],
+  "renames": [],
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "code": "KP1101",
+      "message": "CREATE EXTENSION is not imported (the model cannot express it)",
+      "file": "db/schema.sql",
+      "line": 50,
+      "id_path": null
+    }
+  ],
+  "written": []
+}

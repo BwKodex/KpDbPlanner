@@ -76,7 +76,32 @@ struct Run {
     last_end: usize,
 }
 
+/// Whether `path` is a Project data file (the manifest or a `group.toml`),
+/// the only files that are cut into chunks and read into the model. Layouts,
+/// Baselines and the like are always edited whole.
+pub(crate) fn is_project_file(path: &str) -> bool {
+    !path.contains('/') || path.ends_with(&format!("/{}", crate::split::GROUP_FILE))
+}
+
 impl FileChunks {
+    /// One chunk holding the whole of a file that is not a Project data file;
+    /// nothing is derived from its text.
+    pub fn opaque(len: usize) -> FileChunks {
+        FileChunks {
+            lens: vec![len],
+            meta: vec![None],
+        }
+    }
+
+    /// The chunks of the file at `path` holding `text`.
+    pub fn for_file(path: &str, text: &str, target: usize) -> FileChunks {
+        if is_project_file(path) {
+            FileChunks::build(text, target)
+        } else {
+            FileChunks::opaque(text.len())
+        }
+    }
+
     /// One chunk holding the whole of `text`.
     pub fn single(text: &str) -> FileChunks {
         FileChunks {

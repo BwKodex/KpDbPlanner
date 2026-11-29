@@ -242,8 +242,12 @@ pub struct Node {
     pub collapsed: bool,
     /// Drawn at all: not hidden, and no hidden or collapsed ancestor.
     pub visible: bool,
-    /// The Layout's colour override.
+    /// The Layout's colour override, as written.
     pub color: Option<String>,
+    /// The colour to draw with: the Layout's override, else the Group's own
+    /// colour, else the parent's resolved colour lightened one step (see
+    /// [`crate::color`]). Objects take their Group's colour as it is.
+    pub resolved_color: Option<crate::color::Rgb>,
 }
 
 /// A Project arranged by a Layout.
@@ -531,6 +535,7 @@ impl Arranger<'_> {
                     collapsed: it.collapsed,
                     visible: vis,
                     color: it.color.clone(),
+                    resolved_color: None,
                 },
             );
             if it.kind == NodeKind::Group {
@@ -591,6 +596,7 @@ pub fn resolve(project: &Project, name: Option<&str>, text: Option<&str>) -> Res
     let mut nodes = IndexMap::new();
     a.emit(None, (0, 0), true, &mut nodes);
     diagnostics.append(&mut a.diags);
+    diagnostics.extend(crate::color::resolve_nodes(m, name, &mut nodes));
     Resolved {
         layout: name.map(String::from),
         nodes,

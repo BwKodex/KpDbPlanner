@@ -89,7 +89,7 @@ fn check_name(name: &str) -> Result<(), Diagnostic> {
 }
 
 /// What `id` is and its parent Group, or a not-found error.
-fn locate(tx: &Tx<'_>, id: &str) -> Result<(NodeKind, Option<String>), Diagnostic> {
+pub(super) fn locate(tx: &Tx<'_>, id: &str) -> Result<(NodeKind, Option<String>), Diagnostic> {
     layout::locate(&tx.project().manifest, id).ok_or_else(|| {
         diag(
             cmd_codes::NOT_FOUND,
@@ -100,14 +100,20 @@ fn locate(tx: &Tx<'_>, id: &str) -> Result<(NodeKind, Option<String>), Diagnosti
 }
 
 /// The document of Layout `name`, created when the file does not exist.
-fn layout_doc<'t>(tx: &'t mut Tx<'_>, name: &str) -> Result<&'t mut DocumentMut, Diagnostic> {
+pub(super) fn layout_doc<'t>(
+    tx: &'t mut Tx<'_>,
+    name: &str,
+) -> Result<&'t mut DocumentMut, Diagnostic> {
     check_name(name)?;
     let initial = format!("format_version = {CURRENT_FORMAT_VERSION}\n");
     tx.doc_mut_or_new(&layout::path_of(name), &initial)
 }
 
 /// The entry table of `id`, created when missing.
-fn entry_mut<'d>(doc: &'d mut DocumentMut, id: &str) -> Result<&'d mut Table, Diagnostic> {
+pub(super) fn entry_mut<'d>(
+    doc: &'d mut DocumentMut,
+    id: &str,
+) -> Result<&'d mut Table, Diagnostic> {
     let exists = doc
         .get("entries")
         .and_then(|e| e.as_table_like())

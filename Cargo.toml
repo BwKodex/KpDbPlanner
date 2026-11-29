@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/kpdb-core", "crates/kpdb-cli", "crates/kpdb-bench"]
+members = ["crates/kpdb-core", "crates/kpdb-cli", "crates/kpdb-arrange", "crates/kpdb-sync-django", "crates/kpdb-introspect", "crates/kpdb-bench"]
 
 [workspace.package]
 version = "0.1.0"

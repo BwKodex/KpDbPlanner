@@ -72,6 +72,7 @@ pub(crate) fn parse_group_file(src: &str) -> Result<(Manifest, GroupAttrs), toml
         sequences: gf.sequences,
         enums: gf.enums,
         targets: Default::default(),
+        sources: IndexMap::new(),
         extra: IndexMap::new(),
     };
     Ok((
@@ -356,6 +357,7 @@ impl Loader<'_> {
                 sequences: gf.sequences,
                 enums: gf.enums,
                 targets: Default::default(),
+                sources: IndexMap::new(),
                 extra: IndexMap::new(),
             };
             self.check_membership(&mut own, idx, Some(&name));

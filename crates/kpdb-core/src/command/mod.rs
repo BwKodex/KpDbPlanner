@@ -8,8 +8,10 @@
 //! structural error. Writing to disk is a separate, explicit step
 //! ([`Session::save`]).
 
+mod arrange;
 mod bulk;
 mod chunks;
+mod color;
 mod constraint;
 mod delete;
 mod edit;
@@ -23,11 +25,15 @@ mod session;
 mod table;
 mod tree;
 
+pub use arrange::{ArrangeLayout, ArrangedEntry};
 pub use bulk::{BulkEditFields, BulkEditObjects};
+pub use color::{SetGroupColor, SetLayoutColor};
 pub use constraint::{
     AddCheck, AddIndex, AddUnique, ConstraintKind, DeleteConstraint, SetPrimaryKey,
 };
+pub(crate) use delete::impact;
 pub use delete::{BulkDeleteObjects, DeleteObject, Reference, ReferenceKind};
+pub(crate) use edit::{diag, set_value, table_at_mut, unsupported};
 pub use field::{AddField, DeleteField, EditField, FieldEdit};
 pub use foreign_key::{AddForeignKey, EditForeignKey};
 pub use group::{AddGroup, DeleteGroup, EditGroup, GroupContents, GroupEdit};
@@ -35,11 +41,13 @@ pub use layout::{
     rebase_layouts, MoveIntoGroup, MoveNode, SetCollapsed, SetDefaultLayout, SetHidden,
 };
 pub use move_object::{BulkMoveObjects, MoveObject};
+pub(crate) use object::locate;
 pub use object::{AddObject, DeleteEnumValue, EditObject, ObjectAttr, SetEnumValue};
 pub use session::{
     Applied, FilePatch, IdReservations, NoReservations, Patch, Rejected, SaveError, Session, Tx,
 };
 pub use table::{AddTable, DeleteTable, EditTable, TableEdit};
+pub(crate) use tree::{put_tree, take_tree};
 
 /// Diagnostic codes of the command layer (KP0600-KP0699).
 pub mod codes {

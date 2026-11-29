@@ -921,6 +921,7 @@ fn empty_manifest() -> Manifest {
         sequences: IndexMap::new(),
         enums: IndexMap::new(),
         targets: Default::default(),
+        sources: IndexMap::new(),
         extra: IndexMap::new(),
     }
 }
@@ -1084,6 +1085,7 @@ fn apply_head(m: &mut Manifest, mut frag: Manifest, keys: &BTreeSet<&String>, sp
             "default_layout" => m.default_layout = frag.default_layout.take(),
             "dialects" => m.dialects = std::mem::take(&mut frag.dialects),
             "targets" => m.targets = std::mem::take(&mut frag.targets),
+            "sources" => m.sources = std::mem::take(&mut frag.sources),
             "groups" => {
                 if !split {
                     m.groups = std::mem::take(&mut frag.groups);

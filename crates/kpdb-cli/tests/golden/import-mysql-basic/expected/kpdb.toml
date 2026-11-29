@@ -1,0 +1,155 @@
+format_version = 1
+name = "Shop"
+dialects = ["mysql"]
+
+[sources.shop]
+kind = "ddl"
+dialect = "mysql"
+path = "db"
+
+[enums.customer_status]
+db_name = "customer_status"
+
+[enums.customer_status.source]
+source = "shop"
+dialect = "mysql"
+db_name = "customer_status"
+
+[enums.customer_status.values.new]
+
+[enums.customer_status.values.active]
+
+[enums.customer_status.values.closed]
+
+[tables.customer]
+db_name = "customer"
+comment = "People who buy things"
+primary_key = ["id"]
+
+[tables.customer.source]
+source = "shop"
+dialect = "mysql"
+db_name = "customer"
+
+[tables.customer.fields.id]
+type = "integer"
+bits = 32
+identity = true
+db_name = "id"
+comment = "Surrogate key"
+
+[tables.customer.fields.id.native]
+mysql = "int unsigned"
+
+[tables.customer.fields.email]
+type = "string"
+length = 255
+db_name = "email"
+
+[tables.customer.fields.email.native]
+mysql = "varchar(255) COLLATE utf8mb4_bin"
+
+[tables.customer.fields.status]
+type = "enum"
+enum = "customer_status"
+db_name = "status"
+
+[tables.customer.fields.status.default]
+value = "new"
+
+[tables.customer.fields.is_vip]
+type = "boolean"
+db_name = "is_vip"
+
+[tables.customer.fields.is_vip.native]
+mysql = "tinyint(1)"
+
+[tables.customer.fields.is_vip.default]
+value = false
+
+[tables.customer.fields.credit]
+type = "decimal"
+precision = 12
+scale = 2
+db_name = "credit"
+
+[tables.customer.fields.credit.default]
+value = 0.0
+
+[tables.customer.fields.profile]
+type = "json"
+nullable = true
+db_name = "profile"
+
+[tables.customer.fields.created_at]
+type = "datetime"
+timezone = true
+db_name = "created_at"
+
+[tables.customer.fields.created_at.native]
+mysql = "timestamp ON UPDATE CURRENT_TIMESTAMP"
+
+[tables.customer.fields.created_at.default]
+expression = "CURRENT_TIMESTAMP"
+
+[tables.customer.unique.uq_customer_email]
+fields = ["email"]
+db_name = "uq_customer_email"
+
+[tables.customer.indexes.ix_customer_status]
+fields = ["status"]
+db_name = "ix_customer_status"
+
+[tables.order]
+db_name = "order"
+primary_key = ["id"]
+
+[tables.order.source]
+source = "shop"
+dialect = "mysql"
+db_name = "order"
+
+[tables.order.fields.id]
+type = "integer"
+bits = 64
+identity = true
+db_name = "id"
+
+[tables.order.fields.customer_id]
+type = "integer"
+bits = 32
+db_name = "customer_id"
+
+[tables.order.fields.customer_id.native]
+mysql = "int unsigned"
+
+[tables.order.fields.total]
+type = "decimal"
+precision = 12
+scale = 2
+db_name = "total"
+
+[tables.order.indexes.ix_order_customer]
+fields = ["customer_id"]
+db_name = "ix_order_customer"
+
+[tables.order.checks.ck_order_total]
+expression = "(`total` >= 0)"
+db_name = "ck_order_total"
+
+[tables.order.foreign_keys.fk_order_customer]
+fields = ["customer_id"]
+references = "customer"
+references_fields = ["id"]
+on_delete = "cascade"
+db_name = "fk_order_customer"
+
+[views.open_orders]
+db_name = "open_orders"
+depends_on = ["order"]
+definition = "SELECT `order`.`id` AS `id`, `order`.`total` AS `total` FROM `order`"
+
+[views.open_orders.source]
+source = "shop"
+dialect = "mysql"
+db_name = "open_orders"

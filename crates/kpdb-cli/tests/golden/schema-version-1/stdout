@@ -80,6 +80,13 @@
     "targets": {
       "description": "Per-Target export settings (`[targets.ef]`, ...).",
       "$ref": "#/$defs/Targets"
+    },
+    "sources": {
+      "description": "Named Sources the Project imports from (`[sources.<name>]`).",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/SourceConfig"
+      }
     }
   },
   "required": [
@@ -179,6 +186,17 @@
             "null"
           ]
         },
+        "source": {
+          "description": "Where an import got this Object from.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "primary_key": {
           "type": "array",
           "items": {
@@ -215,6 +233,41 @@
           "additionalProperties": {
             "$ref": "#/$defs/ForeignKey"
           }
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Raw"
+      }
+    },
+    "ObjectSource": {
+      "description": "`[<kind>.<id>.source]`: where an imported Object came from.",
+      "type": "object",
+      "properties": {
+        "source": {
+          "description": "The name of the Source (a key of `[sources]`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dialect": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "schema": {
+          "description": "The database schema the Object lived in.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "db_name": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": {
@@ -519,6 +572,17 @@
             "null"
           ]
         },
+        "source": {
+          "description": "Where an import got this Object from.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "depends_on": {
           "type": "array",
           "items": {
@@ -564,6 +628,17 @@
             "null"
           ]
         },
+        "source": {
+          "description": "Where an import got this Object from.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "definition": {
           "type": [
             "string",
@@ -601,6 +676,17 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "source": {
+          "description": "Where an import got this Object from.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectSource"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "table": {
@@ -658,6 +744,17 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "source": {
+          "description": "Where an import got this Object from.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectSource"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "start": {
@@ -725,6 +822,17 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "source": {
+          "description": "Where an import got this Object from.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectSource"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "values": {
@@ -862,6 +970,57 @@
           "default": {}
         }
       },
+      "additionalProperties": {
+        "$ref": "#/$defs/Raw"
+      }
+    },
+    "SourceConfig": {
+      "description": "`[sources.<name>]`: a named place the Project imports from. Holds no\nsecrets; a live database is named by `connection`, stored in app settings.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "What the Source is: `ddl` (a SQL file or folder of them).",
+          "type": "string"
+        },
+        "dialect": {
+          "description": "The Dialect of the SQL.",
+          "type": "string"
+        },
+        "path": {
+          "description": "For `ddl`: a file or folder, relative to the Project folder.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "connection": {
+          "description": "For a live database: the connection's name in app settings.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "include": {
+          "description": "Only import objects matching one of these patterns (default: all).\nA pattern is matched against `schema.name`, or, when it has no `.`,\nagainst the name in any schema; `*` matches any run of characters\nand `?` one character; case-insensitive.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "exclude": {
+          "description": "Skip objects matching one of these patterns (same syntax); wins over\n`include`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "required": [
+        "kind",
+        "dialect"
+      ],
       "additionalProperties": {
         "$ref": "#/$defs/Raw"
       }

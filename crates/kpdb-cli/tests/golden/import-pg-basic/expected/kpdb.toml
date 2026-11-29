@@ -1,0 +1,217 @@
+format_version = 1
+name = "Shop"
+dialects = ["postgresql"]
+
+[sources.shop]
+kind = "ddl"
+dialect = "postgresql"
+path = "db"
+
+[groups.public]
+display_name = "public"
+
+[groups.billing]
+display_name = "billing"
+
+[enums.order_status]
+group = "public"
+db_name = "order_status"
+
+[enums.order_status.source]
+source = "shop"
+dialect = "postgresql"
+schema = "public"
+db_name = "order_status"
+
+[enums.order_status.values.new]
+
+[enums.order_status.values.paid]
+
+[enums.order_status.values.shipped]
+
+[sequences.ticket_seq]
+group = "public"
+db_name = "ticket_seq"
+start = 1000
+increment = 1
+
+[sequences.ticket_seq.source]
+source = "shop"
+dialect = "postgresql"
+schema = "public"
+db_name = "ticket_seq"
+
+[tables.public_customer]
+group = "public"
+db_name = "customer"
+comment = "People who buy things."
+primary_key = ["id"]
+
+[tables.public_customer.source]
+source = "shop"
+dialect = "postgresql"
+schema = "public"
+db_name = "customer"
+
+[tables.public_customer.fields.id]
+type = "integer"
+bits = 32
+identity = true
+db_name = "id"
+
+[tables.public_customer.fields.email]
+type = "string"
+length = 255
+db_name = "email"
+comment = "Login and contact address."
+
+[tables.public_customer.fields.name]
+type = "string"
+nullable = true
+db_name = "name"
+
+[tables.public_customer.fields.created_at]
+type = "datetime"
+timezone = true
+db_name = "created_at"
+
+[tables.public_customer.fields.created_at.default]
+expression = "now()"
+
+[tables.public_customer.unique.customer_email_key]
+fields = ["email"]
+db_name = "customer_email_key"
+
+[tables.order]
+group = "public"
+db_name = "Order"
+primary_key = ["id"]
+
+[tables.order.source]
+source = "shop"
+dialect = "postgresql"
+schema = "public"
+db_name = "Order"
+
+[tables.order.fields.id]
+type = "integer"
+bits = 64
+identity = true
+db_name = "id"
+
+[tables.order.fields.customer_id]
+type = "integer"
+bits = 32
+db_name = "customer_id"
+
+[tables.order.fields.status]
+type = "enum"
+enum = "order_status"
+db_name = "status"
+
+[tables.order.fields.status.default]
+value = "new"
+
+[tables.order.fields.ticket]
+type = "integer"
+bits = 32
+nullable = true
+db_name = "ticket"
+
+[tables.order.fields.ticket.default]
+sequence = "ticket_seq"
+
+[tables.order.fields.total]
+type = "decimal"
+precision = 12
+scale = 2
+db_name = "total"
+
+[tables.order.fields.total.default]
+value = 0
+
+[tables.order.fields.meta]
+type = "json"
+nullable = true
+db_name = "meta"
+
+[tables.order.fields.meta.native]
+postgresql = "jsonb"
+
+[tables.order.indexes.order_customer_idx]
+fields = ["customer_id"]
+db_name = "order_customer_idx"
+
+[tables.order.checks.order_total_positive]
+expression = "total >= 0"
+db_name = "order_total_positive"
+
+[tables.order.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "public_customer"
+references_fields = ["id"]
+on_delete = "cascade"
+
+[tables.invoice]
+group = "billing"
+db_name = "invoice"
+primary_key = ["id"]
+
+[tables.invoice.source]
+source = "shop"
+dialect = "postgresql"
+schema = "billing"
+db_name = "invoice"
+
+[tables.invoice.fields.id]
+type = "integer"
+bits = 32
+db_name = "id"
+
+[tables.invoice.fields.order_id]
+type = "integer"
+bits = 64
+db_name = "order_id"
+
+[tables.invoice.fields.issued]
+type = "date"
+db_name = "issued"
+
+[tables.invoice.foreign_keys.invoice_order_fk]
+fields = ["order_id"]
+references = "order"
+references_fields = ["id"]
+db_name = "invoice_order_fk"
+
+[tables.billing_customer]
+group = "billing"
+db_name = "customer"
+primary_key = ["id"]
+
+[tables.billing_customer.source]
+source = "shop"
+dialect = "postgresql"
+schema = "billing"
+db_name = "customer"
+
+[tables.billing_customer.fields.id]
+type = "integer"
+bits = 32
+db_name = "id"
+
+[tables.billing_customer.fields.vat]
+type = "string"
+nullable = true
+db_name = "vat"
+
+[views.open_orders]
+group = "public"
+db_name = "open_orders"
+depends_on = ["order", "public_customer"]
+definition = """SELECT o.id, c.email FROM public."Order" o JOIN public.customer c ON c.id = o.customer_id WHERE o.status <> 'shipped'"""
+
+[views.open_orders.source]
+source = "shop"
+dialect = "postgresql"
+schema = "public"
+db_name = "open_orders"

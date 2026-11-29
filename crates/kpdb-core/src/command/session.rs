@@ -271,7 +271,7 @@ fn warning_keys(diags: &[Diagnostic]) -> BTreeSet<(String, String, Option<String
 fn chunk_all(texts: &BTreeMap<String, String>, target: usize) -> Chunking {
     texts
         .iter()
-        .map(|(p, t)| (p.clone(), FileChunks::build(t, target)))
+        .map(|(p, t)| (p.clone(), FileChunks::for_file(p, t, target)))
         .collect()
 }
 
@@ -296,8 +296,11 @@ fn apply_patch(
             }
             (_, Some(after)) => {
                 let chunks = match &f.lens_after {
-                    Some(lens) => FileChunks::from_lens(after, lens.clone()),
-                    None => FileChunks::build(after, target),
+                    Some(lens) if super::chunks::is_project_file(&f.path) => {
+                        FileChunks::from_lens(after, lens.clone())
+                    }
+                    Some(_) => FileChunks::opaque(after.len()),
+                    None => FileChunks::for_file(&f.path, after, target),
                 };
                 texts.insert(f.path.clone(), after.clone());
                 chunking.insert(f.path.clone(), chunks);
@@ -359,6 +362,7 @@ impl Session {
         let mut texts = read_files(&dir, &manifest_file).map_err(|d| vec![d])?;
         let (layouts, load_diags) = crate::layout::read_dir(&dir);
         texts.extend(layouts);
+        texts.extend(crate::baseline::read_dir(&dir).0);
         let (opened, tagged) = open_texts(&texts, &manifest_file);
         let Some(project) = opened.project else {
             return Err(opened.diagnostics);
@@ -557,6 +561,7 @@ impl Session {
         let mut texts = read_files(&self.dir, &self.manifest_file).map_err(|d| vec![d])?;
         let (layouts, load_diags) = crate::layout::read_dir(&self.dir);
         texts.extend(layouts);
+        texts.extend(crate::baseline::read_dir(&self.dir).0);
         let (opened, tagged) = open_texts(&texts, &self.manifest_file);
         let Some(project) = opened.project else {
             return Err(opened.diagnostics);
@@ -589,8 +594,10 @@ impl Session {
     /// dependencies, triggers, enum and sequence uses, and Layout entries
     /// (from the plugged-in [`IdReservations`]). Show this before a delete.
     pub fn impact(&self, id: &str) -> Vec<super::Reference> {
-        let reservations = crate::layout::Both(&self.layout_index, self.reservations.as_ref());
-        super::delete::impact(&self.project, &self.index, &reservations, id)
+        let baselines = crate::baseline::BaselineReservations::new(&self.texts);
+        let files = crate::layout::Both(&self.layout_index, &baselines);
+        let reservations = crate::layout::Both(&files, self.reservations.as_ref());
+        super::delete::impact_indexed(&self.project, &self.index, &reservations, id)
     }
 
     /// Apply a command. On success the edit is held in memory and can be
@@ -613,7 +620,9 @@ impl Session {
     }
 
     fn apply_keyed(&mut self, cmd: &dyn Command, key: Option<&str>) -> Result<Applied, Rejected> {
-        let reservations = crate::layout::Both(&self.layout_index, self.reservations.as_ref());
+        let baseline_reservations = crate::baseline::BaselineReservations::new(&self.texts);
+        let file_reservations = crate::layout::Both(&self.layout_index, &baseline_reservations);
+        let reservations = crate::layout::Both(&file_reservations, self.reservations.as_ref());
         let mut tx = Tx {
             texts: &self.texts,
             chunking: &self.chunking,
@@ -659,7 +668,7 @@ impl Session {
             });
         }
         for (path, after) in edits.created {
-            let lens_after = FileChunks::build(&after, self.chunk_bytes).lens;
+            let lens_after = FileChunks::for_file(&path, &after, self.chunk_bytes).lens;
             patch.files.push(FilePatch {
                 before: self.texts.get(&path).cloned(),
                 lens_before: self.chunking.get(&path).map(|c| c.lens.clone()),
@@ -915,6 +924,19 @@ impl Tx<'_> {
         Ok(self.docs.get_mut(&key).expect("just inserted"))
     }
 
+    /// The editable document at the end of `file`: where text appended to the
+    /// file goes. For a small file that is the whole file.
+    pub fn doc_at_end(&mut self, file: &str) -> Result<&mut DocumentMut, Diagnostic> {
+        if self.created.contains_key(file) {
+            return Ok(self.created.get_mut(file).expect("checked"));
+        }
+        if self.removed.contains(file) || !self.texts.contains_key(file) {
+            return Err(no_file(file));
+        }
+        let last = self.chunk_count(file) - 1;
+        self.chunk_doc(file, last)
+    }
+
     /// The editable document that holds what `path` addresses in `file`:
     /// the Object `[section, id, ...]`, a `groups` or `order` table, a
     /// top-level key. For a small file that is the whole file.
@@ -1109,7 +1131,7 @@ impl Tx<'_> {
 
     /// Everything that refers to `id`, as of before this command.
     pub fn impact(&self, id: &str) -> Vec<super::Reference> {
-        super::delete::impact(self.project, self.index, self.reservations, id)
+        super::delete::impact_indexed(self.project, self.index, self.reservations, id)
     }
 
     /// The file that holds Objects of `group` (`None`: the Project root). In
