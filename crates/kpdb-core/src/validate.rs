@@ -5,11 +5,12 @@
 //! that never block. Unknown keys are warnings; `x-` keys are reserved and
 //! never reported.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::diagnostic::{code, Diagnostic, Severity};
 use crate::model::{
-    Extra, Field, Group, Literal, Manifest, Table, DIALECTS, LOGICAL_TYPES, REFERENTIAL_ACTIONS,
+    Extra, Field, Group, Literal, Manifest, ObjectKind, Table, DIALECTS, LOGICAL_TYPES,
+    REFERENTIAL_ACTIONS, TRIGGER_EVENTS, TRIGGER_TIMINGS,
 };
 use crate::project::Locator;
 
@@ -106,19 +107,18 @@ pub(crate) fn validate(m: &Manifest, loc: &Locator) -> Vec<Diagnostic> {
     let mut toml_path = vec!["groups"];
     walk_groups(&mut cx, &m.groups, &mut toml_path, &mut group_ids);
 
+    check_object_ids_unique(&mut cx, m);
+    check_other_objects(&mut cx, m, &group_ids);
+
     for (tid, table) in &m.tables {
         let t = ["tables", tid.as_str()];
-        cx.check_id(tid, &t);
-        if let Some(g) = &table.group {
-            if !group_ids.contains(g.as_str()) {
-                cx.error(
-                    code::UNKNOWN_GROUP,
-                    format!("table `{tid}` is in group `{g}`, which does not exist"),
-                    &["tables", tid, "group"],
-                    tid,
-                );
-            }
-        }
+        check_object_head(
+            &mut cx,
+            ObjectKind::Table,
+            tid,
+            table.group.as_deref(),
+            &group_ids,
+        );
         check_field_list(
             &mut cx,
             table,
@@ -130,11 +130,181 @@ pub(crate) fn validate(m: &Manifest, loc: &Locator) -> Vec<Diagnostic> {
         cx.unknown_keys(&table.extra, &t, tid);
 
         for (fid, field) in &table.fields {
-            check_field(&mut cx, tid, table, fid, field);
+            check_field(&mut cx, m, tid, table, fid, field);
         }
         check_constraints(&mut cx, m, tid, table);
     }
     cx.out
+}
+
+/// What every Object kind shares: a valid Id and an existing Group.
+fn check_object_head(
+    cx: &mut Ctx,
+    kind: ObjectKind,
+    id: &str,
+    group: Option<&str>,
+    group_ids: &HashSet<&str>,
+) {
+    cx.check_id(id, &[kind.section(), id]);
+    if let Some(g) = group.filter(|g| !group_ids.contains(g)) {
+        cx.error(
+            code::UNKNOWN_GROUP,
+            format!(
+                "{} `{id}` is in group `{g}`, which does not exist",
+                kind.as_str()
+            ),
+            &[kind.section(), id, "group"],
+            id,
+        );
+    }
+}
+
+/// Object Ids share one namespace across kinds; the later definition (in kind
+/// order, then file order) is the one reported.
+fn check_object_ids_unique(cx: &mut Ctx, m: &Manifest) {
+    let mut first: HashMap<&str, ObjectKind> = HashMap::new();
+    for (id, kind) in m.objects() {
+        if let Some(earlier) = first.get(id) {
+            cx.error(
+                code::DUPLICATE_OBJECT_ID,
+                format!(
+                    "Id `{id}` is already used by a {}; Object Ids are unique across the whole Project",
+                    earlier.as_str()
+                ),
+                &[kind.section(), id],
+                id,
+            );
+        } else {
+            first.insert(id, kind);
+        }
+    }
+}
+
+fn check_other_objects(cx: &mut Ctx, m: &Manifest, group_ids: &HashSet<&str>) {
+    for (id, v) in &m.views {
+        check_object_head(cx, ObjectKind::View, id, v.group.as_deref(), group_ids);
+        for dep in &v.depends_on {
+            let known = dep != id && m.objects().iter().any(|(oid, _)| oid == dep);
+            if !known {
+                let why = if dep == id {
+                    "a view cannot depend on itself"
+                } else {
+                    "it is not an Object"
+                };
+                cx.error(
+                    code::UNKNOWN_VIEW_DEPENDENCY,
+                    format!("view `{id}` depends on `{dep}`: {why}"),
+                    &["views", id, "depends_on"],
+                    id,
+                );
+            }
+        }
+        cx.unknown_keys(&v.extra, &["views", id], id);
+    }
+    for (id, p) in &m.procedures {
+        check_object_head(cx, ObjectKind::Procedure, id, p.group.as_deref(), group_ids);
+        cx.unknown_keys(&p.extra, &["procedures", id], id);
+    }
+    for (id, t) in &m.triggers {
+        check_object_head(cx, ObjectKind::Trigger, id, t.group.as_deref(), group_ids);
+        if !m.tables.contains_key(&t.table) {
+            cx.error(
+                code::UNKNOWN_TRIGGER_TABLE,
+                format!(
+                    "trigger `{id}` is on table `{}`, which does not exist",
+                    t.table
+                ),
+                &["triggers", id, "table"],
+                id,
+            );
+        }
+        if let Some(timing) = t
+            .timing
+            .as_ref()
+            .filter(|x| !TRIGGER_TIMINGS.contains(&x.as_str()))
+        {
+            cx.error(
+                code::INVALID_ATTRIBUTE,
+                format!(
+                    "`{timing}` is not a trigger timing (one of {})",
+                    TRIGGER_TIMINGS.join(", ")
+                ),
+                &["triggers", id, "timing"],
+                id,
+            );
+        }
+        let mut seen = HashSet::new();
+        for e in &t.events {
+            let msg = if !TRIGGER_EVENTS.contains(&e.as_str()) {
+                Some(format!(
+                    "`{e}` is not a trigger event (one of {})",
+                    TRIGGER_EVENTS.join(", ")
+                ))
+            } else if !seen.insert(e) {
+                Some(format!("trigger event `{e}` is listed more than once"))
+            } else {
+                None
+            };
+            if let Some(msg) = msg {
+                cx.error(
+                    code::INVALID_ATTRIBUTE,
+                    msg,
+                    &["triggers", id, "events"],
+                    id,
+                );
+            }
+        }
+        cx.unknown_keys(&t.extra, &["triggers", id], id);
+    }
+    for (id, s) in &m.sequences {
+        check_object_head(cx, ObjectKind::Sequence, id, s.group.as_deref(), group_ids);
+        if s.increment == Some(0) {
+            cx.error(
+                code::INVALID_ATTRIBUTE,
+                "`increment` cannot be 0".into(),
+                &["sequences", id, "increment"],
+                id,
+            );
+        }
+        if let (Some(lo), Some(hi)) = (s.min_value, s.max_value) {
+            if lo > hi {
+                cx.error(
+                    code::INVALID_ATTRIBUTE,
+                    format!("`min_value` ({lo}) cannot exceed `max_value` ({hi})"),
+                    &["sequences", id, "min_value"],
+                    id,
+                );
+            }
+        }
+        cx.unknown_keys(&s.extra, &["sequences", id], id);
+    }
+    for (id, e) in &m.enums {
+        check_object_head(cx, ObjectKind::Enum, id, e.group.as_deref(), group_ids);
+        cx.unknown_keys(&e.extra, &["enums", id], id);
+        if e.values.is_empty() {
+            cx.error(
+                code::INVALID_ATTRIBUTE,
+                format!("enum `{id}` has no values"),
+                &["enums", id],
+                id,
+            );
+        }
+        let mut stored = HashSet::new();
+        for (vid, v) in &e.values {
+            let path = format!("{id}.{vid}");
+            cx.check_id(vid, &["enums", id, "values", vid]);
+            let db_value = v.value.as_deref().unwrap_or(vid);
+            if !stored.insert(db_value) {
+                cx.error(
+                    code::INVALID_ATTRIBUTE,
+                    format!("enum `{id}` stores `{db_value}` for more than one value"),
+                    &["enums", id, "values", vid],
+                    &path,
+                );
+            }
+            cx.unknown_keys(&v.extra, &["enums", id, "values", vid], &path);
+        }
+    }
 }
 
 /// Each Field Id in `list` must exist on `table` and appear once.
@@ -189,7 +359,7 @@ fn check_key_fields(
     check_field_list(cx, table, list, what, toml, id);
 }
 
-fn check_field(cx: &mut Ctx, tid: &str, table: &Table, fid: &str, f: &Field) {
+fn check_field(cx: &mut Ctx, m: &Manifest, tid: &str, table: &Table, fid: &str, f: &Field) {
     let path = format!("{tid}.{fid}");
     let base = ["tables", tid, "fields", fid];
     cx.check_id(fid, &base);
@@ -203,7 +373,8 @@ fn check_field(cx: &mut Ctx, tid: &str, table: &Table, fid: &str, f: &Field) {
         );
     } else {
         let ty = f.ty.as_str();
-        let rules: [(&str, bool, &[&str]); 6] = [
+        let rules: [(&str, bool, &[&str]); 7] = [
+            ("enum", f.enum_ref.is_some(), &["enum"]),
             ("bits", f.bits.is_some(), &["integer", "float"]),
             ("unsigned", f.unsigned.is_some(), &["integer"]),
             ("length", f.length.is_some(), &["string", "binary"]),
@@ -224,6 +395,14 @@ fn check_field(cx: &mut Ctx, tid: &str, table: &Table, fid: &str, f: &Field) {
                 );
             }
         }
+    }
+    if let Some(e) = f.enum_ref.as_ref().filter(|e| !m.enums.contains_key(*e)) {
+        cx.error(
+            code::UNKNOWN_ENUM,
+            format!("field `{fid}` uses enum `{e}`, which does not exist"),
+            &path_with(&base, "enum"),
+            &path,
+        );
     }
     if let Some(b) = f.bits {
         let allowed: &[u32] = if f.ty == "float" {
@@ -342,13 +521,22 @@ fn check_field(cx: &mut Ctx, tid: &str, table: &Table, fid: &str, f: &Field) {
                 &path,
             );
         }
-        if let Some(s) = d.sequence.as_ref().filter(|s| !is_valid_id(s)) {
-            cx.error(
-                code::INVALID_DEFAULT,
-                format!("default sequence `{s}` is not a valid Id"),
-                &dp,
-                &path,
-            );
+        if let Some(s) = d.sequence.as_ref() {
+            if !is_valid_id(s) {
+                cx.error(
+                    code::INVALID_DEFAULT,
+                    format!("default sequence `{s}` is not a valid Id"),
+                    &dp,
+                    &path,
+                );
+            } else if !m.sequences.contains_key(s) {
+                cx.error(
+                    code::UNKNOWN_SEQUENCE,
+                    format!("default sequence `{s}` does not exist"),
+                    &dp,
+                    &path,
+                );
+            }
         }
         if let Some(v) = &d.value {
             if known && !literal_fits(&f.ty, v) {

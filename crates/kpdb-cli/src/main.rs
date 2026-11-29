@@ -3,7 +3,8 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use kpdb_core::diagnostic::code;
-use kpdb_core::view::{FieldView, Listing, Shown};
+use kpdb_core::model::{Literal, ObjectKind};
+use kpdb_core::view::{DefaultView, FieldView, Head, Listing, Shown};
 use kpdb_core::{Diagnostic, Opened, Project, Severity};
 use serde::Serialize;
 
@@ -37,7 +38,13 @@ enum Command {
     /// Check a Project and report Diagnostics.
     Validate(#[command(flatten)] Common),
     /// List the Groups and Objects of a Project.
-    List(#[command(flatten)] Common),
+    List {
+        /// Only list Objects of this kind.
+        #[arg(long, value_parser = ObjectKind::ALL.map(ObjectKind::as_str))]
+        kind: Option<String>,
+        #[command(flatten)]
+        common: Common,
+    },
     /// Show one Object, Group or Field (`table.field`) by Id.
     Show {
         id: String,
@@ -120,11 +127,11 @@ fn main() -> ExitCode {
             }
             exit(if ok { EXIT_OK } else { EXIT_ERRORS })
         }
-        Command::List(common) => {
+        Command::List { kind, common } => {
             let Some((project, _warnings)) = open_clean(&common) else {
                 return exit(EXIT_ERRORS);
             };
-            let listing = project.list();
+            let listing = project.list(kind.as_deref().and_then(ObjectKind::parse));
             if common.json {
                 print_json(listing);
             } else {
@@ -197,6 +204,55 @@ fn nullability(f: &FieldView) -> String {
     s
 }
 
+fn literal(l: &Literal) -> String {
+    match l {
+        Literal::Str(s) => serde_json::to_string(s).expect("string"),
+        Literal::Bool(b) => b.to_string(),
+        Literal::Int(i) => i.to_string(),
+        Literal::Float(f) => f.to_string(),
+    }
+}
+
+fn default_label(d: &DefaultView) -> String {
+    if let Some(v) = &d.value {
+        format!("default value {}", literal(v))
+    } else if let Some(e) = &d.expression {
+        format!("default expression {e}")
+    } else if let Some(s) = &d.sequence {
+        format!("default sequence {s}")
+    } else {
+        "default (empty)".into()
+    }
+}
+
+/// The attributes a Field line shows after its type and nullability.
+fn field_extras(f: &FieldView) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(d) = &f.default {
+        out.push(default_label(d));
+    }
+    for (dialect, native) in &f.native {
+        out.push(format!("native {dialect}={native}"));
+    }
+    out
+}
+
+fn print_head(h: &Head) {
+    println!("{} {}", h.kind, h.id);
+    println!("  display name: {}", h.display_name);
+    println!("  db name: {}", h.db_name);
+    println!("  group: {}", h.group.as_deref().unwrap_or("(root)"));
+    if let Some(c) = &h.comment {
+        println!("  comment: {c}");
+    }
+}
+
+fn print_definition(d: &Option<String>) {
+    if let Some(d) = d {
+        println!("  definition: {d}");
+    }
+}
+
 fn print_shown(s: &Shown) {
     match s {
         Shown::Table(t) => {
@@ -210,19 +266,114 @@ fn print_shown(s: &Shown) {
             println!("  primary key: {}", t.primary_key.join(", "));
             println!("  fields:");
             for f in &t.fields {
-                println!("    {}  {}  {}", f.id, f.type_label(), nullability(f));
+                let mut line = format!("    {}  {}  {}", f.id, f.type_label(), nullability(f));
+                for extra in field_extras(f) {
+                    line.push_str("  ");
+                    line.push_str(&extra);
+                }
+                println!("{line}");
+            }
+            if !t.unique.is_empty() {
+                println!("  unique:");
+                for u in &t.unique {
+                    let db = u
+                        .db_name
+                        .as_ref()
+                        .map_or(String::new(), |d| format!("  db_name={d}"));
+                    println!("    {}  ({}){db}", u.id, u.fields.join(", "));
+                }
+            }
+            if !t.indexes.is_empty() {
+                println!("  indexes:");
+                for ix in &t.indexes {
+                    let unique = if ix.unique { "  unique" } else { "" };
+                    let db = ix
+                        .db_name
+                        .as_ref()
+                        .map_or(String::new(), |d| format!("  db_name={d}"));
+                    println!("    {}  ({}){unique}{db}", ix.id, ix.fields.join(", "));
+                }
+            }
+            if !t.checks.is_empty() {
+                println!("  checks:");
+                for c in &t.checks {
+                    let db = c
+                        .db_name
+                        .as_ref()
+                        .map_or(String::new(), |d| format!("  db_name={d}"));
+                    println!("    {}  {}{db}", c.id, c.expression);
+                }
             }
             if !t.foreign_keys.is_empty() {
                 println!("  foreign keys:");
                 for k in &t.foreign_keys {
-                    println!(
-                        "    {}  ({}) -> {}({})",
-                        k.id,
-                        k.fields.join(", "),
-                        k.references,
-                        k.references_fields.join(", ")
-                    );
+                    let target = if k.references_fields.is_empty() {
+                        k.references.clone()
+                    } else {
+                        format!("{}({})", k.references, k.references_fields.join(", "))
+                    };
+                    let mut line = format!("    {}  ({}) -> {target}", k.id, k.fields.join(", "));
+                    if let Some(a) = &k.on_delete {
+                        line.push_str(&format!("  on_delete={a}"));
+                    }
+                    if let Some(a) = &k.on_update {
+                        line.push_str(&format!("  on_update={a}"));
+                    }
+                    if let Some(d) = &k.db_name {
+                        line.push_str(&format!("  db_name={d}"));
+                    }
+                    println!("{line}");
                 }
+            }
+        }
+        Shown::View(v) => {
+            print_head(&v.head);
+            println!("  depends on: {}", v.depends_on.join(", "));
+            print_definition(&v.definition);
+        }
+        Shown::Procedure(p) => {
+            print_head(&p.head);
+            print_definition(&p.definition);
+        }
+        Shown::Trigger(t) => {
+            print_head(&t.head);
+            println!("  table: {}", t.table);
+            if let Some(timing) = &t.timing {
+                println!("  timing: {timing}");
+            }
+            println!("  events: {}", t.events.join(", "));
+            print_definition(&t.definition);
+        }
+        Shown::Sequence(s) => {
+            print_head(&s.head);
+            if let Some(v) = s.start {
+                println!("  start: {v}");
+            }
+            if let Some(v) = s.increment {
+                println!("  increment: {v}");
+            }
+            if let Some(v) = s.min_value {
+                println!("  min value: {v}");
+            }
+            if let Some(v) = s.max_value {
+                println!("  max value: {v}");
+            }
+            if let Some(v) = s.cycle {
+                println!("  cycle: {v}");
+            }
+        }
+        Shown::Enum(e) => {
+            print_head(&e.head);
+            println!("  values:");
+            for v in &e.values {
+                let mut line = format!("    {}  value={}", v.id, v.value);
+                if let Some(d) = &v.display_name {
+                    line.push_str(&format!("  display={d}"));
+                }
+                if let Some(c) = &v.comment {
+                    line.push_str(&format!("  comment={c}"));
+                }
+                println!("{line}");
             }
         }
         Shown::Group(g) => {
@@ -239,6 +390,9 @@ fn print_shown(s: &Shown) {
             println!("field {}", f.id);
             println!("  type: {}", f.field.type_label());
             println!("  {}", nullability(&f.field));
+            for extra in field_extras(&f.field) {
+                println!("  {extra}");
+            }
         }
     }
 }

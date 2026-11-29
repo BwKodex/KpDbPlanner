@@ -1,0 +1,15 @@
+table customer
+  display name: customer
+  db name: customer
+  group: billing
+  primary key: id
+  fields:
+    id  integer(bits=64)  not null  default sequence customer_no
+    status  enum<customer_status>  not null  default value "active"  native postgresql=customer_status
+    email  string(length=255)  not null
+  unique:
+    uq_email  (email)  db_name=uq_customer_email
+  indexes:
+    ix_status  (status, email)  unique
+  checks:
+    ck_email  email <> ''

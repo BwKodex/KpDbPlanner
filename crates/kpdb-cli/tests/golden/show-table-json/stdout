@@ -30,5 +30,8 @@
       "identity": false
     }
   ],
+  "unique": [],
+  "indexes": [],
+  "checks": [],
   "foreign_keys": []
 }

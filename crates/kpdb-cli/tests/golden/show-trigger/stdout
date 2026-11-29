@@ -1,0 +1,8 @@
+trigger invoice_audit
+  display name: invoice_audit
+  db name: invoice_audit
+  group: billing
+  table: invoice
+  timing: after
+  events: insert, update
+  definition: insert into audit values (new.id)
