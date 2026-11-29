@@ -7,7 +7,17 @@ export type SceneNode = { id: string,
 /**
  * `group` or an Object kind.
  */
-kind: string, parent: string | null, label: string, x: number, y: number, w: number, h: number, collapsed: boolean, 
+kind: string, parent: string | null, label: string, x: number, y: number, w: number, h: number, 
+/**
+ * The anchor in canvas coordinates. For a Group it can differ from the
+ * drawn top-left (ADR 0006); for other Objects it equals `x`, `y`.
+ */
+anchor_x: number, anchor_y: number, 
+/**
+ * The anchor relative to the parent Group's anchor: the coordinates
+ * `move_node` takes, so a drag sends `rel + delta`.
+ */
+rel_x: number, rel_y: number, collapsed: boolean, 
 /**
  * Groups: how many Tables sit anywhere inside (for the badge and tile).
  */

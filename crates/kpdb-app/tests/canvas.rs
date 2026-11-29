@@ -1,0 +1,123 @@
+//! Canvas interaction commands (ticket #30): the scene carries what dragging
+//! and drawing need, and collapse / hide / move write the expected Layout
+//! entries and undo cleanly. Driven through [`AppCore`] like the IPC handlers.
+
+use std::path::{Path, PathBuf};
+
+use kpdb_app::{AppCore, Scene, SceneNode, ThemeName};
+use kpdb_bench::Shape;
+
+fn fixture(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("kpdb-canvas-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    kpdb_bench::generate(&Shape::small(false), &dir).unwrap();
+    dir
+}
+
+fn open(name: &str) -> (AppCore, PathBuf) {
+    let dir = fixture(name);
+    let app = AppCore::new();
+    app.open_project(Path::new(&dir)).expect("opens");
+    (app, dir)
+}
+
+fn scene(app: &AppCore) -> Scene {
+    app.scene(ThemeName::Light).unwrap()
+}
+
+fn node(s: &Scene, id: &str) -> SceneNode {
+    s.nodes.iter().find(|n| n.id == id).unwrap().clone()
+}
+
+#[test]
+fn scene_nodes_carry_their_anchor_so_the_canvas_can_drag_relative_to_the_parent() {
+    let (app, _dir) = open("anchor");
+    let s = scene(&app);
+    let (g, sub, t) = (node(&s, "g00"), node(&s, "g00_s0"), node(&s, "t0000"));
+    assert_eq!(t.anchor_x - sub.anchor_x, t.rel_x);
+    assert_eq!(t.anchor_y - sub.anchor_y, t.rel_y);
+    assert_eq!(sub.anchor_x - g.anchor_x, sub.rel_x);
+    assert_eq!((t.anchor_x, t.anchor_y), (t.x, t.y), "a Table's anchor is its top-left");
+    // moving to the same relative spot changes nothing on screen
+    app.move_node("t0000", t.rel_x as i64, t.rel_y as i64, false)
+        .unwrap();
+    let n = node(&scene(&app), "t0000");
+    assert_eq!((n.x, n.y), (t.x, t.y));
+}
+
+#[test]
+fn dragging_a_group_header_moves_all_contents_by_one_layout_entry() {
+    let (app, dir) = open("groupdrag");
+    let before = scene(&app);
+    let g = node(&before, "g00");
+    let (rx, ry) = (g.rel_x as i64, g.rel_y as i64);
+    let file = dir.join("layouts/main.toml");
+    let text0 = std::fs::read_to_string(&file).unwrap();
+    for step in 1..=3 {
+        app.move_node("g00", rx + 8 * step, ry + 16 * step, true)
+            .unwrap();
+    }
+    app.save().unwrap();
+    let text1 = std::fs::read_to_string(&file).unwrap();
+    let changed = text0
+        .lines()
+        .zip(text1.lines())
+        .filter(|(a, b)| a != b)
+        .count();
+    assert_eq!(text0.lines().count(), text1.lines().count());
+    assert!(changed <= 2, "x and y of one entry only, got {changed}");
+    let after = scene(&app);
+    // auto-placed Objects (views, ...) follow the packed bounds; only stored positions are compared
+    for n in before.nodes.iter().filter(|n| n.kind == "group" || n.kind == "table") {
+        let a = node(&after, &n.id);
+        let inside = n.id.starts_with("g00") || is_inside(&before, n, "g00");
+        let want = if inside { (24.0, 48.0) } else { (0.0, 0.0) };
+        assert_eq!((a.x - n.x, a.y - n.y), want, "{}", n.id);
+    }
+    app.undo().unwrap();
+    assert_eq!(node(&scene(&app), "t0000").x, node(&before, "t0000").x);
+}
+
+#[test]
+fn hiding_a_group_removes_it_lists_it_for_unhiding_and_is_undoable() {
+    let (app, dir) = open("hide");
+    let ev = app.set_hidden(&["g01"], true).unwrap();
+    assert_eq!(ev.changed_ids, vec!["g01".to_string()]);
+    let s = scene(&app);
+    assert!(!s.nodes.iter().any(|n| n.id == "g01" || n.id == "g01_s0"));
+    assert_eq!(s.hidden.len(), 1, "only the hidden Group itself is listed");
+    assert_eq!(
+        (s.hidden[0].id.as_str(), s.hidden[0].kind.as_str()),
+        ("g01", "group")
+    );
+    assert!(!s.hidden[0].label.is_empty());
+    app.save().unwrap();
+    let text = std::fs::read_to_string(dir.join("layouts/main.toml")).unwrap();
+    assert!(text.contains("hidden = true"));
+    // unhide is a command too, and undo also restores
+    app.set_hidden(&["g01"], false).unwrap();
+    let s = scene(&app);
+    assert!(s.nodes.iter().any(|n| n.id == "g01") && s.hidden.is_empty());
+    app.undo().unwrap();
+    assert_eq!(scene(&app).hidden.len(), 1);
+    app.undo().unwrap();
+    assert!(scene(&app).hidden.is_empty());
+}
+
+#[test]
+fn hiding_an_unknown_id_is_refused() {
+    let (app, _dir) = open("hide-unknown");
+    assert!(app.set_hidden(&["nope"], true).is_err());
+}
+
+fn is_inside(s: &Scene, n: &SceneNode, group: &str) -> bool {
+    let mut up = n.parent.clone();
+    while let Some(p) = up {
+        if p == group {
+            return true;
+        }
+        up = node(s, &p).parent;
+    }
+    false
+}

@@ -30,6 +30,7 @@ pub fn typescript_files() -> Vec<(String, String)> {
         DiagnosticDto,
         ChangeEvent,
         CommandError,
+        crate::canvas_dto::HiddenItem,
     ]
 }
 
@@ -99,6 +100,14 @@ pub struct SceneNode {
     pub y: f64,
     pub w: f64,
     pub h: f64,
+    /// The anchor in canvas coordinates. For a Group it can differ from the
+    /// drawn top-left (ADR 0006); for other Objects it equals `x`, `y`.
+    pub anchor_x: f64,
+    pub anchor_y: f64,
+    /// The anchor relative to the parent Group's anchor: the coordinates
+    /// `move_node` takes, so a drag sends `rel + delta`.
+    pub rel_x: f64,
+    pub rel_y: f64,
     pub collapsed: bool,
     /// Groups: how many Tables sit anywhere inside (for the badge and tile).
     pub table_count: Option<u32>,
@@ -115,6 +124,8 @@ pub struct Scene {
     pub nodes: Vec<SceneNode>,
     /// The label colour for the theme, `#rrggbb`.
     pub label_color: String,
+    /// Groups and Objects the Layout hides, for the unhide list.
+    pub hidden: Vec<crate::canvas_dto::HiddenItem>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]

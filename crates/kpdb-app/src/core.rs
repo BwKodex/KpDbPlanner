@@ -166,6 +166,10 @@ fn scene(s: &Session, theme: ThemeName) -> Scene {
                 y: n.rect.y as f64,
                 w: n.rect.w as f64,
                 h: n.rect.h as f64,
+                anchor_x: n.abs_x as f64,
+                anchor_y: n.abs_y as f64,
+                rel_x: n.x as f64,
+                rel_y: n.y as f64,
                 collapsed: n.collapsed,
                 table_count: is_group
                     .then(|| table_counts.get(n.id.as_str()).copied().unwrap_or(0)),
@@ -177,6 +181,7 @@ fn scene(s: &Session, theme: ThemeName) -> Scene {
         layout: resolved.layout.clone(),
         nodes,
         label_color: core_theme.label().to_hex(),
+        hidden: crate::canvas::hidden_items(&resolved, &names),
     }
 }
 
@@ -254,12 +259,12 @@ impl AppCore {
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, Option<Session>> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Option<Session>> {
         self.session.lock().unwrap_or_else(|p| p.into_inner())
     }
 
     /// Run `f` on the open Session.
-    fn with<T>(&self, f: impl FnOnce(&mut Session) -> T) -> Result<T, CommandError> {
+    pub(crate) fn with<T>(&self, f: impl FnOnce(&mut Session) -> T) -> Result<T, CommandError> {
         match self.lock().as_mut() {
             Some(s) => Ok(f(s)),
             None => Err(error(NO_PROJECT, "no Project is open")),
@@ -286,7 +291,7 @@ impl AppCore {
     }
 
     /// The Layout that edits go to: the active one, else a new `default`.
-    fn edit_layout(s: &mut Session) -> String {
+    pub(crate) fn edit_layout(s: &mut Session) -> String {
         match s.active_layout() {
             Some(l) => l.to_string(),
             None => {
@@ -296,7 +301,7 @@ impl AppCore {
         }
     }
 
-    fn event(&self, s: &Session, changed_ids: Vec<String>, reset: bool) -> ChangeEvent {
+    pub(crate) fn event(&self, s: &Session, changed_ids: Vec<String>, reset: bool) -> ChangeEvent {
         ChangeEvent {
             revision: self.revision.fetch_add(1, Ordering::SeqCst) + 1,
             changed_ids,
@@ -305,7 +310,7 @@ impl AppCore {
         }
     }
 
-    fn rejected(r: Rejected) -> CommandError {
+    pub(crate) fn rejected(r: Rejected) -> CommandError {
         CommandError {
             diagnostics: r.diagnostics.iter().map(dto).collect(),
         }

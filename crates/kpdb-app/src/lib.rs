@@ -24,6 +24,8 @@
 //! The TypeScript types for every payload are generated from [`dto`]; see
 //! `tests/generated_types.rs`.
 
+mod canvas;
+pub mod canvas_dto;
 mod core;
 pub mod dto;
 
@@ -31,4 +33,5 @@ pub mod dto;
 pub mod shell;
 
 pub use crate::core::AppCore;
+pub use canvas_dto::*;
 pub use dto::*;
