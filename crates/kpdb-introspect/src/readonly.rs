@@ -12,6 +12,10 @@ use std::fmt;
 pub enum Engine {
     Postgres,
     Sqlite,
+    /// MySQL and MariaDB.
+    Mysql,
+    /// SQL Server (T-SQL).
+    Mssql,
 }
 
 /// A statement that was refused.
@@ -77,6 +81,61 @@ const FORBIDDEN: &[&str] = &[
     "load_extension",
 ];
 
+/// Words that only matter for one engine (a second list on top of
+/// [`FORBIDDEN`]).
+fn engine_forbidden(engine: Engine) -> &'static [&'static str] {
+    match engine {
+        Engine::Mysql => &[
+            "outfile",
+            "dumpfile",
+            "get_lock",
+            "release_lock",
+            "release_all_locks",
+            "sleep",
+            "benchmark",
+            "load_file",
+            "load",
+            "set",
+            "handler",
+            "flush",
+            "kill",
+            "shutdown",
+            "rename",
+            "optimize",
+            "repair",
+            "install",
+            "uninstall",
+            "reset",
+            "purge",
+        ],
+        Engine::Mssql => &[
+            "exec",
+            "sp_executesql",
+            "xp_cmdshell",
+            "openrowset",
+            "opendatasource",
+            "openquery",
+            "waitfor",
+            "shutdown",
+            "use",
+            "set",
+            "declare",
+            "kill",
+            "bulk",
+            "backup",
+            "restore",
+            "dbcc",
+            "deny",
+            "print",
+            "raiserror",
+            "throw",
+            "reconfigure",
+            "checkpoint",
+        ],
+        Engine::Postgres | Engine::Sqlite => &[],
+    }
+}
+
 /// PRAGMAs that only report (the only ones a SQLite reader may use).
 const SQLITE_PRAGMAS: &[&str] = &[
     "table_info",
@@ -93,17 +152,37 @@ const SQLITE_PRAGMAS: &[&str] = &[
 
 /// The statement with comments removed and every quoted string or
 /// identifier replaced by `''`, so word checks cannot be fooled by text.
-fn code_only(sql: &str) -> Result<String, Refused> {
+fn code_only(engine: Engine, sql: &str) -> Result<String, Refused> {
+    let mysql = engine == Engine::Mysql;
     let cs: Vec<char> = sql.chars().collect();
     let mut out = String::new();
     let mut i = 0;
     while i < cs.len() {
         let c = cs[i];
         match c {
-            '-' if cs.get(i + 1) == Some(&'-') => {
+            // MySQL: `--` starts a comment only before whitespace (or the
+            // end); `1--1` is arithmetic, and what follows it is code.
+            '-' if cs.get(i + 1) == Some(&'-')
+                && (!mysql || cs.get(i + 2).is_none_or(|c| c.is_whitespace() || c.is_control())) =>
+            {
                 while i < cs.len() && cs[i] != '\n' {
                     i += 1;
                 }
+            }
+            '#' if mysql => {
+                while i < cs.len() && cs[i] != '\n' {
+                    i += 1;
+                }
+            }
+            // `/*! ... */` and MariaDB's `/*M! ... */` are executed as SQL
+            '/' if mysql
+                && cs.get(i + 1) == Some(&'*')
+                && (cs.get(i + 2) == Some(&'!')
+                    || (cs.get(i + 2) == Some(&'M') && cs.get(i + 3) == Some(&'!'))) =>
+            {
+                return Err(Refused {
+                    reason: "executable comment".into(),
+                });
             }
             '/' if cs.get(i + 1) == Some(&'*') => {
                 i += 2;
@@ -113,11 +192,14 @@ fn code_only(sql: &str) -> Result<String, Refused> {
                 i += 2;
                 out.push(' ');
             }
-            '\'' | '"' | '`' => {
-                let q = c;
+            '\'' | '"' | '`' | '[' if c != '[' || engine == Engine::Mssql => {
+                let q = if c == '[' { ']' } else { c };
                 i += 1;
                 loop {
                     match cs.get(i) {
+                        // MySQL: a backslash escapes the next character
+                        // inside '...' and "..."
+                        Some('\\') if mysql && q != '`' => i += 2,
                         None => {
                             return Err(Refused {
                                 reason: "unterminated quote".into(),
@@ -159,7 +241,7 @@ fn words(code: &str) -> Vec<String> {
 
 /// `Ok` when `sql` is a single read-only statement.
 pub fn check(engine: Engine, sql: &str) -> Result<(), Refused> {
-    let code = code_only(sql)?;
+    let code = code_only(engine, sql)?;
     let code = code.trim();
     let code = code.strip_suffix(';').unwrap_or(code).trim_end();
     if code.contains(';') {
@@ -175,7 +257,7 @@ pub fn check(engine: Engine, sql: &str) -> Result<(), Refused> {
     };
     match (engine, first.as_str()) {
         (_, "select" | "with") => {}
-        (Engine::Postgres, "show") => {}
+        (Engine::Postgres | Engine::Mysql, "show") => {}
         (Engine::Sqlite, "pragma") => {
             if code.contains('=') {
                 return Err(Refused {
@@ -202,7 +284,11 @@ pub fn check(engine: Engine, sql: &str) -> Result<(), Refused> {
     // A leading pragma is already vetted; skip the word list for it (its
     // argument may legitimately be any identifier).
     if first != "pragma" {
-        if let Some(w) = ws.iter().find(|w| FORBIDDEN.contains(&w.as_str())) {
+        let extra = engine_forbidden(engine);
+        if let Some(w) = ws
+            .iter()
+            .find(|w| FORBIDDEN.contains(&w.as_str()) || extra.contains(&w.as_str()))
+        {
             return Err(Refused {
                 reason: format!("`{w}` is not allowed in a read"),
             });
