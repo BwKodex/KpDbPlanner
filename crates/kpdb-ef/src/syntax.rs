@@ -266,6 +266,12 @@ pub fn value_of(n: Node, src: &str) -> Value {
         "real_literal" => {
             let t = text(n, src).replace('_', "");
             let t = t.trim_end_matches(|c: char| "fFdDmM".contains(c));
+            if !t.contains(['.', 'e', 'E']) {
+                // `0m`, `5f`: a whole number
+                if let Ok(i) = t.parse::<i64>() {
+                    return Value::Int(i);
+                }
+            }
             t.parse()
                 .map(Value::Float)
                 .unwrap_or(Value::Other(t.into()))
