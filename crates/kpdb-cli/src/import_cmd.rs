@@ -28,6 +28,14 @@ pub struct ImportArgs {
     /// Plan is applied only with `--yes`.
     #[arg(long, short = 'y')]
     pub yes: bool,
+    /// A live-database Source: the database location (URL, or a SQLite
+    /// file). Otherwise it is looked up in `KPDB_URL_<NAME>`, `KPDB_URL` or
+    /// the `PG*` variables; it is never stored in the manifest.
+    #[arg(long)]
+    pub url: Option<String>,
+    /// A live-database Source: tables read per round (default 500).
+    #[arg(long, hide = true)]
+    pub batch_size: Option<usize>,
     #[command(flatten)]
     pub common: Common,
 }
@@ -98,7 +106,9 @@ pub fn run(args: ImportArgs) -> ExitCode {
         print_diagnostics(session.diagnostics(), json, false);
         return exit(EXIT_ERRORS);
     }
-    let plan = match kpdb_core::import::plan_source(&session, &args.source) {
+    let planned = crate::live::plan(&session, &args)
+        .unwrap_or_else(|| kpdb_core::import::plan_source(&session, &args.source));
+    let plan = match planned {
         Ok(p) => p,
         Err(diags) => {
             print_diagnostics(&diags, json, false);

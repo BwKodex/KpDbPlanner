@@ -1,5 +1,6 @@
 mod django_cmd;
 mod import_cmd;
+mod live;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
