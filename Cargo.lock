@@ -601,6 +601,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "kpdb-core",
+ "kpdb-ef",
  "serde",
  "serde_json",
 ]

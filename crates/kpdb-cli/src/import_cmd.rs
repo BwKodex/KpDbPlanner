@@ -28,6 +28,15 @@ pub struct ImportArgs {
     /// Plan is applied only with `--yes`.
     #[arg(long, short = 'y')]
     pub yes: bool,
+    /// EF sources only: import the SQL script of `dotnet ef migrations
+    /// script` instead of reading the C# code. This builds and RUNS the
+    /// project; a warning is shown and confirmation is required.
+    #[arg(long)]
+    pub run_ef_tools: bool,
+    /// Confirm running the project's code for `--run-ef-tools` without a
+    /// prompt (`--yes` does not).
+    #[arg(long, requires = "run_ef_tools")]
+    pub confirm_run_project_code: bool,
     #[command(flatten)]
     pub common: Common,
 }
@@ -98,7 +107,7 @@ pub fn run(args: ImportArgs) -> ExitCode {
         print_diagnostics(session.diagnostics(), json, false);
         return exit(EXIT_ERRORS);
     }
-    let plan = match kpdb_core::import::plan_source(&session, &args.source) {
+    let plan = match crate::ef_import::plan(&session, &args) {
         Ok(p) => p,
         Err(diags) => {
             print_diagnostics(&diags, json, false);

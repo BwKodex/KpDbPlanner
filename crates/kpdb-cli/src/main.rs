@@ -1,4 +1,5 @@
 mod django_cmd;
+mod ef_import;
 mod import_cmd;
 
 use std::path::PathBuf;
