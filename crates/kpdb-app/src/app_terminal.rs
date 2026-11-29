@@ -10,9 +10,8 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use kpdb_core::command::Session;
 
-use crate::core::{dto, error};
+use crate::core::error;
 use crate::dto::*;
 use crate::settings::Settings;
 use crate::terminal::{current_kpdb_dir, default_shell, TerminalSink, TerminalSpec, Terminals};
@@ -156,31 +155,5 @@ impl AppCore {
             .lock()
             .unwrap_or_else(|p| p.into_inner()) = Some(watcher);
         Ok(())
-    }
-
-    /// React to files having changed on disk. If any file really differs
-    /// from what was loaded or last saved: a Project without unsaved edits
-    /// is re-read (a `reset` event results); with unsaved edits nothing is
-    /// loaded and the user's work stays (saving is still refused with
-    /// `KP1502`, and #32 builds the resolution UI on this).
-    pub fn handle_disk_change(&self) -> Result<DiskChange, CommandError> {
-        self.with(|s: &mut Session| {
-            let files = s.changed_on_disk();
-            if files.is_empty() || s.is_dirty() {
-                return Ok(DiskChange {
-                    files,
-                    reloaded: false,
-                    event: None,
-                });
-            }
-            s.reload().map_err(|d| CommandError {
-                diagnostics: d.iter().map(dto).collect(),
-            })?;
-            Ok(DiskChange {
-                files,
-                reloaded: true,
-                event: Some(self.event(s, Vec::new(), true)),
-            })
-        })?
     }
 }
