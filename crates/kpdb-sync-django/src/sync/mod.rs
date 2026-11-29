@@ -250,7 +250,7 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
     let mut conflicts: Vec<Conflict> = Vec::new();
     let project = session.project();
     let pinned = |id: &str, fid: &str| pinned_of(project, id, fid);
-    let mut patcher = patch::Patcher::new(&files, &project_side.files, &code, &pinned);
+    let mut patcher = patch::Patcher::new(&files, &project_side.files, &code, &project_side.lens, &pinned);
     for id in ids {
         let b = old_baseline.objects.get(id);
         let p = project_side.lens.objects.get(id).map(|o| &o.state);

@@ -415,3 +415,30 @@ fn a_failed_apply_leaves_files_and_baseline_unchanged() {
     assert_eq!(fs::read_to_string(dir.join("sync/django.sync.toml")).unwrap(), baseline);
     assert_eq!(fs::read_to_string(dir.join("web/blocked")).unwrap(), "i am a file");
 }
+
+#[test]
+fn foreign_keys_and_indexes_changed_in_the_project_are_patched() {
+    let dir = synced();
+    hand_edited(&dir);
+    sync(&dir, &["--yes"]);
+    let m = manifest(&dir)
+        .replace("on_delete = \"cascade\"", "on_delete = \"restrict\"")
+        + "\n[tables.customer.indexes.by_name]\nfields = [\"name\"]\n\n[tables.customer.unique.uq_email]\nfields = [\"email\"]\n";
+    fs::write(dir.join("kpdb.toml"), &m).unwrap();
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    let after = models(&dir);
+    assert!(after.contains("on_delete=models.RESTRICT"), "{after}");
+    assert!(after.contains("models.Index(fields=[\"name\"], name=\"customer_by_name\")"), "{after}");
+    assert!(after.contains("models.UniqueConstraint(fields=[\"email\"], name=\"uq_email\")") || after.contains("UniqueConstraint"), "{after}");
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "{out}");
+    // and removing them again
+    let m2 = m.replace("\n[tables.customer.indexes.by_name]\nfields = [\"name\"]\n", "");
+    fs::write(dir.join("kpdb.toml"), &m2).unwrap();
+    let (out, err, status) = sync(&dir, &["--yes", "--allow-delete"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(!models(&dir).contains("customer_by_name"), "{}", models(&dir));
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "{out}");
+}

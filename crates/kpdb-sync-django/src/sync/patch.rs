@@ -40,7 +40,11 @@ fn governs(attr: &str) -> Option<(&'static [&'static str], bool)> {
 struct FieldPatch {
     keys: BTreeSet<&'static str>,
     class: bool,
+    /// The foreign key changed: class, target and relation arguments too.
+    relation: bool,
 }
+
+const RELATION_KWARGS: &[&str] = &["on_delete", "to_field", "related_name", "db_column"];
 
 /// What the Project pins for a Field in the code (the `x-django` slot).
 #[derive(Default, Clone)]
@@ -55,6 +59,7 @@ pub(crate) struct Patcher<'a> {
     gen: &'a [PyFile],
     gen_idx: Vec<Vec<Class>>,
     code: &'a Lens,
+    project: &'a Lens,
     pub edits: Vec<Vec<TextEdit>>,
     pub changes: Vec<CodeChange>,
     pub diagnostics: Vec<Diagnostic>,
@@ -69,6 +74,7 @@ impl<'a> Patcher<'a> {
         files: &'a [PyFile],
         gen: &'a [PyFile],
         code: &'a Lens,
+        project: &'a Lens,
         pinned: &'a dyn Fn(&str, &str) -> Pinned,
     ) -> Self {
         Patcher {
@@ -77,6 +83,7 @@ impl<'a> Patcher<'a> {
             gen,
             gen_idx: gen.iter().map(|f| pyedit::index(&f.text)).collect(),
             code,
+            project,
             edits: vec![Vec::new(); files.len()],
             changes: Vec::new(),
             diagnostics: Vec::new(),
@@ -288,6 +295,86 @@ impl<'a> Patcher<'a> {
         Some(())
     }
 
+    /// Add, change or remove one entry of `Meta.indexes` / `constraints`,
+    /// found by its `name=`. Entries without a name cannot be addressed.
+    fn meta_item(&mut self, id: &str, e: &Edit, element: &str) -> bool {
+        let (add, remove) = (
+            matches!(e, Edit::AddElement { .. }),
+            matches!(e, Edit::RemoveElement { .. }),
+        );
+        let lens = if remove { self.code } else { self.project };
+        let name = lens
+            .objects
+            .get(id)
+            .and_then(|o| o.state.elements.get(element))
+            .and_then(|a| match a.get("db_name") {
+                Some(kpdb_core::merge::Val::Str(s)) => Some(s.clone()),
+                _ => None,
+            });
+        let (Some(name), Some((fi, ci)), Some((gfi, gci))) = (name, self.code_class(id), self.gen_class(id)) else {
+            self.not_patched(id, format!("{}: the constraint has no name to find it by", e.describe()));
+            return false;
+        };
+        let (code, gen) = (&self.files[fi].text, &self.gen[gfi].text);
+        let class = &self.code_idx[fi][ci];
+        let find = |m: &Option<pyedit::Meta>| {
+            m.as_ref().and_then(|m| {
+                m.assigns.iter().find_map(|a| {
+                    a.items.iter().position(|i| i.name.as_deref() == Some(name.as_str())).map(|k| (a.clone(), k))
+                })
+            })
+        };
+        let have = find(&class.meta);
+        let want = find(&self.gen_idx[gfi][gci].meta);
+        let edit = match (have, want) {
+            (Some((a, k)), None) if remove => {
+                if a.items.len() == 1 {
+                    TextEdit { range: a.lines.clone(), text: String::new() }
+                } else if k + 1 < a.items.len() {
+                    TextEdit { range: a.items[k].range.start..a.items[k + 1].range.start, text: String::new() }
+                } else {
+                    TextEdit { range: a.items[k - 1].range.end..a.items[k].range.end, text: String::new() }
+                }
+            }
+            (Some((a, k)), Some((ga, gk))) if !add && !remove => {
+                let text = gen[ga.items[gk].range.clone()].to_string();
+                if code[a.items[k].range.clone()] == text {
+                    return false;
+                }
+                TextEdit { range: a.items[k].range.clone(), text }
+            }
+            (None, Some((ga, gk))) if add => {
+                let text = gen[ga.items[gk].range.clone()].to_string();
+                match class.meta.as_ref().and_then(|m| m.assigns.iter().find(|x| x.key == ga.key)) {
+                    Some(a) => match a.items.last() {
+                        Some(last) => TextEdit { range: last.range.end..last.range.end, text: format!(", {text}") },
+                        None => match a.list {
+                            Some((open, _)) => TextEdit { range: open..open, text },
+                            None => return false,
+                        },
+                    },
+                    None => match &class.meta {
+                        Some(m) => {
+                            let at = m.append_at;
+                            TextEdit { range: at..at, text: format!("{}{} = [{text}]\n", m.indent, ga.key) }
+                        }
+                        None => {
+                            let at = class.lines.end;
+                            let i = &class.indent;
+                            TextEdit { range: at..at, text: format!("\n{i}class Meta:\n{i}{i}{} = [{text}]\n", ga.key) }
+                        }
+                    },
+                }
+            }
+            _ => {
+                self.not_patched(id, format!("{}: the constraint was not found in the code", e.describe()));
+                return false;
+            }
+        };
+        self.edits[fi].push(edit);
+        true
+    }
+
     /// Make the docstring say what the generated model's does.
     fn docstring(&mut self, id: &str) -> Option<()> {
         let (fi, ci) = self.code_class(id)?;
@@ -338,6 +425,40 @@ impl<'a> Patcher<'a> {
                             self.note(id, fi, e);
                         }
                         None => self.not_patched(id, format!("{} has no counterpart in a model", e.describe())),
+                    }
+                }
+                Edit::Set { element, .. } | Edit::AddElement { element, .. } | Edit::RemoveElement { element }
+                    if element.starts_with("fk:") =>
+                {
+                    let from_code = matches!(e, Edit::RemoveElement { .. });
+                    let lens = if from_code { self.code } else { self.project };
+                    let col = lens
+                        .objects
+                        .get(id)
+                        .and_then(|o| o.state.elements.get(element))
+                        .and_then(|a| match a.get("fields") {
+                            Some(kpdb_core::merge::Val::List(l)) => l.first().cloned(),
+                            _ => None,
+                        });
+                    match col {
+                        Some(fid) => {
+                            let p = self
+                                .fields
+                                .entry((self.files[fi].path.clone(), ci, 0, fid))
+                                .or_default();
+                            p.relation = true;
+                            self.note(id, fi, e);
+                        }
+                        None => self.not_patched(id, format!("{}: foreign key column not found", e.describe())),
+                    }
+                }
+                Edit::Set { element, .. } | Edit::AddElement { element, .. } | Edit::RemoveElement { element }
+                    if element.starts_with("index:")
+                        || element.starts_with("unique:")
+                        || element.starts_with("check:") =>
+                {
+                    if self.meta_item(id, e, element) {
+                        self.note(id, fi, e);
                     }
                 }
                 Edit::Set { element, attr, .. } if element.is_empty() && attr == "db_name" => {
@@ -427,19 +548,36 @@ impl<'a> Patcher<'a> {
             .find(|f| f.marker.as_deref() == Some(marker.as_str()))?;
         let pinned = (self.pinned)(id, fid);
         let (code_src, gen_src) = (&self.files[fi].text, &self.gen[gfi].text);
-        let relation = matches!(
-            &code_src[code_field.call.func_tail.clone()],
-            "ForeignKey" | "OneToOneField"
-        );
+        let relation = !patch.relation
+            && matches!(
+                &code_src[code_field.call.func_tail.clone()],
+                "ForeignKey" | "OneToOneField"
+            );
         let mut ops = CallOps::default();
-        if patch.class && !pinned.class && !relation {
+        if patch.relation {
+            let (ours, theirs) = (code_field.call.positional(), gen_field.call.positional());
+            match (ours.first(), theirs.first()) {
+                (Some(a), Some(b)) if code_src[a.range.clone()] != gen_src[b.range.clone()] => {
+                    ops.set.push((a.range.clone(), gen_src[b.range.clone()].to_string()));
+                }
+                (Some(a), None) => ops.remove.push(a.range.clone()),
+                (None, Some(b)) => ops.first = Some(gen_src[b.range.clone()].to_string()),
+                _ => {}
+            }
+        }
+        if (patch.class || patch.relation) && !pinned.class && !relation {
             let want = &gen_src[gen_field.call.func_tail.clone()];
             if want != &code_src[code_field.call.func_tail.clone()] {
                 ops.class = Some(want.to_string());
             }
         }
-        for key in &patch.keys {
-            if pinned.kwargs.contains(*key) || (relation && TYPE_KWARGS.contains(key)) {
+        let mut keys: Vec<&str> = patch.keys.iter().copied().collect();
+        if patch.relation {
+            keys.extend(RELATION_KWARGS);
+            keys.extend(TYPE_KWARGS);
+        }
+        for key in keys {
+            if pinned.kwargs.contains(key) || (relation && TYPE_KWARGS.contains(&key)) {
                 continue;
             }
             let ours = code_field.call.kwarg(key);
@@ -471,6 +609,8 @@ fn code_field_args(call: &Call, ops: &CallOps) -> Vec<bool> {
 #[derive(Default)]
 struct CallOps {
     class: Option<String>,
+    /// A first positional argument to insert.
+    first: Option<String>,
     set: Vec<(Range<usize>, String)>,
     remove: Vec<Range<usize>>,
     add: Vec<String>,
@@ -512,6 +652,14 @@ impl CallOps {
             };
             out.push(TextEdit { range, text: String::new() });
             i = j + 1;
+        }
+        if let Some(f) = &self.first {
+            let at = call.open;
+            let more = !args.is_empty();
+            out.push(TextEdit {
+                range: at..at,
+                text: if more { format!("{f}, ") } else { f.clone() },
+            });
         }
         if !self.add.is_empty() {
             let kept = removed.iter().any(|r| !r);
