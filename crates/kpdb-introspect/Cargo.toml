@@ -1,0 +1,15 @@
+[package]
+name = "kpdb-introspect"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Live database readers (heavy driver dependencies live here, not in kpdb-core)"
+
+[dependencies]
+kpdb-core = { path = "../kpdb-core" }
+postgres = "0.19"
+rusqlite = { version = "0.37", features = ["bundled"] }
+sqlparser = "0.64.0"
+
+[dev-dependencies]
+tempfile = "3"
