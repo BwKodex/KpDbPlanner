@@ -124,6 +124,13 @@ impl Reader {
             self.amend(file, *line, st);
         }
         self.settle_types();
+        for (file, line, _, st) in &parsed {
+            if let Some(what) = unmodelled_kind(st) {
+                self.unmodelled(file, *line, &what);
+            }
+        }
+        self.diagnostics
+            .sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
         ReadResult {
             model: SourceModel {
                 objects: self.objects,
@@ -189,6 +196,32 @@ impl Reader {
                         max_value,
                         cycle,
                     },
+                });
+                return;
+            }
+            Statement::CreateView(cv) => {
+                let mut depends_on: Vec<QualName> = Vec::new();
+                let schema = self.schema.clone();
+                let _ = sqlparser::ast::visit_relations(&*cv.query, |n| {
+                    let parts: Vec<String> =
+                        n.0.iter().filter_map(|p| p.as_ident()).map(ident).collect();
+                    let q = match parts.as_slice() {
+                        [x] => QualName::new(Some(&schema), x),
+                        [.., sc, x] => QualName::new(Some(sc), x),
+                        [] => return std::ops::ControlFlow::<()>::Continue(()),
+                    };
+                    if !depends_on.contains(&q) {
+                        depends_on.push(q);
+                    }
+                    std::ops::ControlFlow::<()>::Continue(())
+                });
+                self.objects.push(SourceObject {
+                    name: self.qual(&cv.name),
+                    comment: None,
+                    body: ObjectBody::View(SourceView {
+                        definition: Some(cv.query.to_string()),
+                        depends_on,
+                    }),
                 });
                 return;
             }
@@ -360,7 +393,7 @@ impl Reader {
         let cname = ident(&c.name);
         let ty_text = c.data_type.to_string();
         let mut col = SourceColumn::new("string");
-        let mapped = map_type(&ty_text);
+        let mut mapped = map_type(&ty_text);
         mapped.apply(&mut col);
         if mapped.unknown {
             // Might be an enum defined later in the files: settled in `finish`.
@@ -393,6 +426,12 @@ impl Reader {
                     table.primary_key = vec![cname.clone()];
                 }
                 ColumnOption::Default(e) => col.default = Some(self.column_default(e)),
+                ColumnOption::Generated {
+                    generation_expr: None,
+                    ..
+                } => {
+                    mapped.serial = true; // GENERATED ... AS IDENTITY
+                }
                 ColumnOption::Unique(u) => {
                     let mut u = u.clone();
                     u.name = u.name.or_else(|| o.name.clone());
@@ -496,6 +535,55 @@ impl Reader {
             _ => {}
         }
     }
+}
+
+/// What a statement is called in the report when the importer does not
+/// handle it; `None` for handled statements and harmless ones (session
+/// settings, transactions, ownership, data).
+fn unmodelled_kind(st: &Statement) -> Option<String> {
+    use AlterTableOperation as Op;
+    match st {
+        Statement::CreateView(_)
+        | Statement::CreateIndex(_)
+        | Statement::Comment { .. }
+        | Statement::CreateSequence { .. } => return None,
+        Statement::CreateType {
+            representation: Some(UserDefinedTypeRepresentation::Enum { .. }),
+            ..
+        } => return None,
+        Statement::CreateTable(ct)
+            if ct.query.is_none() && ct.like.is_none() && ct.partition_of.is_none() =>
+        {
+            return None
+        }
+        Statement::AlterTable(at)
+            if at
+                .operations
+                .iter()
+                .all(|o| matches!(o, Op::AddConstraint { .. } | Op::OwnerTo { .. })) =>
+        {
+            return None
+        }
+        _ => {}
+    }
+    let text = st.to_string();
+    let upper = text.to_uppercase();
+    let first = upper.split_whitespace().next().unwrap_or_default();
+    if matches!(
+        first,
+        "SET" | "SELECT" | "BEGIN" | "COMMIT" | "START" | "COPY" | "RESET" | "ANALYZE" | "VACUUM"
+    ) || upper.contains(" OWNER TO ")
+        || upper.contains(" OWNED BY ")
+        || upper.starts_with("CREATE SCHEMA")
+    {
+        return None;
+    }
+    let words: Vec<&str> = upper
+        .split_whitespace()
+        .take_while(|w| w.chars().all(|c| c.is_ascii_alphabetic()))
+        .take(3)
+        .collect();
+    Some(words.join(" "))
 }
 
 fn action(a: &sqlparser::ast::ReferentialAction) -> String {
@@ -743,7 +831,14 @@ fn split_statements<'a>(file: &'a str, text: &str) -> Vec<Stmt<'a>> {
                     let skip_copy = is_copy_stdin(&stmt);
                     out.push(Stmt { file, base, line: l, text: stmt });
                     if skip_copy {
-                        // data lines until `\.`
+                        // rest of the COPY line, then data lines until `\.`
+                        while i < chars.len() && chars[i] != '\n' {
+                            i += 1;
+                        }
+                        if i < chars.len() {
+                            i += 1;
+                            line += 1;
+                        }
                         while i < chars.len() {
                             let mut end = i;
                             while end < chars.len() && chars[end] != '\n' {
@@ -754,7 +849,7 @@ fn split_statements<'a>(file: &'a str, text: &str) -> Vec<Stmt<'a>> {
                             if end < chars.len() {
                                 line += 1;
                             }
-                            if l.trim_end() == "\\." {
+                            if l.trim() == "\\." {
                                 break;
                             }
                         }
