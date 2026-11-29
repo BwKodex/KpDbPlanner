@@ -5,6 +5,7 @@
 
 mod models;
 mod pyast;
+mod resolve;
 
 use std::collections::BTreeMap;
 
@@ -53,17 +54,6 @@ pub fn read(files: &[PyFile]) -> DjangoRead {
         all.extend(models);
         out.diagnostics.append(&mut d);
     }
-    for m in all {
-        let mut t = SourceTable::default();
-        for c in m.cols {
-            t.columns.insert(c.name, c.column);
-        }
-        t.primary_key = m.primary_key;
-        out.model.objects.push(SourceObject {
-            name: QualName::new(None, &m.table),
-            comment: None,
-            body: ObjectBody::Table(t),
-        });
-    }
+    resolve::build(all, &mut out);
     out
 }

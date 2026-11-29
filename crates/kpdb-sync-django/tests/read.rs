@@ -52,3 +52,62 @@ class Customer(models.Model):
     assert_eq!(credit.default, Some(SourceDefault::Int { value: 0 }));
     assert_eq!(t.columns["active"].default, Some(SourceDefault::Bool { value: true }));
 }
+
+fn fk<'a>(t: &'a SourceTable, col: &str) -> &'a SourceForeignKey {
+    t.foreign_keys
+        .iter()
+        .find(|f| f.columns == [col])
+        .unwrap_or_else(|| panic!("no fk on {col}: {:?}", t.foreign_keys))
+}
+
+#[test]
+fn foreign_keys_become_columns_and_references_with_target_key_type() {
+    let r = read_one(
+        "shop/models.py",
+        r#"
+from django.db import models
+
+class Customer(models.Model):
+    code = models.CharField(max_length=8, primary_key=True)
+
+class Order(models.Model):
+    customer = models.ForeignKey("Customer", on_delete=models.CASCADE)
+    parent = models.ForeignKey("self", null=True, on_delete=models.SET_NULL, db_column="parent_order")
+    owner = models.OneToOneField(Customer, on_delete=models.PROTECT, related_name="+")
+"#,
+    );
+    assert!(r.diagnostics.is_empty(), "{:?}", r.diagnostics);
+    let t = table(&r, "shop_order");
+    let cols: Vec<&str> = t.columns.keys().map(String::as_str).collect();
+    assert_eq!(cols, ["id", "customer_id", "parent_order", "owner_id"]);
+    let c = &t.columns["customer_id"];
+    assert_eq!((c.ty.as_str(), c.length, c.identity), ("string", Some(8), false));
+    let f = fk(t, "customer_id");
+    assert_eq!(f.references, QualName::new(None, "shop_customer"));
+    assert_eq!(f.on_delete.as_deref(), Some("cascade"));
+    let p = fk(t, "parent_order");
+    assert_eq!(p.references, QualName::new(None, "shop_order"));
+    assert_eq!(p.on_delete.as_deref(), Some("set_null"));
+    assert!(t.columns["parent_order"].nullable);
+    // one-to-one: unique, and PROTECT is not a database action
+    assert_eq!(fk(t, "owner_id").on_delete, None);
+    assert!(t.unique.iter().any(|u| u.columns == ["owner_id"]));
+}
+
+#[test]
+fn a_relation_to_an_unknown_model_keeps_the_column_and_is_reported() {
+    let r = read_one(
+        "shop/models.py",
+        r#"
+class Order(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+"#,
+    );
+    let t = table(&r, "shop_order");
+    assert!(t.columns.contains_key("user_id"));
+    assert!(t.foreign_keys.is_empty());
+    assert_eq!(r.diagnostics.len(), 1);
+    let d = &r.diagnostics[0];
+    assert_eq!(d.code, "KP1352");
+    assert_eq!((d.file.as_deref(), d.line), (Some("shop/models.py"), Some(3)));
+}

@@ -14,6 +14,20 @@ pub struct Col {
     pub attr: String,
     pub name: String,
     pub column: SourceColumn,
+    pub fk: Option<Relation>,
+    pub unique: bool,
+    pub line: u32,
+}
+
+/// A `ForeignKey` or `OneToOneField` as written.
+#[derive(Debug)]
+pub struct Relation {
+    /// The target as written: a string (`"app.Model"`, `"self"`) or a name.
+    pub target: String,
+    pub on_delete: Option<String>,
+    pub to_field: Option<String>,
+    /// `db_constraint=False`: a column without a database constraint.
+    pub constraint: bool,
 }
 
 #[derive(Debug)]
@@ -208,20 +222,65 @@ impl Walk<'_> {
             let Py::Call(call) = expr(right, src) else {
                 continue;
             };
-            let Some(mut column) = plain_column(call.func_name(), &call) else {
+            let kind = call.func_name();
+            let relation = matches!(kind, "ForeignKey" | "OneToOneField");
+            let column = if relation {
+                Some(SourceColumn::new("integer"))
+            } else {
+                plain_column(kind, &call)
+            };
+            let Some(mut column) = column else {
                 continue;
             };
+            let mut fk = None;
+            if relation {
+                let target = match call.args.first().or_else(|| call.kwarg("to")) {
+                    Some(Py::Str(s) | Py::Name(s)) => s.clone(),
+                    _ => String::new(),
+                };
+                let on_delete = match call.kwarg("on_delete") {
+                    Some(Py::Name(n)) => match pyast::last_segment(n) {
+                        "CASCADE" => Some("cascade"),
+                        "SET_NULL" => Some("set_null"),
+                        "SET_DEFAULT" => Some("set_default"),
+                        "RESTRICT" => Some("restrict"),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                fk = Some(Relation {
+                    target,
+                    on_delete: on_delete.map(String::from),
+                    to_field: call.kwarg("to_field").and_then(Py::as_str).map(String::from),
+                    constraint: !matches!(call.kwarg("db_constraint"), Some(Py::Bool(false))),
+                });
+            }
             let pk = call.kwarg("primary_key").is_some_and(Py::is_true);
             column.nullable = call.kwarg("null").is_some_and(Py::is_true);
             column.default = call.kwarg("default").and_then(default_of);
-            let name = call
-                .kwarg("db_column")
-                .and_then(Py::as_str)
-                .map_or(attr.clone(), String::from);
+            let name = call.kwarg("db_column").and_then(Py::as_str).map_or_else(
+                || {
+                    if relation {
+                        format!("{attr}_id")
+                    } else {
+                        attr.clone()
+                    }
+                },
+                String::from,
+            );
+            let unique = relation && kind == "OneToOneField"
+                || call.kwarg("unique").is_some_and(Py::is_true);
             if pk {
                 explicit_pk.push(name.clone());
             }
-            cols.push(Col { attr, name, column });
+            cols.push(Col {
+                attr,
+                name,
+                column,
+                fk,
+                unique,
+                line: line(stmt),
+            });
         }
         if explicit_pk.is_empty() {
             let mut id = SourceColumn::new("integer");
@@ -234,6 +293,9 @@ impl Walk<'_> {
                     attr: "id".into(),
                     name: "id".into(),
                     column: id,
+                    fk: None,
+                    unique: false,
+                    line: line(node),
                 },
             );
             explicit_pk.push("id".into());
