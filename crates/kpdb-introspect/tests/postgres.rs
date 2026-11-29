@@ -182,3 +182,43 @@ fn db_fingerprint(db: &TestDb) -> String {
     .collect::<Vec<_>>()
     .join(",")
 }
+
+#[test]
+#[ignore = "needs KPDB_TEST_PG_URL"]
+fn filters_and_unmodelled_features_are_applied_and_reported() {
+    let db = TestDb::with(
+        "CREATE SCHEMA hr;
+         CREATE TABLE hr.person (id int PRIMARY KEY, geo point, tags text[], gen int GENERATED ALWAYS AS (id * 2) STORED);
+         CREATE INDEX person_expr ON hr.person (lower(id::text));
+         CREATE INDEX person_part ON hr.person (id) WHERE id > 5;
+         CREATE TABLE hr.audit_a (id int);
+         CREATE TABLE hr.audit_b (id int);
+         CREATE TABLE public.thing (id int, r int4range, CONSTRAINT thing_ex EXCLUDE USING gist (r WITH &&));
+         CREATE MATERIALIZED VIEW public.mv AS SELECT 1 AS x;
+         CREATE TABLE public.p (id int) PARTITION BY RANGE (id);
+         CREATE TABLE public.p1 PARTITION OF public.p FOR VALUES FROM (0) TO (10);",
+    );
+    let opts = kpdb_introspect::ReadOptions {
+        exclude: vec!["hr.audit_*".into()],
+        ..Default::default()
+    };
+    let r = read_with(&mut PostgresReader::connect(&db.url).unwrap(), &opts).unwrap();
+    let names: Vec<String> = r.model.objects.iter().map(|o| o.name.display()).collect();
+    assert_eq!(names, ["hr.person", "public.p", "public.thing"]);
+    let notes: Vec<(&str, Option<&str>)> = r
+        .diagnostics
+        .iter()
+        .map(|d| (d.code, d.id_path.as_deref()))
+        .collect();
+    for want in [
+        ("KP1102", Some("hr.person.geo")),
+        ("KP1102", Some("hr.person.tags")),
+        ("KP1253", Some("hr.person.gen")),
+        ("KP1253", Some("hr.person")),
+        ("KP1253", Some("public.thing")),
+        ("KP1253", Some("public.mv")),
+        ("KP1253", Some("public.p1")),
+    ] {
+        assert!(notes.contains(&want), "{want:?} in {notes:?}");
+    }
+}

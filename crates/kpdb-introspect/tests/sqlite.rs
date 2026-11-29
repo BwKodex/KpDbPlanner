@@ -122,3 +122,61 @@ fn reading_leaves_the_database_file_byte_for_byte_alone() {
     let reader = SqliteReader::open(&db).unwrap();
     assert!(reader.try_write_for_test().is_err());
 }
+
+#[test]
+fn include_and_exclude_filters_limit_what_is_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = sqlite_db(dir.path(), &fixture("sqlite/shop.sql"));
+    let names = |include: &[&str], exclude: &[&str]| -> Vec<String> {
+        let opts = kpdb_introspect::ReadOptions {
+            include: include.iter().map(|s| s.to_string()).collect(),
+            exclude: exclude.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        };
+        let r = read_with(&mut SqliteReader::open(&db).unwrap(), &opts).unwrap();
+        r.model
+            .objects
+            .iter()
+            .map(|o| o.name.name.clone())
+            .collect()
+    };
+    assert_eq!(names(&["cust*", "VAT"], &[]), ["customer", "vat"]);
+    assert_eq!(
+        names(&[], &["order", "open*", "vat"]),
+        ["customer", "invoice"]
+    );
+}
+
+#[test]
+fn what_the_model_cannot_express_is_reported_not_dropped_silently() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = sqlite_db(
+        dir.path(),
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT, geo GEOGRAPHY, g INTEGER GENERATED ALWAYS AS (id * 2) VIRTUAL);
+         CREATE INDEX t_lower ON t (lower(name));
+         CREATE INDEX t_part ON t (name) WHERE id > 5;
+         CREATE VIRTUAL TABLE docs USING fts5(body);",
+    );
+    let r = read_all(&mut SqliteReader::open(&db).unwrap());
+    let codes: Vec<(&str, Option<&str>)> = r
+        .diagnostics
+        .iter()
+        .map(|d| (d.code, d.id_path.as_deref()))
+        .collect();
+    assert!(codes.contains(&("KP1102", Some("t.geo"))), "{codes:?}");
+    assert!(codes.contains(&("KP1253", Some("t.g"))), "{codes:?}");
+    assert!(codes.contains(&("KP1253", Some("docs"))), "{codes:?}");
+    assert_eq!(
+        codes
+            .iter()
+            .filter(|c| **c == ("KP1253", Some("t")))
+            .count(),
+        2,
+        "the expression and the partial index"
+    );
+    assert!(r
+        .model
+        .objects
+        .iter()
+        .all(|o| !o.name.name.starts_with("docs")));
+}
