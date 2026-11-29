@@ -16,6 +16,8 @@
 
 use std::path::Path;
 
+use crate::mssql_reader::MssqlReader;
+use crate::mysql_reader::{Flavour, MysqlReader};
 use crate::postgres_reader::PostgresReader;
 use crate::sqlite_reader::SqliteReader;
 use crate::{CatalogReader, IntrospectError};
@@ -107,6 +109,9 @@ pub fn resolve_location(
 pub const DIALECTS: &[&str] = &[
     crate::postgres_reader::DIALECT,
     crate::sqlite_reader::DIALECT,
+    crate::mysql_reader::DIALECT,
+    crate::mysql_reader::MARIADB,
+    crate::mssql_reader::DIALECT,
 ];
 
 /// Open the reader for `dialect` at `location` (see [`resolve_location`]).
@@ -119,6 +124,22 @@ pub fn connect(dialect: &str, location: &str) -> Result<Box<dyn CatalogReader>, 
                 .or_else(|| location.strip_prefix("sqlite:"))
                 .unwrap_or(location);
             Ok(Box::new(SqliteReader::open(Path::new(path))?))
+        }
+        crate::mssql_reader::DIALECT => Ok(Box::new(MssqlReader::connect(location)?)),
+        d @ (crate::mysql_reader::DIALECT | crate::mysql_reader::MARIADB) => {
+            let reader = MysqlReader::connect(location)?;
+            let (want, found) = match d {
+                crate::mysql_reader::DIALECT => (Flavour::Mysql, "MariaDB"),
+                _ => (Flavour::Mariadb, "MySQL"),
+            };
+            if reader.flavour() != want {
+                // the two read differently (defaults, foreign key actions,
+                // JSON, sequences): do not mislabel the Project
+                return Err(IntrospectError::BadConnection(format!(
+                    "the source says `{d}` but the server is {found}; change the source's dialect"
+                )));
+            }
+            Ok(Box::new(reader))
         }
         other => Err(IntrospectError::BadConnection(format!(
             "no live reader for dialect `{other}` yet (available: {})",

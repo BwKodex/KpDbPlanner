@@ -16,6 +16,7 @@
 use sqlparser::dialect::MySqlDialect;
 
 use super::ddl::{self, type_parts, Bodies, Mapped, Pre, Spec, Stmt, Syntax};
+use super::model::{SourceColumn, SourceDefault, SourceView};
 use super::{ReadResult, SqlFile};
 
 pub const DIALECT: &str = "mysql";
@@ -223,4 +224,39 @@ fn map_type(text: &str) -> Mapped {
             ..Mapped::of("string")
         },
     }
+}
+
+/// What [`apply_native_type`] learned besides the Logical type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TypeMapping {
+    /// The type is not modelled: the column is a string with the native type.
+    pub unknown: bool,
+}
+
+/// For live readers (`kpdb-introspect`): map a type as the catalog prints
+/// it (`COLUMN_TYPE`, e.g. `int unsigned`, `decimal(12,2)`) onto `col`, with
+/// the same rules as the DDL reader so both give the same Project. MySQL and
+/// MariaDB share one mapping.
+pub fn apply_native_type(text: &str, col: &mut SourceColumn) -> TypeMapping {
+    let m = map_type(text);
+    m.apply(col);
+    TypeMapping { unknown: m.unknown }
+}
+
+/// For live readers: a default (as SQL text) read with the DDL reader's
+/// rules, shaped to the Logical type `ty` (`'1'` on a boolean is `true`).
+pub fn default_from_text(text: &str, ty: &str) -> SourceDefault {
+    ddl::default_from_text(&MySqlDialect {}, text, ty)
+}
+
+/// For live readers: a check expression rendered as the DDL reader does.
+pub fn check_expression(text: &str) -> String {
+    ddl::check_from_text(&MySqlDialect {}, text)
+}
+
+/// For live readers: a view from its stored `SELECT`, as the DDL reader
+/// reads it. Names the view reads are as written (a catalog may qualify them
+/// with the database).
+pub fn view_from_text(sql: &str) -> Option<SourceView> {
+    ddl::view_from_text(&MySqlDialect {}, sql, None)
 }

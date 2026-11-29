@@ -129,7 +129,7 @@ impl Mapped {
         }
     }
 
-    fn apply(&self, c: &mut SourceColumn) {
+    pub(super) fn apply(&self, c: &mut SourceColumn) {
         c.ty = self.ty.to_string();
         c.bits = self.bits;
         c.length = self.length;
@@ -1008,7 +1008,7 @@ impl Reader<'_> {
 
 /// These dialects write booleans as 0/1 and often quote numbers
 /// (`DEFAULT '1'`); give the default the shape of the column's type.
-fn fit_default(ty: &str, d: SourceDefault) -> SourceDefault {
+pub(super) fn fit_default(ty: &str, d: SourceDefault) -> SourceDefault {
     let as_number = |d: &SourceDefault| match d {
         SourceDefault::Int { value } => Some(value.to_string()),
         SourceDefault::Str { value } => Some(value.trim().to_string()),
@@ -1032,7 +1032,7 @@ fn fit_default(ty: &str, d: SourceDefault) -> SourceDefault {
     }
 }
 
-fn column_default(e: &Expr) -> SourceDefault {
+pub(super) fn column_default(e: &Expr) -> SourceDefault {
     let strip = |e: &Expr| -> Expr {
         // T-SQL writes defaults as `((0))` and `('x')`
         let mut cur = e.clone();
@@ -1437,4 +1437,68 @@ fn last_word(s: &str) -> &str {
         .rsplit(|c: char| !c.is_alphanumeric() && c != '_')
         .next()
         .unwrap_or("")
+}
+
+// ---------------------------------------------------------------------
+// for live readers, which hold SQL text from a catalog rather than files
+
+/// A column default or check expression, as the catalog prints it, read the
+/// way a DDL file's would be: `column_default` plus the type fit.
+pub(super) fn default_from_text(dialect: &dyn Dialect, text: &str, ty: &str) -> SourceDefault {
+    match Parser::new(dialect)
+        .try_with_sql(text)
+        .and_then(|mut p| p.parse_expr())
+    {
+        Ok(e) => fit_default(ty, column_default(&e)),
+        Err(_) => SourceDefault::Expression {
+            text: text.to_string(),
+        },
+    }
+}
+
+/// A check expression re-rendered like the DDL reader renders it.
+pub(super) fn check_from_text(dialect: &dyn Dialect, text: &str) -> String {
+    match Parser::new(dialect)
+        .try_with_sql(text)
+        .and_then(|mut p| p.parse_expr())
+    {
+        Ok(e) => e.to_string(),
+        Err(_) => text.to_string(),
+    }
+}
+
+/// A view from its stored text (a `SELECT`, or a whole `CREATE VIEW`): the
+/// query as the DDL reader renders it and the relations it reads, with
+/// unqualified names in `schema`. `None` when the text cannot be parsed.
+pub(super) fn view_from_text(
+    dialect: &dyn Dialect,
+    sql: &str,
+    schema: Option<&str>,
+) -> Option<SourceView> {
+    let stmts = Parser::parse_sql(dialect, sql).ok()?;
+    let query = match stmts.into_iter().next()? {
+        Statement::CreateView(cv) => *cv.query,
+        Statement::Query(q) => *q,
+        _ => return None,
+    };
+    let mut depends_on: Vec<QualName> = Vec::new();
+    let _ = sqlparser::ast::visit_relations(&query, |n| {
+        let parts: Vec<String> = n.0.iter().filter_map(|p| p.as_ident()).map(ident).collect();
+        let q = match parts.as_slice() {
+            [x] => QualName {
+                schema: schema.map(String::from),
+                name: x.clone(),
+            },
+            [.., sc, x] => QualName::new(Some(sc), x),
+            [] => return std::ops::ControlFlow::<()>::Continue(()),
+        };
+        if !depends_on.contains(&q) {
+            depends_on.push(q);
+        }
+        std::ops::ControlFlow::<()>::Continue(())
+    });
+    Some(SourceView {
+        definition: Some(query.to_string()),
+        depends_on,
+    })
 }
