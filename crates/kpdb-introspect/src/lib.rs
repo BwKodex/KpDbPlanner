@@ -25,6 +25,7 @@
 
 pub mod connect;
 pub mod filter;
+pub mod mssql_reader;
 pub mod mysql_reader;
 pub mod postgres_reader;
 pub mod readonly;

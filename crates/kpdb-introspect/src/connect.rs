@@ -16,6 +16,7 @@
 
 use std::path::Path;
 
+use crate::mssql_reader::MssqlReader;
 use crate::mysql_reader::{Flavour, MysqlReader};
 use crate::postgres_reader::PostgresReader;
 use crate::sqlite_reader::SqliteReader;
@@ -110,6 +111,7 @@ pub const DIALECTS: &[&str] = &[
     crate::sqlite_reader::DIALECT,
     crate::mysql_reader::DIALECT,
     crate::mysql_reader::MARIADB,
+    crate::mssql_reader::DIALECT,
 ];
 
 /// Open the reader for `dialect` at `location` (see [`resolve_location`]).
@@ -123,6 +125,7 @@ pub fn connect(dialect: &str, location: &str) -> Result<Box<dyn CatalogReader>, 
                 .unwrap_or(location);
             Ok(Box::new(SqliteReader::open(Path::new(path))?))
         }
+        crate::mssql_reader::DIALECT => Ok(Box::new(MssqlReader::connect(location)?)),
         d @ (crate::mysql_reader::DIALECT | crate::mysql_reader::MARIADB) => {
             let reader = MysqlReader::connect(location)?;
             let (want, found) = match d {
