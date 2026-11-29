@@ -1,8 +1,9 @@
 //! Table commands.
 
-use toml_edit::{value, Table};
+use toml_edit::{value, Table, Value};
 
 use super::edit::{diag, insert_table, table_at_mut, unsupported};
+use super::field::set_or_remove;
 use super::{codes, Command, Tx};
 use crate::diagnostic::Diagnostic;
 
@@ -20,6 +21,38 @@ impl Command for DeleteTable {
             .ok_or_else(|| unsupported(&format!("Table `{}`", self.id)))?;
         tables.remove(&self.id);
         tx.order_remove("tables", &self.id)?;
+        Ok(vec![self.id.clone()])
+    }
+}
+
+/// One attribute change of a Table. `None` removes the attribute.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TableEdit {
+    DbName(Option<String>),
+    DisplayName(Option<String>),
+    Comment(Option<String>),
+}
+
+/// Change attributes of a Table. Its Id never changes.
+#[derive(Debug, Clone)]
+pub struct EditTable {
+    pub id: String,
+    pub edits: Vec<TableEdit>,
+}
+
+impl Command for EditTable {
+    fn apply(&self, tx: &mut Tx<'_>) -> Result<Vec<String>, Diagnostic> {
+        let file = tx.table_file(&self.id)?;
+        let t = table_at_mut(tx.doc_mut(&file)?, &["tables", &self.id])
+            .ok_or_else(|| unsupported(&format!("Table `{}`", self.id)))?;
+        for e in &self.edits {
+            let (key, v) = match e {
+                TableEdit::DbName(v) => ("db_name", v),
+                TableEdit::DisplayName(v) => ("display_name", v),
+                TableEdit::Comment(v) => ("comment", v),
+            };
+            set_or_remove(t, key, v.as_deref().map(Value::from));
+        }
         Ok(vec![self.id.clone()])
     }
 }

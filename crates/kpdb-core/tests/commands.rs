@@ -5,7 +5,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use kpdb_core::command::{AddTable, DeleteTable, SaveError, Session};
+use kpdb_core::command::{
+    AddField, AddTable, DeleteField, DeleteTable, EditField, EditTable, FieldEdit, IdReservations,
+    SaveError, Session, TableEdit,
+};
 
 static N: AtomicU32 = AtomicU32::new(0);
 
@@ -248,6 +251,143 @@ fn in_a_split_project_a_new_table_goes_into_its_groups_file_only() {
             ..Default::default()
         })
         .is_err());
+}
+
+struct Reserved;
+
+impl IdReservations for Reserved {
+    fn references(&self, id: &str) -> Vec<String> {
+        if id == "invoice_line" {
+            vec![r#"Layout "billing""#.to_string()]
+        } else {
+            Vec::new()
+        }
+    }
+}
+
+#[test]
+fn a_new_ids_default_comes_from_the_db_name_and_warns_when_still_referenced() {
+    let dir = project(&[("kpdb.toml", SINGLE)]);
+    let mut s = Session::open(&dir).unwrap();
+    let new = |db: &str| AddTable {
+        db_name: Some(db.into()),
+        ..Default::default()
+    };
+    // nothing refers to it yet: no warning
+    let a = s.apply(&new("Invoice Line")).unwrap();
+    assert_eq!(a.changed_ids, vec!["invoice_line"]);
+    assert!(a.warnings.is_empty());
+    // the same db name again gets a unique Id
+    let b = s.apply(&new("Invoice Line")).unwrap();
+    assert_eq!(b.changed_ids, vec!["invoice_line_2"]);
+    assert_eq!(s.suggest_id("Customer"), "customer_2");
+
+    s.undo().unwrap();
+    s.undo().unwrap();
+    s.set_reservations(Box::new(Reserved));
+    let c = s.apply(&new("Invoice Line")).unwrap();
+    assert_eq!(c.changed_ids, vec!["invoice_line"]);
+    assert_eq!(c.warnings.len(), 1);
+    assert_eq!(c.warnings[0].code, "KP0600");
+    assert!(c.warnings[0].message.contains(r#"Layout "billing""#));
+    // a warning never blocks: the Table is in
+    assert!(s.project().manifest.tables.contains_key("invoice_line"));
+}
+
+#[test]
+fn edit_table_and_fields_change_only_what_was_asked() {
+    let dir = project(&[("kpdb.toml", SINGLE)]);
+    let mut s = Session::open(&dir).unwrap();
+    s.apply(&EditTable {
+        id: "customer".into(),
+        edits: vec![
+            TableEdit::DisplayName(Some("Client".into())),
+            TableEdit::Comment(Some("Who pays".into())),
+        ],
+    })
+    .unwrap();
+    s.apply(&EditField {
+        table: "customer".into(),
+        id: "id".into(),
+        edits: vec![FieldEdit::Type("uuid".into()), FieldEdit::Identity(false)],
+    })
+    .unwrap();
+    s.apply(&AddField {
+        table: "customer".into(),
+        id: "email".into(),
+        ty: "string".into(),
+        edits: vec![FieldEdit::Length(Some(255)), FieldEdit::Nullable(true)],
+    })
+    .unwrap();
+    let want = r#"format_version = 1
+name = "shop" # the shop
+
+# Customers of the shop.
+[tables.customer]
+display_name = "Client"
+primary_key = ["id"]
+comment = "Who pays"
+
+[tables.customer.fields.id]
+type = "uuid" # surrogate key
+
+[tables.customer.fields.email]
+type = "string"
+length = 255
+nullable = true
+"#;
+    assert_eq!(s.file_text("kpdb.toml").unwrap(), want);
+    let f = &s.project().manifest.tables["customer"].fields;
+    assert_eq!(f.keys().collect::<Vec<_>>(), ["id", "email"]);
+
+    // a Field that a key names cannot be deleted; a free one can
+    let err = s
+        .apply(&DeleteField {
+            table: "customer".into(),
+            id: "id".into(),
+        })
+        .unwrap_err();
+    assert!(err.diagnostics.iter().any(|d| d.code == "KP0104"));
+    s.apply(&DeleteField {
+        table: "customer".into(),
+        id: "email".into(),
+    })
+    .unwrap();
+    assert!(!s.file_text("kpdb.toml").unwrap().contains("email"));
+    // unknown targets and duplicates are refused
+    assert!(s
+        .apply(&EditField {
+            table: "customer".into(),
+            id: "nope".into(),
+            edits: vec![]
+        })
+        .is_err());
+    assert!(s
+        .apply(&AddField {
+            table: "customer".into(),
+            id: "id".into(),
+            ty: "uuid".into(),
+            edits: vec![]
+        })
+        .is_err());
+}
+
+#[test]
+fn field_commands_work_in_a_split_projects_group_file() {
+    let dir = split_project();
+    let mut s = Session::open(&dir).unwrap();
+    s.apply(&AddField {
+        table: "customer".into(),
+        id: "email".into(),
+        ty: "string".into(),
+        edits: vec![],
+    })
+    .unwrap();
+    assert!(s
+        .file_text("sales/group.toml")
+        .unwrap()
+        .ends_with("\n[tables.customer.fields.email]\ntype = \"string\"\n"));
+    assert_eq!(s.save().unwrap(), vec!["sales/group.toml"]);
 }
 
 fn add(id: &str) -> AddTable {
