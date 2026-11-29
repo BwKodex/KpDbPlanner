@@ -4,9 +4,10 @@
 
 use std::path::PathBuf;
 
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::dto::*;
+use crate::dto_edit::*;
 use crate::AppCore;
 
 /// The event every window listens to: payload is a [`ChangeEvent`].
@@ -101,6 +102,42 @@ fn reload(app: AppHandle, core: State<AppCore>) -> Reply<ChangeEvent> {
     broadcast(&app, core.reload())
 }
 
+#[tauri::command(async)]
+fn edit(app: AppHandle, core: State<AppCore>, request: EditRequest) -> Reply<ChangeEvent> {
+    broadcast(&app, core.edit(request))
+}
+
+#[tauri::command(async)]
+fn inspector(core: State<AppCore>, id: String) -> Reply<Inspector> {
+    core.inspector(&id)
+}
+
+#[tauri::command(async)]
+fn impact(core: State<AppCore>, id: String) -> Reply<Impact> {
+    core.impact(&id)
+}
+
+#[tauri::command(async)]
+fn changed_on_disk(core: State<AppCore>) -> Reply<Vec<String>> {
+    core.changed_on_disk()
+}
+
+/// Only after the user confirmed overwriting files changed on disk.
+#[tauri::command(async)]
+fn save_overwriting(app: AppHandle, core: State<AppCore>) -> Reply<ChangeEvent> {
+    broadcast(&app, core.save_overwriting())
+}
+
+#[tauri::command(async)]
+fn get_setting(core: State<AppCore>, key: String) -> Option<serde_json::Value> {
+    core.get_setting(&key)
+}
+
+#[tauri::command(async)]
+fn set_setting(core: State<AppCore>, key: String, value: serde_json::Value) -> Reply<()> {
+    core.set_setting(&key, value)
+}
+
 /// Smoke test hook: with `KPDB_SMOKE` set, the frontend reports what it drew
 /// once a Project is on screen, and the app prints it and exits. Proves the
 /// webview, IPC and rendering work together without needing a display capture.
@@ -116,6 +153,14 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppCore::new())
+        .setup(|app| {
+            // App settings live in the per-user config dir, never in a Project.
+            if let Ok(dir) = app.path().app_config_dir() {
+                app.state::<AppCore>()
+                    .attach_settings(&dir.join("settings.json"));
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             open_project,
             startup_path,
@@ -129,6 +174,13 @@ pub fn run() {
             redo,
             save,
             reload,
+            edit,
+            inspector,
+            impact,
+            changed_on_disk,
+            save_overwriting,
+            get_setting,
+            set_setting,
             smoke_report,
         ])
         .run(tauri::generate_context!())
