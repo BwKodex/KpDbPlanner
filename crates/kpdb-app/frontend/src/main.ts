@@ -2,6 +2,7 @@ import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { api, terminalApi } from "./api";
 import { initArrange } from "./arrange";
 import { initTerminalPanel } from "./terminal/panel";
+import { initPlansUi } from "./plans/ui";
 import { Controller } from "./controller";
 import type { CommandError } from "./generated/CommandError";
 import { runPerf } from "./canvas/smokePerf";
@@ -251,6 +252,14 @@ initPrint({
   },
   say,
 });
+
+// Import and sync (#48): its own modules; main only wires the button in.
+const plansUi = initPlansUi({
+  overlay: $("plans-overlay"),
+  say,
+  isProjectOpen: () => !!controller.state.summary,
+});
+$("plans-open").addEventListener("click", () => plansUi.open());
 
 // Terminal panel (#52): its own module; main only wires it in.
 const terminalPanel = initTerminalPanel({

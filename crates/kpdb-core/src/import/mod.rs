@@ -73,7 +73,7 @@ pub struct SqlFile {
 /// What a dialect reader returns: the model, and a report. Statement
 /// failures are Diagnostics here, never an `Err`: a reader always returns
 /// whatever it could read.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct ReadResult {
     pub model: model::SourceModel,
     pub diagnostics: Vec<crate::Diagnostic>,

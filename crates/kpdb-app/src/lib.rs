@@ -30,6 +30,20 @@
 //!   `delete_terminal_preset`), never Project files. The shell watches the
 //!   Project folder; real changes on disk emit `files-changed` ([`DiskChange`])
 //!   and, if the Project was reloaded, `project-changed` with `reset`.
+//! * Import and sync (#48, KP1600-KP1649, see `plan_ui.rs`):
+//!   `plan_start` runs an import (`kind = "import"`, a Source of the
+//!   manifest) or a sync (`"sync"`, `django` or `ef`) as a background job;
+//!   progress and the end arrive as the event `plan-progress`
+//!   ([`JobEvent`]), `job_cancel` stops it (a job never writes, so cancelling
+//!   changes nothing). `plan_view` returns the [`PlanView`] to review,
+//!   `plan_decide` answers renames and conflicts and plans again,
+//!   `plan_apply` leaves excluded rows out, makes a restore point (see
+//!   `restore.rs`), applies the Plan as one undo step and saves. Opt-in paths
+//!   that run project code need `confirmed_run_code` (`KP1610`); show
+//!   `run_code_warning` first. Saved connections are app settings with the
+//!   password in the OS keychain (`connections.rs`, KP1620-KP1629);
+//!   `[sources]` and `[targets]` are edited with `set_source`, `set_target`
+//!   and friends (`sections.rs`, KP1630-KP1639).
 //! * External changes, degraded mode and recovery (KP1570-KP1589, see
 //!   `external.rs`, `recovery.rs`): `files-changed` carries a [`DiskChange`]
 //!   with `changed_ids`/`removed_ids` (the "changed externally" list),
@@ -63,22 +77,29 @@ mod app_terminal;
 mod arrange_ui;
 mod canvas;
 pub mod canvas_dto;
+pub mod connections;
 mod core;
 mod drilldown;
 pub mod drilldown_dto;
 pub mod dto;
 pub mod dto_edit;
 pub mod dto_external;
+pub mod dto_plan;
 mod edit;
 mod external;
 mod gestures;
+mod plan_ui;
 pub mod recovery;
+pub mod restore;
+mod sections;
 pub mod settings;
 pub mod terminal;
 pub mod watcher;
 
 #[cfg(feature = "shell")]
 pub mod shell;
+#[cfg(feature = "shell")]
+pub mod shell_plans;
 
 pub use crate::core::AppCore;
 pub use arrange_ui::*;
@@ -87,4 +108,5 @@ pub use drilldown_dto::*;
 pub use dto::*;
 pub use dto_edit::*;
 pub use dto_external::*;
+pub use dto_plan::*;
 pub use gestures::{gesture_typescript_files, NodeMove};

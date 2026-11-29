@@ -27,6 +27,8 @@ pub struct AppCore {
     pub(crate) extras: crate::app_terminal::Extras,
     /// The running arrangement, if any: see `arrange_ui.rs`.
     pub(crate) arrange: crate::arrange_ui::ArrangeState,
+    /// Import, sync, connections and restore points: see `plan_ui.rs`.
+    pub(crate) plans: crate::plan_ui::PlanHost,
 }
 
 impl Default for AppCore {
@@ -302,6 +304,7 @@ impl AppCore {
             revision: AtomicU32::new(0),
             extras: crate::app_terminal::Extras::new(settings, recovery_dir),
             arrange: Default::default(),
+            plans: crate::plan_ui::PlanHost::new(),
         }
     }
 

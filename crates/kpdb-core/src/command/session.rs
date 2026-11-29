@@ -465,6 +465,11 @@ impl Session {
         &self.dir
     }
 
+    /// The manifest's path relative to [`Session::dir`].
+    pub fn manifest_path(&self) -> &str {
+        &self.manifest_file
+    }
+
     /// Paths of every Project file in the working copy, sorted.
     pub fn files(&self) -> Vec<String> {
         self.texts.keys().cloned().collect()

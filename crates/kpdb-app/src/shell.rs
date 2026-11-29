@@ -13,6 +13,7 @@ use crate::dto::*;
 use crate::dto_edit::*;
 use crate::dto_external::*;
 use crate::gestures::NodeMove;
+use crate::shell_plans;
 use crate::terminal::TerminalEvent;
 use crate::watcher::WatchEvent;
 use crate::AppCore;
@@ -471,6 +472,22 @@ pub fn run() {
             terminal_presets,
             save_terminal_preset,
             delete_terminal_preset,
+            shell_plans::connections_list,
+            shell_plans::connection_save,
+            shell_plans::connection_delete,
+            shell_plans::manifest_sections,
+            shell_plans::set_source,
+            shell_plans::remove_source,
+            shell_plans::set_target,
+            shell_plans::remove_target,
+            shell_plans::run_code_warning,
+            shell_plans::plan_start,
+            shell_plans::job_status,
+            shell_plans::job_cancel,
+            shell_plans::plan_view,
+            shell_plans::plan_decide,
+            shell_plans::plan_apply,
+            shell_plans::restore_points,
             resolve_conflicts,
             check_disk,
             pending_recovery,

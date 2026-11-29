@@ -33,7 +33,7 @@ const WATCH_DEBOUNCE: Duration = Duration::from_millis(150);
 /// State owned by the terminal feature, held inside [`AppCore`].
 pub struct Extras {
     pub(crate) terminals: Terminals,
-    pub(crate) settings: Settings,
+    pub(crate) settings: std::sync::Arc<Settings>,
     watcher: Mutex<Option<ProjectWatcher>>,
     pub(crate) recovery: crate::recovery::RecoveryStore,
 }
@@ -42,7 +42,7 @@ impl Extras {
     pub(crate) fn new(settings: Settings, recovery_dir: std::path::PathBuf) -> Extras {
         Extras {
             terminals: Terminals::new(),
-            settings,
+            settings: std::sync::Arc::new(settings),
             watcher: Mutex::new(None),
             recovery: crate::recovery::RecoveryStore::new(recovery_dir),
         }
