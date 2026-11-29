@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc 12031b1353eccc58c3c2bfe9a62dc3518520ff3adcaa06cc638fcfa45241b778 # shrinks to split = true, ops = [BulkDelete([0], true), DeleteGroup(0, 0)]
 cc 99bd9f76668312a005bb9309fc6ea30cffcdeb9ac40f0fc651d8725551b532a4 # shrinks to split = true, ops = [EditObject(6, 0)]
+cc 69f12d4e23992b54acf4186e5f7831c005b729eaabe44d428675ff61f860137d # shrinks to split = true, ops = [BulkMove([1], 1), BulkEditObjects([1])]

@@ -12,9 +12,13 @@ use super::chunks::{ChunkMeta, Chunking, FileChunks, CHUNK_BYTES};
 use super::edit::diag;
 use super::{codes, slugify, Command};
 use crate::diagnostic::{Diagnostic, Severity};
+use crate::index::Index;
 use crate::model::Group;
 use crate::project::{self, Project, MANIFEST_FILE};
 use crate::split::{FileSource, GROUP_FILE};
+use crate::validate::Owner;
+
+mod incremental;
 
 /// The new content of one file; `None` means the file does not exist.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,6 +130,13 @@ pub struct Session {
     /// What each file held on disk when last read or written by us.
     disk: BTreeMap<String, String>,
     project: Project,
+    index: Index,
+    /// Diagnostics by the check that produced them, so a command only
+    /// recomputes what it can have changed.
+    store: incremental::Store,
+    /// False while the Project has Diagnostics from loading split storage;
+    /// then every edit re-reads the whole Project.
+    fast_ok: bool,
     diagnostics: Vec<Diagnostic>,
     undo: Vec<Entry>,
     redo: Vec<Entry>,
@@ -190,12 +201,15 @@ fn read_files(dir: &Path, manifest: &str) -> Result<BTreeMap<String, String>, Di
 }
 
 /// Open the Project held by `texts`.
-fn open_texts(texts: &BTreeMap<String, String>, manifest: &str) -> project::Opened {
+fn open_texts(
+    texts: &BTreeMap<String, String>,
+    manifest: &str,
+) -> (project::Opened, project::Tagged) {
     let mem = MemSource(texts);
     if mem.group_dirs(&[]).is_empty() {
-        project::open_source(manifest, &texts[manifest])
+        project::open_source_tagged(manifest, &texts[manifest])
     } else {
-        crate::split::open_split_from(&mem, manifest, &texts[manifest])
+        crate::split::open_split_tagged(&mem, manifest, &texts[manifest])
     }
 }
 
@@ -340,7 +354,7 @@ impl Session {
         let mut texts = read_files(&dir, &manifest_file).map_err(|d| vec![d])?;
         let (layouts, load_diags) = crate::layout::read_dir(&dir);
         texts.extend(layouts);
-        let opened = open_texts(&texts, &manifest_file);
+        let (opened, tagged) = open_texts(&texts, &manifest_file);
         let Some(project) = opened.project else {
             return Err(opened.diagnostics);
         };
@@ -355,6 +369,9 @@ impl Session {
             texts,
             chunking,
             chunk_bytes,
+            fast_ok: !tagged.iter().any(|(o, _)| *o == Owner::Loader),
+            store: incremental::Store::from_tagged(tagged),
+            index: Index::build(&project.manifest),
             project,
             diagnostics: opened.diagnostics,
             undo: Vec::new(),
@@ -418,16 +435,9 @@ impl Session {
             );
         }
         apply_patch(&mut next, &mut chunking, patch, self.chunk_bytes);
-        let opened = open_texts(&next, &self.manifest_file);
-        let Some(project) = opened.project else {
-            return Err(Rejected {
-                diagnostics: opened.diagnostics,
-            });
-        };
+        self.install_patch(patch, &next, &chunking, false)?;
         self.texts = next;
         self.chunking = chunking;
-        self.project = project;
-        self.diagnostics = opened.diagnostics;
         Ok(())
     }
 
@@ -539,7 +549,7 @@ impl Session {
         let mut texts = read_files(&self.dir, &self.manifest_file).map_err(|d| vec![d])?;
         let (layouts, load_diags) = crate::layout::read_dir(&self.dir);
         texts.extend(layouts);
-        let opened = open_texts(&texts, &self.manifest_file);
+        let (opened, tagged) = open_texts(&texts, &self.manifest_file);
         let Some(project) = opened.project else {
             return Err(opened.diagnostics);
         };
@@ -548,8 +558,7 @@ impl Session {
         self.disk = texts.clone();
         self.chunking = chunk_all(&texts, self.chunk_bytes);
         self.texts = texts;
-        self.project = project;
-        self.diagnostics = opened.diagnostics;
+        self.install(project, tagged, opened.diagnostics);
         self.undo.clear();
         self.redo.clear();
         self.open_key = None;
@@ -573,7 +582,7 @@ impl Session {
     pub fn impact(&self, id: &str) -> Vec<super::Reference> {
         let layouts = crate::layout::LayoutReservations::new(&self.texts);
         let reservations = crate::layout::Both(&layouts, self.reservations.as_ref());
-        super::delete::impact(&self.project, &reservations, id)
+        super::delete::impact(&self.project, &self.index, &reservations, id)
     }
 
     /// Apply a command. On success the edit is held in memory and can be
@@ -605,6 +614,7 @@ impl Session {
             created: BTreeMap::new(),
             removed: BTreeSet::new(),
             project: &self.project,
+            index: &self.index,
             manifest_file: &self.manifest_file,
             split: self.split,
             reservations: &reservations,
@@ -667,45 +677,8 @@ impl Session {
         let mut next_chunking = self.chunking.clone();
         apply_patch(&mut next, &mut next_chunking, &patch, self.chunk_bytes);
 
-        let opened = open_texts(&next, &self.manifest_file);
-        let before = error_keys(&self.diagnostics);
-        let mut introduced: Vec<Diagnostic> = Vec::new();
-        let mut seen: BTreeMap<_, usize> = BTreeMap::new();
-        for d in opened.diagnostics.iter().filter(|d| d.is_error()) {
-            let k = (d.code.to_string(), d.message.clone(), d.id_path.clone());
-            let n = seen.entry(k.clone()).or_insert(0);
-            *n += 1;
-            if *n > before.get(&k).copied().unwrap_or(0) {
-                introduced.push(d.clone());
-            }
-        }
-        let Some(project) = opened.project else {
-            return Err(Rejected {
-                diagnostics: opened.diagnostics,
-            });
-        };
-        if !introduced.is_empty() {
-            return Err(Rejected {
-                diagnostics: introduced,
-            });
-        }
-
-        let old_warnings = warning_keys(&self.diagnostics);
         let mut warnings = warnings;
-        warnings.extend(
-            opened
-                .diagnostics
-                .iter()
-                .filter(|d| {
-                    !d.is_error()
-                        && !old_warnings.contains(&(
-                            d.code.to_string(),
-                            d.message.clone(),
-                            d.id_path.clone(),
-                        ))
-                })
-                .cloned(),
-        );
+        warnings.extend(self.install_patch(&patch, &next, &next_chunking, true)?);
 
         let mut files: Vec<String> = Vec::new();
         for f in &patch.files {
@@ -753,8 +726,6 @@ impl Session {
         self.open_key = key.map(String::from);
         self.texts = next;
         self.chunking = next_chunking;
-        self.project = project;
-        self.diagnostics = opened.diagnostics;
         Ok(Applied {
             changed_ids,
             files,
@@ -801,6 +772,7 @@ pub struct Tx<'a> {
     created: BTreeMap<String, DocumentMut>,
     removed: BTreeSet<String>,
     project: &'a Project,
+    index: &'a Index,
     manifest_file: &'a str,
     split: bool,
     reservations: &'a dyn IdReservations,
@@ -1106,7 +1078,7 @@ impl Tx<'_> {
 
     /// Everything that refers to `id`, as of before this command.
     pub fn impact(&self, id: &str) -> Vec<super::Reference> {
-        super::delete::impact(self.project, self.reservations, id)
+        super::delete::impact(self.project, self.index, self.reservations, id)
     }
 
     /// The file that holds Objects of `group` (`None`: the Project root). In

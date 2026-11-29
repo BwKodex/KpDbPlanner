@@ -273,28 +273,93 @@ pub(crate) fn validate_object(
     cx.out
 }
 
+/// Whose checks a Diagnostic came from. Incremental validation recomputes
+/// the diagnostics of an owner whenever something it depends on changes.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) enum Owner {
+    /// Reported while loading split storage, before validation.
+    Loader,
+    Root,
+    Groups,
+    IdUnique(ObjectKind, String),
+    GroupClash(ObjectKind, String),
+    Object(ObjectKind, String),
+}
+
+impl Owner {
+    /// Where the owner's diagnostics sit in a full validation's output:
+    /// (phase, kind rank, position in file order).
+    pub fn order_key(&self, m: &Manifest) -> (u8, u8, usize) {
+        let rank = |k: ObjectKind| ObjectKind::ALL.iter().position(|x| *x == k).unwrap_or(0) as u8;
+        let pos = |k, id: &str| crate::index::position(m, k, id);
+        match self {
+            Owner::Loader => (0, 0, 0),
+            Owner::Root => (1, 0, 0),
+            Owner::Groups => (2, 0, 0),
+            Owner::IdUnique(k, id) => (3, rank(*k), pos(*k, id)),
+            Owner::GroupClash(k, id) => (4, rank(*k), pos(*k, id)),
+            // Tables are validated after every other kind
+            Owner::Object(k, id) => (5, (rank(*k) + 5) % 6, pos(*k, id)),
+        }
+    }
+
+    /// Recompute this owner's diagnostics.
+    pub fn validate(
+        &self,
+        m: &Manifest,
+        loc: &dyn Locate,
+        group_ids: &HashSet<String>,
+    ) -> Vec<Diagnostic> {
+        match self {
+            Owner::Loader => Vec::new(),
+            Owner::Root => validate_root(m, loc),
+            Owner::Groups => validate_groups(m, loc).0,
+            Owner::IdUnique(k, id) => validate_id_unique(m, loc, *k, id),
+            Owner::GroupClash(k, id) => validate_group_clash(m, loc, group_ids, *k, id),
+            Owner::Object(k, id) => validate_object(m, loc, group_ids, *k, id),
+        }
+    }
+}
+
 /// Validate a whole Project, in a stable order: root, Groups, Id checks,
-/// then the Objects kind by kind (Tables last).
-pub(crate) fn validate(m: &Manifest, loc: &Locator) -> Vec<Diagnostic> {
-    let mut out = validate_root(m, loc);
+/// then the Objects kind by kind (Tables last). Each Diagnostic comes with
+/// the owner that produced it.
+pub(crate) fn validate_tagged(m: &Manifest, loc: &Locator) -> Vec<(Owner, Diagnostic)> {
+    let mut out: Vec<(Owner, Diagnostic)> = Vec::new();
+    let mut push = |owner: Owner, ds: Vec<Diagnostic>| {
+        out.extend(ds.into_iter().map(|d| (owner.clone(), d)));
+    };
+    push(Owner::Root, validate_root(m, loc));
     let (g, group_ids) = validate_groups(m, loc);
-    out.extend(g);
+    push(Owner::Groups, g);
     for (id, kind) in m.objects() {
-        out.extend(validate_id_unique(m, loc, kind, id));
+        push(
+            Owner::IdUnique(kind, id.to_string()),
+            validate_id_unique(m, loc, kind, id),
+        );
     }
     for (id, kind) in m.objects() {
-        out.extend(validate_group_clash(m, loc, &group_ids, kind, id));
+        push(
+            Owner::GroupClash(kind, id.to_string()),
+            validate_group_clash(m, loc, &group_ids, kind, id),
+        );
     }
     for kind in ObjectKind::ALL {
         if kind == ObjectKind::Table {
             continue;
         }
         for id in m.ids(kind) {
-            out.extend(validate_object(m, loc, &group_ids, kind, id));
+            push(
+                Owner::Object(kind, id.to_string()),
+                validate_object(m, loc, &group_ids, kind, id),
+            );
         }
     }
     for id in m.ids(ObjectKind::Table) {
-        out.extend(validate_object(m, loc, &group_ids, ObjectKind::Table, id));
+        push(
+            Owner::Object(ObjectKind::Table, id.to_string()),
+            validate_object(m, loc, &group_ids, ObjectKind::Table, id),
+        );
     }
     out
 }

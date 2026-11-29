@@ -81,7 +81,7 @@ pub struct DjangoTarget {
 }
 
 /// The kinds of Object, in the order `list` shows them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ObjectKind {
     Table,
     View,

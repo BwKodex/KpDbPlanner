@@ -5,6 +5,7 @@ pub mod command;
 pub mod convert;
 pub mod diagnostic;
 pub mod export;
+mod index;
 pub mod layout;
 pub mod lifecycle;
 pub mod migrate;

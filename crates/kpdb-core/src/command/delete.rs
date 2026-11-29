@@ -9,6 +9,7 @@ use super::object::{locate, no_object};
 use super::session::IdReservations;
 use super::{codes, Command, Tx};
 use crate::diagnostic::Diagnostic;
+use crate::index::{position, Index};
 use crate::project::Project;
 
 /// What kind of thing refers to an Object.
@@ -57,68 +58,47 @@ impl Reference {
 }
 
 /// Everything that refers to `id`, in a stable order: foreign keys, view
-/// dependencies, triggers, enum Fields, sequence defaults, then Layouts.
+/// dependencies, triggers, enum Fields, sequence defaults, then Layouts. The
+/// inbound references come from the [`Index`]; nothing is scanned.
 pub(super) fn impact(
     project: &Project,
+    index: &Index,
     reservations: &dyn IdReservations,
     id: &str,
 ) -> Vec<Reference> {
     let m = &project.manifest;
-    let mut out = Vec::new();
-    let r = |kind, from: String, owner: &str, removable| Reference {
-        kind,
-        from,
-        owner: owner.to_string(),
-        removable,
+    let rank = |k: ReferenceKind| match k {
+        ReferenceKind::ForeignKey => 0,
+        ReferenceKind::ViewDependency => 1,
+        ReferenceKind::Trigger => 2,
+        ReferenceKind::EnumField => 3,
+        ReferenceKind::SequenceDefault => 4,
+        ReferenceKind::Layout => 5,
     };
-    for (tid, t) in &m.tables {
-        for (fk_id, fk) in &t.foreign_keys {
-            if fk.references == id {
-                out.push(r(
-                    ReferenceKind::ForeignKey,
-                    format!("{tid}.{fk_id}"),
-                    tid,
-                    true,
-                ));
-            }
+    let mut inbound: Vec<_> = index.inbound(id).iter().collect();
+    inbound.sort_by_key(|r| (rank(r.kind), position(m, r.owner_kind, &r.owner), r.seq));
+    let mut out: Vec<Reference> = Vec::new();
+    for r in inbound {
+        let reference = Reference {
+            kind: r.kind,
+            from: r.from.clone(),
+            owner: r.owner.clone(),
+            // an enum Field cannot be fixed by a delete; change the Field
+            removable: r.kind != ReferenceKind::EnumField,
+        };
+        // a view that lists the Object twice is one reference
+        if r.kind == ReferenceKind::ViewDependency && out.last() == Some(&reference) {
+            continue;
         }
-    }
-    for (vid, v) in &m.views {
-        if v.depends_on.iter().any(|d| d == id) {
-            out.push(r(ReferenceKind::ViewDependency, vid.clone(), vid, true));
-        }
-    }
-    for (tid, t) in &m.triggers {
-        if t.table == id {
-            out.push(r(ReferenceKind::Trigger, tid.clone(), tid, true));
-        }
-    }
-    for (tid, t) in &m.tables {
-        for (fid, f) in &t.fields {
-            if f.enum_ref.as_deref() == Some(id) {
-                out.push(r(
-                    ReferenceKind::EnumField,
-                    format!("{tid}.{fid}"),
-                    tid,
-                    false,
-                ));
-            }
-        }
-    }
-    for (tid, t) in &m.tables {
-        for (fid, f) in &t.fields {
-            if f.default.as_ref().and_then(|d| d.sequence.as_deref()) == Some(id) {
-                out.push(r(
-                    ReferenceKind::SequenceDefault,
-                    format!("{tid}.{fid}"),
-                    tid,
-                    true,
-                ));
-            }
-        }
+        out.push(reference);
     }
     for d in reservations.references(id) {
-        out.push(r(ReferenceKind::Layout, d, "", true));
+        out.push(Reference {
+            kind: ReferenceKind::Layout,
+            from: d,
+            owner: String::new(),
+            removable: true,
+        });
     }
     out
 }

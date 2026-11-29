@@ -77,10 +77,11 @@ struct Run {
 }
 
 impl FileChunks {
-    pub fn single(len: usize) -> FileChunks {
+    /// One chunk holding the whole of `text`.
+    pub fn single(text: &str) -> FileChunks {
         FileChunks {
-            lens: vec![len],
-            meta: vec![None],
+            lens: vec![text.len()],
+            meta: vec![ChunkMeta::of_text(text)],
         }
     }
 
@@ -91,11 +92,7 @@ impl FileChunks {
         for &len in &lens {
             let piece = &text[at..at + len];
             at += len;
-            meta.push(if lens.len() == 1 {
-                None
-            } else {
-                ChunkMeta::of_text(piece)
-            });
+            meta.push(ChunkMeta::of_text(piece));
         }
         FileChunks { lens, meta }
     }
@@ -112,7 +109,7 @@ impl FileChunks {
     /// Cut `text` into chunks of about `target` bytes. Small or oddly
     /// shaped files stay whole.
     pub fn build(text: &str, target: usize) -> FileChunks {
-        Self::try_build(text, target).unwrap_or_else(|| FileChunks::single(text.len()))
+        Self::try_build(text, target).unwrap_or_else(|| FileChunks::single(text))
     }
 
     fn try_build(text: &str, target: usize) -> Option<FileChunks> {

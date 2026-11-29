@@ -431,6 +431,71 @@ fn snapshot(s: &Session) -> BTreeMap<String, Option<String>> {
         .collect()
 }
 
+fn check_roundtrip(split: bool, ops: &[Op], chunk_bytes: usize) -> Result<(), TestCaseError> {
+    let dir = fixture(split);
+    let mut s = Session::open_with_chunk_bytes(&dir, chunk_bytes).unwrap();
+    let original = snapshot(&s);
+    let mut states = vec![original.clone()];
+    for o in ops {
+        let before = snapshot(&s);
+        let result = s.apply(o.command().as_ref());
+        let after = snapshot(&s);
+        match result {
+            Err(_) => prop_assert_eq!(&before, &after, "rejected command changed files"),
+            Ok(_) => {
+                if before != after {
+                    states.push(after);
+                    // inverse of this one step restores the previous bytes
+                    s.undo().unwrap();
+                    prop_assert_eq!(snapshot(&s), before);
+                    s.redo().unwrap();
+                }
+            }
+        }
+        // no accepted edit leaves a new error behind
+        prop_assert!(
+            !s.diagnostics().iter().any(|d| d.is_error()),
+            "{:?}",
+            s.diagnostics()
+        );
+    }
+    let edited = snapshot(&s);
+    // walk back through every recorded state, then forward again
+    for expected in states.iter().rev().skip(1) {
+        prop_assert!(s.undo().unwrap());
+        prop_assert_eq!(&snapshot(&s), expected);
+    }
+    prop_assert!(!s.undo().unwrap());
+    prop_assert_eq!(&snapshot(&s), &original);
+    while s.redo().unwrap() {}
+    prop_assert_eq!(&snapshot(&s), &edited);
+
+    // the edited text is a valid Project on disk; undoing and saving
+    // restores the original files exactly (and removes created ones)
+    s.save().unwrap();
+    let reopened = kpdb_core::open(&dir);
+    prop_assert!(!reopened.has_errors(), "{:?}", reopened.diagnostics);
+    while s.undo().unwrap() {}
+    s.save().unwrap();
+    for (name, text) in &original {
+        let on_disk = fs::read_to_string(dir.join(name)).ok();
+        prop_assert_eq!(&on_disk, text);
+    }
+    for f in [
+        "g1",
+        "g2",
+        "sales/g1",
+        "sales/g2",
+        "billing/g1",
+        "billing/g2",
+    ] {
+        if !original.contains_key(&format!("{f}/group.toml")) {
+            prop_assert!(!dir.join(f).exists(), "{f} left behind");
+        }
+    }
+    Ok(())
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
@@ -439,68 +504,59 @@ proptest! {
         split in any::<bool>(),
         ops in proptest::collection::vec(op(), 1..14),
     ) {
-        let dir = fixture(split);
-        let mut s = Session::open(&dir).unwrap();
-        let original = snapshot(&s);
-        let mut states = vec![original.clone()];
-        for o in &ops {
-            let before = snapshot(&s);
-            let result = s.apply(o.command().as_ref());
-            let after = snapshot(&s);
-            match result {
-                Err(_) => prop_assert_eq!(&before, &after, "rejected command changed files"),
-                Ok(_) => {
-                    if before != after {
-                        states.push(after);
-                        // inverse of this one step restores the previous bytes
-                        s.undo().unwrap();
-                        prop_assert_eq!(snapshot(&s), before);
-                        s.redo().unwrap();
-                    }
-                }
-            }
-            // no accepted edit leaves a new error behind
-            prop_assert!(
-                !s.diagnostics().iter().any(|d| d.is_error()),
-                "{:?}", s.diagnostics()
-            );
-        }
-        let edited = snapshot(&s);
-        // walk back through every recorded state, then forward again
-        for expected in states.iter().rev().skip(1) {
-            prop_assert!(s.undo().unwrap());
-            prop_assert_eq!(&snapshot(&s), expected);
-        }
-        prop_assert!(!s.undo().unwrap());
-        prop_assert_eq!(&snapshot(&s), &original);
-        while s.redo().unwrap() {}
-        prop_assert_eq!(&snapshot(&s), &edited);
-
-        // the edited text is a valid Project on disk; undoing and saving
-        // restores the original files exactly (and removes created ones)
-        s.save().unwrap();
-        let reopened = kpdb_core::open(&dir);
-        prop_assert!(!reopened.has_errors(), "{:?}", reopened.diagnostics);
-        while s.undo().unwrap() {}
-        s.save().unwrap();
-        for (name, text) in &original {
-            let on_disk = fs::read_to_string(dir.join(name)).ok();
-            prop_assert_eq!(&on_disk, text);
-        }
-        for f in ["g1", "g2", "sales/g1", "sales/g2", "billing/g1", "billing/g2"] {
-            if !original.contains_key(&format!("{f}/group.toml")) {
-                prop_assert!(!dir.join(f).exists(), "{f} left behind");
-            }
-        }
+        check_roundtrip(split, &ops, 32 * 1024)?;
     }
+
+    /// The same, with every Object in a chunk of its own.
+    #[test]
+    fn chunked_apply_then_inverse_restores_every_file_byte_for_byte(
+        split in any::<bool>(),
+        ops in proptest::collection::vec(op(), 1..14),
+    ) {
+        check_roundtrip(split, &ops, 1)?;
+    }
+}
+
+/// The Session's Project and Diagnostics equal what opening its files from
+/// scratch gives: the incremental update and the full read agree exactly,
+/// Diagnostic locations and order included.
+fn matches_fresh_open(s: &mut Session, dir: &std::path::Path) -> Result<(), TestCaseError> {
+    s.save().unwrap();
+    let fresh = kpdb_core::open(dir);
+    prop_assert_eq!(s.diagnostics(), &fresh.diagnostics[..]);
+    let fresh = fresh.project.unwrap();
+    prop_assert_eq!(
+        format!("{:?}", s.project().manifest),
+        format!("{:?}", fresh.manifest)
+    );
+    Ok(())
+}
+
+/// Two Sessions hold the same Project and report the same Diagnostics (up to
+/// where in a file they point). The text may differ in where toml_edit puts
+/// a table that had no header of its own before an edit.
+fn same_project(a: &Session, b: &Session) -> Result<(), TestCaseError> {
+    prop_assert_eq!(
+        format!("{:?}", a.project().manifest),
+        format!("{:?}", b.project().manifest)
+    );
+    let plain = |s: &Session| -> Vec<(String, String, Option<String>)> {
+        s.diagnostics()
+            .iter()
+            .map(|d| (d.code.to_string(), d.message.clone(), d.id_path.clone()))
+            .collect()
+    };
+    prop_assert_eq!(plain(a), plain(b));
+    Ok(())
 }
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(128))]
 
-    /// Editing in tiny chunks gives exactly the files, accept/reject
-    /// decisions and diagnostics of editing each file whole, and undo/redo
-    /// walk the same states.
+    /// Editing in tiny chunks gives the Project, accept/reject decisions and
+    /// Diagnostics of editing each file whole, undo and redo walk the same
+    /// states, and after every step the incremental update equals a full
+    /// read of the files (Diagnostic locations and order included).
     #[test]
     fn chunked_editing_matches_whole_file_editing(
         split in any::<bool>(),
@@ -509,7 +565,7 @@ proptest! {
         let dir = fixture(split);
         let mut whole = Session::open_with_chunk_bytes(&dir, usize::MAX / 4).unwrap();
         let mut chunked = Session::open_with_chunk_bytes(&dir, 1).unwrap();
-        prop_assert_eq!(snapshot(&whole), snapshot(&chunked));
+        same_project(&whole, &chunked)?;
         for o in &ops {
             let a = whole.apply(o.command().as_ref());
             let b = chunked.apply(o.command().as_ref());
@@ -518,17 +574,19 @@ proptest! {
                 prop_assert_eq!(&a.changed_ids, &b.changed_ids);
                 prop_assert_eq!(&a.files, &b.files);
             }
-            prop_assert_eq!(snapshot(&whole), snapshot(&chunked));
-            prop_assert_eq!(whole.diagnostics(), chunked.diagnostics());
+            same_project(&whole, &chunked)?;
+            matches_fresh_open(&mut chunked, &dir)?;
         }
         while whole.undo().unwrap() {
             prop_assert!(chunked.undo().unwrap());
-            prop_assert_eq!(snapshot(&whole), snapshot(&chunked));
+            same_project(&whole, &chunked)?;
+            matches_fresh_open(&mut chunked, &dir)?;
         }
         prop_assert!(!chunked.undo().unwrap());
         while whole.redo().unwrap() {
             prop_assert!(chunked.redo().unwrap());
+            matches_fresh_open(&mut chunked, &dir)?;
         }
-        prop_assert_eq!(snapshot(&whole), snapshot(&chunked));
+        same_project(&whole, &chunked)?;
     }
 }
