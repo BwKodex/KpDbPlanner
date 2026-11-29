@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use crate::diagnostic::{code, Diagnostic, Severity};
 use crate::model::{
     Extra, Field, Group, Literal, Manifest, ObjectKind, Table, DIALECTS, LOGICAL_TYPES,
-    REFERENTIAL_ACTIONS,
+    REFERENTIAL_ACTIONS, TRIGGER_EVENTS, TRIGGER_TIMINGS,
 };
 use crate::project::Locator;
 
@@ -112,7 +112,13 @@ pub(crate) fn validate(m: &Manifest, loc: &Locator) -> Vec<Diagnostic> {
 
     for (tid, table) in &m.tables {
         let t = ["tables", tid.as_str()];
-        check_object_head(&mut cx, ObjectKind::Table, tid, table.group.as_deref(), &group_ids);
+        check_object_head(
+            &mut cx,
+            ObjectKind::Table,
+            tid,
+            table.group.as_deref(),
+            &group_ids,
+        );
         check_field_list(
             &mut cx,
             table,
@@ -212,18 +218,90 @@ fn check_other_objects(cx: &mut Ctx, m: &Manifest, group_ids: &HashSet<&str>) {
                 id,
             );
         }
+        if let Some(timing) = t
+            .timing
+            .as_ref()
+            .filter(|x| !TRIGGER_TIMINGS.contains(&x.as_str()))
+        {
+            cx.error(
+                code::INVALID_ATTRIBUTE,
+                format!(
+                    "`{timing}` is not a trigger timing (one of {})",
+                    TRIGGER_TIMINGS.join(", ")
+                ),
+                &["triggers", id, "timing"],
+                id,
+            );
+        }
+        let mut seen = HashSet::new();
+        for e in &t.events {
+            let msg = if !TRIGGER_EVENTS.contains(&e.as_str()) {
+                Some(format!(
+                    "`{e}` is not a trigger event (one of {})",
+                    TRIGGER_EVENTS.join(", ")
+                ))
+            } else if !seen.insert(e) {
+                Some(format!("trigger event `{e}` is listed more than once"))
+            } else {
+                None
+            };
+            if let Some(msg) = msg {
+                cx.error(
+                    code::INVALID_ATTRIBUTE,
+                    msg,
+                    &["triggers", id, "events"],
+                    id,
+                );
+            }
+        }
         cx.unknown_keys(&t.extra, &["triggers", id], id);
     }
     for (id, s) in &m.sequences {
         check_object_head(cx, ObjectKind::Sequence, id, s.group.as_deref(), group_ids);
+        if s.increment == Some(0) {
+            cx.error(
+                code::INVALID_ATTRIBUTE,
+                "`increment` cannot be 0".into(),
+                &["sequences", id, "increment"],
+                id,
+            );
+        }
+        if let (Some(lo), Some(hi)) = (s.min_value, s.max_value) {
+            if lo > hi {
+                cx.error(
+                    code::INVALID_ATTRIBUTE,
+                    format!("`min_value` ({lo}) cannot exceed `max_value` ({hi})"),
+                    &["sequences", id, "min_value"],
+                    id,
+                );
+            }
+        }
         cx.unknown_keys(&s.extra, &["sequences", id], id);
     }
     for (id, e) in &m.enums {
         check_object_head(cx, ObjectKind::Enum, id, e.group.as_deref(), group_ids);
         cx.unknown_keys(&e.extra, &["enums", id], id);
+        if e.values.is_empty() {
+            cx.error(
+                code::INVALID_ATTRIBUTE,
+                format!("enum `{id}` has no values"),
+                &["enums", id],
+                id,
+            );
+        }
+        let mut stored = HashSet::new();
         for (vid, v) in &e.values {
             let path = format!("{id}.{vid}");
             cx.check_id(vid, &["enums", id, "values", vid]);
+            let db_value = v.value.as_deref().unwrap_or(vid);
+            if !stored.insert(db_value) {
+                cx.error(
+                    code::INVALID_ATTRIBUTE,
+                    format!("enum `{id}` stores `{db_value}` for more than one value"),
+                    &["enums", id, "values", vid],
+                    &path,
+                );
+            }
             cx.unknown_keys(&v.extra, &["enums", id, "values", vid], &path);
         }
     }

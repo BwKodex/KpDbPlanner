@@ -141,13 +141,13 @@ table = "v"
 "#,
     );
     let d = diags(&src);
-    let codes: Vec<_> = d.iter().map(|d| (d.code, d.id_path.clone().unwrap())).collect();
+    let codes: Vec<_> = d
+        .iter()
+        .map(|d| (d.code, d.id_path.clone().unwrap()))
+        .collect();
     assert_eq!(
         codes,
-        [
-            ("KP0119", "t2".to_string()),
-            ("KP0119", "t3".to_string())
-        ]
+        [("KP0119", "t2".to_string()), ("KP0119", "t3".to_string())]
     );
 }
 
@@ -218,6 +218,62 @@ default = { sequence = "e" }
             ("KP0121", "t.missing".to_string()),
             ("KP0121", "t.wrong_kind".to_string()),
         ]
+    );
+}
+
+#[test]
+fn objects_must_be_in_an_existing_group_and_have_valid_ids() {
+    let src = with(
+        r#"
+[views.v1]
+group = "ghost"
+[procedures.Bad_Id]
+group = "ghost"
+[triggers.t]
+table = "customer"
+group = "ghost"
+[sequences.s]
+group = "ghost"
+[enums.e]
+group = "ghost"
+[enums.e.values.a]
+"#,
+    );
+    assert_eq!(
+        summary(&src),
+        ["E:KP0102", "E:KP0100", "E:KP0102", "E:KP0102", "E:KP0102", "E:KP0102"]
+    );
+}
+
+#[test]
+fn trigger_sequence_and_enum_attributes_are_checked() {
+    let src = with(
+        r#"
+[triggers.bad_timing]
+table = "customer"
+timing = "during"
+[triggers.bad_event]
+table = "customer"
+events = ["insert", "truncate"]
+[triggers.repeated_event]
+table = "customer"
+events = ["insert", "insert"]
+[sequences.zero_step]
+increment = 0
+[sequences.inverted]
+min_value = 10
+max_value = 1
+[enums.empty]
+[enums.dup_db_value]
+[enums.dup_db_value.values.a]
+value = "X"
+[enums.dup_db_value.values.b]
+value = "X"
+"#,
+    );
+    assert_eq!(
+        summary(&src),
+        ["E:KP0111", "E:KP0111", "E:KP0111", "E:KP0111", "E:KP0111", "E:KP0111", "E:KP0111"]
     );
 }
 
