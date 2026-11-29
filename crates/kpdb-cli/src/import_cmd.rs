@@ -28,8 +28,58 @@ pub struct ImportArgs {
     /// Plan is applied only with `--yes`.
     #[arg(long, short = 'y')]
     pub yes: bool,
+    /// Django Sources only: run `manage.py sqlmigrate` and import its SQL
+    /// instead of reading the models statically. This RUNS PROJECT CODE and
+    /// asks for confirmation first.
+    #[arg(long)]
+    pub run_sqlmigrate: bool,
+    /// With `--run-sqlmigrate`: the Python interpreter to use.
+    #[arg(long, default_value = "python3", requires = "run_sqlmigrate")]
+    pub python: String,
+    /// With `--run-sqlmigrate`: confirm running project code without
+    /// asking (required with `--json`, which never asks).
+    #[arg(long, requires = "run_sqlmigrate")]
+    pub confirm_run_code: bool,
     #[command(flatten)]
     pub common: Common,
+}
+
+/// The Plan of Source `args.source`: a Django Source goes through the
+/// Django importer, anything else through the DDL importer.
+fn make_plan(session: &Session, args: &ImportArgs) -> Result<Plan, Vec<Diagnostic>> {
+    let kind = session
+        .project()
+        .manifest
+        .sources
+        .get(&args.source)
+        .map(|s| s.kind.as_str());
+    if kind != Some("django") {
+        if args.run_sqlmigrate {
+            return Err(vec![Diagnostic {
+                severity: kpdb_core::Severity::Error,
+                code: "KP1356",
+                message: format!(
+                    "`--run-sqlmigrate` applies to Django Sources; `{}` is not one",
+                    args.source
+                ),
+                file: None,
+                line: None,
+                id_path: None,
+            }]);
+        }
+        return kpdb_core::import::plan_source(session, &args.source);
+    }
+    let mut options = kpdb_sync_django::Options::default();
+    if args.run_sqlmigrate {
+        eprintln!("warning: {}", kpdb_sync_django::SQLMIGRATE_WARNING);
+        let confirmed = args.confirm_run_code
+            || (!args.common.json && confirm("Run project code (sqlmigrate)?"));
+        options.sqlmigrate = Some(kpdb_sync_django::SqlMigrate {
+            python: args.python.clone(),
+            confirmed,
+        });
+    }
+    kpdb_sync_django::plan_source(session, &args.source, &options)
 }
 
 #[derive(Serialize)]
@@ -98,7 +148,7 @@ pub fn run(args: ImportArgs) -> ExitCode {
         print_diagnostics(session.diagnostics(), json, false);
         return exit(EXIT_ERRORS);
     }
-    let plan = match kpdb_core::import::plan_source(&session, &args.source) {
+    let plan = match make_plan(&session, &args) {
         Ok(p) => p,
         Err(diags) => {
             print_diagnostics(&diags, json, false);
