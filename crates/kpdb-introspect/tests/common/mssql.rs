@@ -20,6 +20,10 @@ pub fn admin_url() -> String {
 
 /// Run T-SQL batches (separated by `GO` lines) on `url`.
 pub fn run_batches(url: &str, sql: &str) {
+    run_list(url, split_go(sql, false));
+}
+
+fn run_list(url: &str, batches: Vec<String>) {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -29,7 +33,7 @@ pub fn run_batches(url: &str, sql: &str) {
         let tcp = TcpStream::connect(config.get_addr()).await.unwrap();
         tcp.set_nodelay(true).unwrap();
         let mut client = Client::connect(config, tcp.compat_write()).await.unwrap();
-        for batch in split_go(sql) {
+        for batch in batches {
             client
                 .simple_query(&batch)
                 .await
@@ -41,10 +45,11 @@ pub fn run_batches(url: &str, sql: &str) {
     });
 }
 
-/// Batches of a script: split at lines holding only `GO`; `USE`, `CREATE
-/// USER` and `GRANT` are skipped (the test database is the current one, and
-/// the test server has no such login).
-pub fn split_go(sql: &str) -> Vec<String> {
+/// Batches of a script: split at lines holding only `GO`. With
+/// `skip_server_specific`, `USE`, `CREATE USER` and `GRANT` batches are
+/// dropped (the test database is the current one, and the test server has no
+/// such login): for the golden DDL fixtures.
+pub fn split_go(sql: &str, skip_server_specific: bool) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut flush = |cur: &mut String| {
@@ -55,11 +60,10 @@ pub fn split_go(sql: &str) -> Vec<String> {
             .map(str::trim)
             .find(|l| !l.is_empty() && !l.starts_with("--") && !l.starts_with("/*"))
             .unwrap_or("");
-        if !t.is_empty()
-            && !first.starts_with("USE ")
-            && !first.starts_with("CREATE USER")
-            && !first.starts_with("GRANT ")
-        {
+        let specific = first.starts_with("USE ")
+            || first.starts_with("CREATE USER")
+            || first.starts_with("GRANT ");
+        if !t.is_empty() && !(skip_server_specific && specific) {
             out.push(t.to_string());
         }
         cur.clear();
@@ -105,6 +109,13 @@ impl TestDb {
     pub fn with(sql: &str) -> TestDb {
         let db = TestDb::new();
         db.run(sql);
+        db
+    }
+
+    /// A new database with a golden DDL fixture run in it.
+    pub fn with_fixture(sql: &str) -> TestDb {
+        let db = TestDb::new();
+        run_list(&db.url, split_go(sql, true));
         db
     }
 

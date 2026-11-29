@@ -331,11 +331,13 @@ impl MssqlReader {
             };
             let up = inc.unwrap_or(1) > 0;
             let (default_min, default_max) = if up { (type_min, type_max) } else { (type_min, -1) };
+            // an unwritten START WITH is the lowest value (highest, counting down)
+            let default_start = if up { default_min } else { max.unwrap_or(default_max) };
             out.push(SourceObject {
                 name: l.name.clone(),
                 comment: l.comment.clone(),
                 body: ObjectBody::Sequence {
-                    start,
+                    start: start.filter(|v| *v != default_start),
                     increment: inc,
                     min_value: min.filter(|m| *m != default_min),
                     max_value: max.filter(|m| *m != default_max),
@@ -633,14 +635,14 @@ impl MssqlReader {
 }
 
 /// The name SQL Server gave a constraint written without one:
-/// `<prefix>__<table>__<column>__<8 hex digits>` (`PK__` and `DF__` the
-/// same way).
+/// `<prefix>__<table>__<column>__<hex digits>` (8 on old servers, 16 on
+/// new ones).
 fn generated_name(name: &str, prefix: &str) -> bool {
     let Some(rest) = name.strip_prefix(prefix).and_then(|r| r.strip_prefix("__")) else {
         return false;
     };
     match rest.rsplit_once("__") {
-        Some((_, hex)) => hex.len() == 8 && hex.chars().all(|c| c.is_ascii_hexdigit()),
+        Some((_, hex)) => hex.len() >= 8 && hex.chars().all(|c| c.is_ascii_hexdigit()),
         None => false,
     }
 }

@@ -18,7 +18,7 @@ fn scrub(_: &mut Map<String, Value>) {}
 #[ignore = "needs KPDB_TEST_MSSQL_URL"]
 fn live_mssql_gives_the_same_project_as_the_ddl_fixture() {
     let ddl = golden_sql("import-mssql-basic");
-    let db = TestDb::with(&ddl);
+    let db = TestDb::with_fixture(&ddl);
     let read = read_all(&mut MssqlReader::connect(&db.url).unwrap());
     let (want, got) = both("mssql", &ddl, read, &scrub);
     assert_same(&want, &got);
