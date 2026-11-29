@@ -1,0 +1,63 @@
+format_version = 1
+name = "shop"
+
+[tables.customer]
+primary_key = ["id"]
+
+[tables.customer.fields.id]
+type = "integer"
+
+[tables.customer.fields.code]
+type = "string"
+length = 10
+
+[tables.customer.unique.uq_code]
+fields = ["code"]
+
+[tables.invoice]
+primary_key = ["id"]
+
+[tables.invoice.fields.id]
+type = "integer"
+
+[tables.invoice.fields.customer_id]
+type = "integer"
+
+[tables.invoice.foreign_keys.fk_customer]
+fields = ["customer_id"]
+references = "customer"
+on_delete = "cascade"
+on_update = "no_action"
+
+[tables.note]
+primary_key = ["id"]
+
+[tables.note.fields.id]
+type = "integer"
+
+[tables.note.fields.customer_code]
+type = "string"
+length = 10
+nullable = true
+
+[tables.note.foreign_keys.fk_customer_code]
+fields = ["customer_code"]
+references = "customer"
+references_fields = ["code"]
+on_delete = "set_null"
+db_name = "FK_note_customer_code"
+
+[tables.employee]
+primary_key = ["id"]
+
+[tables.employee.fields.id]
+type = "integer"
+
+[tables.employee.fields.manager_id]
+type = "integer"
+nullable = true
+
+[tables.employee.foreign_keys.fk_manager]
+fields = ["manager_id"]
+references = "employee"
+on_delete = "restrict"

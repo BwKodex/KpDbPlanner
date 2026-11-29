@@ -49,6 +49,33 @@ pub struct Manifest {
     pub sequences: IndexMap<String, Sequence>,
     #[serde(default)]
     pub enums: IndexMap<String, Enum>,
+    /// Per-Target export settings (`[targets.ef]`, ...).
+    #[serde(default)]
+    pub targets: Targets,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// The `[targets]` section: one optional sub-section per Target.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+pub struct Targets {
+    pub ef: Option<crate::export::ef::EfSettings>,
+    pub django: Option<DjangoTarget>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// `[targets.django]`: how a Project is exported to Django.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+pub struct DjangoTarget {
+    /// The Django version targeted, `major.minor` (default `5.2`); limits
+    /// which model features the export uses.
+    pub framework_version: Option<String>,
+    /// App label for Objects whose Group has no mapping (default `core`).
+    pub default_app: Option<String>,
+    /// Group Id to app label; a nested Group inherits its parent's app.
+    #[serde(default)]
+    pub apps: IndexMap<String, String>,
     #[serde(flatten)]
     pub extra: Extra,
 }

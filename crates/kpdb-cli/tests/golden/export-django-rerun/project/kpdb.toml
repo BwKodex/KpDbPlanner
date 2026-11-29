@@ -1,0 +1,16 @@
+format_version = 1
+name = "shop"
+
+[tables.customer]
+primary_key = ["id"]
+
+[tables.customer.fields.id]
+type = "integer"
+identity = true
+
+[tables.customer.fields.name]
+type = "string"
+length = 100
+
+[tables.customer.fields.active]
+type = "boolean"

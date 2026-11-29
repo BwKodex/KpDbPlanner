@@ -1,0 +1,44 @@
+format_version = 1
+name = "shop"
+
+[tables.customer]
+db_name = "Customers"
+primary_key = ["id"]
+
+[tables.customer.fields.id]
+type = "integer"
+bits = 64
+db_name = "CustomerId"
+
+[tables.customer.fields.full_name]
+type = "string"
+length = 100
+
+[tables.customer.fields.balance]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.customer.fields.created_at]
+type = "datetime"
+
+[tables.customer.fields.small]
+type = "integer"
+bits = 16
+unsigned = true
+
+[tables.customer.fields.token]
+type = "uuid"
+
+[tables.customer.fields.born]
+type = "date"
+
+[tables.customer.fields.photo]
+type = "binary"
+
+[tables.customer.fields.active]
+type = "boolean"
+
+[tables.customer.fields.ratio]
+type = "float"
+bits = 32

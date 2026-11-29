@@ -1,0 +1,20 @@
+format_version = 1
+name = "comments"
+
+[tables.note]
+display_name = "Notes"
+comment = "Free-form notes.\nSecond \"line\"."
+primary_key = ["id"]
+
+[tables.note.fields.id]
+type = "integer"
+identity = true
+
+[tables.note.fields.body]
+type = "string"
+display_name = "Body text"
+comment = "The text."
+
+[views.recent_note]
+display_name = "Recent notes"
+comment = "Notes from this week."

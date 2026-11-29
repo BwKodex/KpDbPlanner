@@ -1,0 +1,68 @@
+format_version = 1
+name = "types"
+
+[tables.event-log]
+db_name = "tbl_event"
+primary_key = ["id"]
+
+[tables.event-log.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.event-log.fields.small]
+type = "integer"
+bits = 16
+
+[tables.event-log.fields.count]
+type = "integer"
+unsigned = true
+default = { value = 3 }
+
+[tables.event-log.fields.big_count]
+type = "integer"
+bits = 64
+unsigned = true
+
+[tables.event-log.fields.price]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.event-log.fields.ratio]
+type = "float"
+nullable = true
+default = { value = 0.5 }
+
+[tables.event-log.fields.title]
+type = "string"
+length = 50
+default = { value = "say \"hi\"" }
+
+[tables.event-log.fields.body]
+type = "string"
+
+[tables.event-log.fields.blob]
+type = "binary"
+
+[tables.event-log.fields.born]
+type = "date"
+
+[tables.event-log.fields.at]
+type = "time"
+
+[tables.event-log.fields.created]
+type = "datetime"
+default = { expression = "now()" }
+
+[tables.event-log.fields.ref]
+type = "uuid"
+
+[tables.event-log.fields.payload]
+type = "json"
+nullable = true
+
+[tables.event-log.fields.is-done]
+type = "boolean"
+db_name = "IsDone"
+default = { value = true }

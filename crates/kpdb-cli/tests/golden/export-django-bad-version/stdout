@@ -1,0 +1,2 @@
+error[KP0738]: `3.0` is not a supported Django framework_version (use `major.minor`, 3.2 or newer)
+  --> kpdb.toml
