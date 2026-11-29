@@ -34,7 +34,10 @@ impl Opened {
     }
 
     fn failed(d: Diagnostic) -> Self {
-        Opened { project: None, diagnostics: vec![d] }
+        Opened {
+            project: None,
+            diagnostics: vec![d],
+        }
     }
 }
 
@@ -48,7 +51,11 @@ pub(crate) struct Locator<'a> {
 impl<'a> Locator<'a> {
     pub fn line_at(&self, offset: usize) -> u32 {
         let end = offset.min(self.src.len());
-        self.src.as_bytes()[..end].iter().filter(|&&b| b == b'\n').count() as u32 + 1
+        self.src.as_bytes()[..end]
+            .iter()
+            .filter(|&&b| b == b'\n')
+            .count() as u32
+            + 1
     }
 
     /// Line of the deepest existing item along `path`.
@@ -90,7 +97,11 @@ impl<'a> Locator<'a> {
 
 /// Open the Project at `path`: a folder holding `kpdb.toml`, or the file itself.
 pub fn open(path: &Path) -> Opened {
-    let file_path = if path.is_dir() { path.join(MANIFEST_FILE) } else { path.to_path_buf() };
+    let file_path = if path.is_dir() {
+        path.join(MANIFEST_FILE)
+    } else {
+        path.to_path_buf()
+    };
     let file = file_path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -119,14 +130,18 @@ pub fn open_source(file: &str, src: &str) -> Opened {
             return Opened::failed(Diagnostic {
                 severity: Severity::Error,
                 code: code::SYNTAX,
-                message: format!("invalid TOML: {}", e.message()),
+                message: format!("invalid TOML: {}", e.message().trim().replace('\n', "; ")),
                 file: Some(file.into()),
                 line,
                 id_path: None,
             });
         }
     };
-    let loc = Locator { src, doc, file: file.to_string() };
+    let loc = Locator {
+        src,
+        doc,
+        file: file.to_string(),
+    };
 
     // The format version gates everything else: refuse before typing the rest.
     match loc.doc.get("format_version").and_then(|v| v.as_integer()) {
@@ -178,10 +193,20 @@ pub fn open_source(file: &str, src: &str) -> Opened {
     };
 
     let diagnostics = validate::validate(&manifest, &loc);
-    Opened { project: Some(Project { manifest, file: file.into() }), diagnostics }
+    Opened {
+        project: Some(Project {
+            manifest,
+            file: file.into(),
+        }),
+        diagnostics,
+    }
 }
 
 fn line_of_offset(src: &str, offset: usize) -> u32 {
     let end = offset.min(src.len());
-    src.as_bytes()[..end].iter().filter(|&&b| b == b'\n').count() as u32 + 1
+    src.as_bytes()[..end]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count() as u32
+        + 1
 }

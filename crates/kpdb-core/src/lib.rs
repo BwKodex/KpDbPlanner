@@ -5,6 +5,7 @@ pub mod diagnostic;
 pub mod model;
 pub mod project;
 mod validate;
+pub mod view;
 
 pub use diagnostic::{Diagnostic, Severity};
 pub use project::{open, open_source, Opened, Project};

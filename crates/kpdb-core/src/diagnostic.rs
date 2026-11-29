@@ -31,6 +31,7 @@ pub mod code {
     pub const DUPLICATE_GROUP_ID: &str = "KP0103";
     pub const UNKNOWN_KEY_FIELD: &str = "KP0104";
     pub const UNKNOWN_FK_TARGET: &str = "KP0105";
+    pub const UNKNOWN_ID: &str = "KP0200";
     pub const UNKNOWN_KEY: &str = "KP0900";
 }
 

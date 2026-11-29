@@ -1,0 +1,3 @@
+field invoice.total
+  type: decimal(precision=12, scale=2)
+  not null

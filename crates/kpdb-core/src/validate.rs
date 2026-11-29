@@ -24,7 +24,9 @@ struct Ctx<'a> {
 
 impl Ctx<'_> {
     fn error(&mut self, code: &'static str, msg: String, toml: &[&str], id: &str) {
-        let d = self.loc.diag(Severity::Error, code, msg, toml, Some(id.to_string()));
+        let d = self
+            .loc
+            .diag(Severity::Error, code, msg, toml, Some(id.to_string()));
         self.out.push(d);
     }
 
@@ -58,7 +60,10 @@ impl Ctx<'_> {
 }
 
 pub(crate) fn validate(m: &Manifest, loc: &Locator) -> Vec<Diagnostic> {
-    let mut cx = Ctx { loc, out: Vec::new() };
+    let mut cx = Ctx {
+        loc,
+        out: Vec::new(),
+    };
     cx.unknown_keys(&m.extra, &[], "");
 
     let mut group_ids = HashSet::new();
@@ -113,7 +118,9 @@ pub(crate) fn validate(m: &Manifest, loc: &Locator) -> Vec<Diagnostic> {
                     p.push("fields");
                     cx.error(
                         code::UNKNOWN_KEY_FIELD,
-                        format!("foreign key `{kid}` names field `{f}`, which `{tid}` does not have"),
+                        format!(
+                            "foreign key `{kid}` names field `{f}`, which `{tid}` does not have"
+                        ),
                         &p,
                         &path,
                     );
