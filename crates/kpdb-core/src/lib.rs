@@ -6,6 +6,7 @@ pub mod diagnostic;
 pub mod lifecycle;
 pub mod model;
 pub mod project;
+pub mod schema;
 pub mod split;
 mod validate;
 pub mod view;
