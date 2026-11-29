@@ -357,6 +357,11 @@ impl Session {
         &self.dir
     }
 
+    /// Paths of every Project file in the working copy, sorted.
+    pub fn files(&self) -> Vec<String> {
+        self.texts.keys().cloned().collect()
+    }
+
     /// The working text of a Project file.
     pub fn file_text(&self, path: &str) -> Option<&str> {
         self.texts.get(path).map(String::as_str)
@@ -426,7 +431,17 @@ impl Session {
             })?;
             match self.texts.get(&path) {
                 Some(t) => self.disk.insert(path.clone(), t.clone()),
-                None => self.disk.remove(&path),
+                None => {
+                    // drop directories a deleted Group file left empty
+                    let mut dir = full.parent();
+                    while let Some(d) = dir {
+                        if d == self.dir || fs::remove_dir(d).is_err() {
+                            break;
+                        }
+                        dir = d.parent();
+                    }
+                    self.disk.remove(&path)
+                }
             };
             written.push(path);
         }
@@ -468,6 +483,15 @@ impl Session {
         suggest_id(&self.project, text)
     }
 
+    /// Everything that refers to the Object `id`: foreign keys, view
+    /// dependencies, triggers, enum and sequence uses, and Layout entries
+    /// (from the plugged-in [`IdReservations`]). Show this before a delete.
+    pub fn impact(&self, id: &str) -> Vec<super::Reference> {
+        let layouts = crate::layout::LayoutReservations::new(&self.texts);
+        let reservations = crate::layout::Both(&layouts, self.reservations.as_ref());
+        super::delete::impact(&self.project, &reservations, id)
+    }
+
     /// Apply a command. On success the edit is held in memory and can be
     /// undone; on rejection nothing changed.
     pub fn apply(&mut self, cmd: &dyn Command) -> Result<Applied, Rejected> {
@@ -493,16 +517,19 @@ impl Session {
         let mut tx = Tx {
             texts: &self.texts,
             docs: BTreeMap::new(),
+            removed: BTreeSet::new(),
             project: &self.project,
             manifest_file: &self.manifest_file,
             split: self.split,
             reservations: &reservations,
+            active_layout: self.active_layout.as_deref(),
             warnings: Vec::new(),
         };
         let changed_ids = cmd.apply(&mut tx).map_err(|d| Rejected {
             diagnostics: vec![d],
         })?;
         let warnings = std::mem::take(&mut tx.warnings);
+        let removed = std::mem::take(&mut tx.removed);
         let edited: Vec<(String, String)> = tx
             .docs
             .into_iter()
@@ -519,6 +546,16 @@ impl Session {
                 after: Some(after.clone()),
             });
             next.insert(path, after);
+        }
+        for path in removed {
+            if let Some(before) = self.texts.get(&path) {
+                patch.files.push(FilePatch {
+                    before: Some(before.clone()),
+                    path: path.clone(),
+                    after: None,
+                });
+                next.remove(&path);
+            }
         }
 
         let opened = open_texts(&next, &self.manifest_file);
@@ -616,10 +653,12 @@ fn suggest_id(project: &Project, text: &str) -> String {
 pub struct Tx<'a> {
     texts: &'a BTreeMap<String, String>,
     docs: BTreeMap<String, DocumentMut>,
+    removed: BTreeSet<String>,
     project: &'a Project,
     manifest_file: &'a str,
     split: bool,
     reservations: &'a dyn IdReservations,
+    active_layout: Option<&'a str>,
     warnings: Vec<Diagnostic>,
 }
 
@@ -627,6 +666,11 @@ impl Tx<'_> {
     /// The Project as it was before this command.
     pub fn project(&self) -> &Project {
         self.project
+    }
+
+    /// The Layout the visualiser shows, if any: Object moves rebase it too.
+    pub fn active_layout(&self) -> Option<&str> {
+        self.active_layout
     }
 
     pub fn manifest_file(&self) -> &str {
@@ -640,6 +684,13 @@ impl Tx<'_> {
     /// The editable document of a Project file.
     pub fn doc_mut(&mut self, path: &str) -> Result<&mut DocumentMut, Diagnostic> {
         if !self.docs.contains_key(path) {
+            if self.removed.contains(path) {
+                return Err(diag(
+                    codes::NOT_FOUND,
+                    format!("no such file `{path}`"),
+                    None,
+                ));
+            }
             let text = self
                 .texts
                 .get(path)
@@ -650,6 +701,48 @@ impl Tx<'_> {
             self.docs.insert(path.to_string(), doc);
         }
         Ok(self.docs.get_mut(path).expect("just inserted"))
+    }
+
+    /// Every Project file as of now: existing ones, plus created, minus removed.
+    pub fn files(&self) -> Vec<String> {
+        let mut paths: BTreeSet<String> = self.texts.keys().cloned().collect();
+        paths.extend(self.docs.keys().cloned());
+        paths.retain(|p| !self.removed.contains(p));
+        paths.into_iter().collect()
+    }
+
+    /// The current text of a file, including edits made so far in this command.
+    pub fn file_text(&self, path: &str) -> Option<String> {
+        if self.removed.contains(path) {
+            return None;
+        }
+        match self.docs.get(path) {
+            Some(d) => Some(d.to_string()),
+            None => self.texts.get(path).cloned(),
+        }
+    }
+
+    /// Create a new file (for a new Group in split storage).
+    pub fn create_file(&mut self, path: &str, text: &str) -> Result<(), Diagnostic> {
+        if self.file_text(path).is_some() {
+            return Err(diag(
+                codes::ALREADY_EXISTS,
+                format!("file `{path}` already exists"),
+                None,
+            ));
+        }
+        let doc = text
+            .parse::<DocumentMut>()
+            .map_err(|e| diag(codes::UNSUPPORTED_SHAPE, format!("{path}: {e}"), None))?;
+        self.removed.remove(path);
+        self.docs.insert(path.to_string(), doc);
+        Ok(())
+    }
+
+    /// Delete a file (a Group's `group.toml`); the deletion is part of the Patch.
+    pub fn remove_file(&mut self, path: &str) {
+        self.docs.remove(path);
+        self.removed.insert(path.to_string());
     }
 
     /// Like [`Tx::doc_mut`], but a file that does not exist yet starts as
@@ -699,6 +792,11 @@ impl Tx<'_> {
 
     pub fn suggest_id(&self, text: &str) -> String {
         suggest_id(self.project, text)
+    }
+
+    /// Everything that refers to `id`, as of before this command.
+    pub fn impact(&self, id: &str) -> Vec<super::Reference> {
+        super::delete::impact(self.project, self.reservations, id)
     }
 
     /// The file that holds Objects of `group` (`None`: the Project root). In
