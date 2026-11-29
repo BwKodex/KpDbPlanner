@@ -869,6 +869,7 @@ name = "kpdb-sync-django"
 version = "0.1.0"
 dependencies = [
  "kpdb-core",
+ "serde",
  "tree-sitter",
  "tree-sitter-python",
 ]

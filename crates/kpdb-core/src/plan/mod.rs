@@ -189,6 +189,11 @@ pub struct Decisions {
     /// Source itself names them, like `kpdb:<id>` markers in code). Used
     /// when the Id is free.
     pub id_hints: std::collections::BTreeMap<QualName, String>,
+    /// Field Ids to give columns, by the Object's name in the Source and
+    /// the column's name (`kpdb:<table>.<field>` markers in code). They win
+    /// over matching by db name, so a column renamed in code keeps its Id.
+    pub field_id_hints:
+        std::collections::BTreeMap<QualName, std::collections::BTreeMap<String, String>>,
 }
 
 impl Change {
@@ -285,6 +290,11 @@ pub struct Plan {
     pub diagnostics: Vec<Diagnostic>,
     /// The Baseline applying the Plan writes.
     pub baseline: Baseline,
+    /// Whether applying writes [`Plan::baseline`] to the Source's Baseline
+    /// file. Sync keeps its own Baseline (`sync/<target>.sync.toml`) and
+    /// switches this off.
+    #[serde(skip)]
+    pub write_baseline: bool,
 }
 
 impl Plan {
@@ -298,6 +308,7 @@ impl Plan {
             renames: Vec::new(),
             diagnostics: Vec::new(),
             baseline: Baseline::new("", ""),
+            write_baseline: true,
         }
     }
 

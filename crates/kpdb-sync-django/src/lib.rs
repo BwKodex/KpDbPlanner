@@ -9,6 +9,7 @@ mod plan;
 mod pyast;
 mod resolve;
 mod sqlmigrate;
+pub mod sync;
 
 pub use files::collect_py_files;
 pub use plan::{plan_source, plan_source_with, Options, SqlMigrate};
@@ -52,6 +53,24 @@ pub struct DjangoRead {
     pub diagnostics: Vec<Diagnostic>,
     /// Ids carried by `# kpdb:<id>` markers, by table name.
     pub marker_ids: BTreeMap<QualName, String>,
+    /// Field Ids carried by `# kpdb:<table>.<field>` markers: table, then
+    /// column name.
+    pub field_markers: BTreeMap<QualName, BTreeMap<String, String>>,
+    /// Where each imported model class sits in the files.
+    pub classes: Vec<ClassInfo>,
+}
+
+/// An imported model class and where it was found.
+#[derive(Debug, Clone)]
+pub struct ClassInfo {
+    pub app: String,
+    pub class: String,
+    /// The file, as given in [`PyFile::path`].
+    pub file: String,
+    /// The table name.
+    pub table: QualName,
+    /// Python attribute and column name of each field.
+    pub columns: Vec<(String, String)>,
 }
 
 /// Read the models of `files`.
