@@ -325,7 +325,6 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
     let unmapped_ids: BTreeSet<String> = old_baseline
         .objects
         .iter()
-        .map(|(id, s)| (id, s))
         .chain(
             project_side
                 .lens
