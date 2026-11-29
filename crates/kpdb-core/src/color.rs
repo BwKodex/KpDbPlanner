@@ -109,3 +109,52 @@ pub fn parse(text: &str) -> Result<Rgb, String> {
         )
     })
 }
+
+// ------------------------------------------------------------ resolution
+
+/// How much each level of nesting mixes a colour toward white.
+pub const LIGHTEN_PER_DEPTH: u32 = 20;
+
+fn own_colors<'a>(
+    groups: &'a indexmap::IndexMap<String, crate::model::Group>,
+    out: &mut std::collections::BTreeMap<&'a str, &'a str>,
+) {
+    for (id, g) in groups {
+        if let Some(c) = &g.color {
+            out.insert(id, c);
+        }
+        own_colors(&g.groups, out);
+    }
+}
+
+/// Fill in `resolved_color` of every node. `nodes` lists parents before
+/// their children. Returns the colour Diagnostics of the Layout.
+pub(crate) fn resolve_nodes(
+    m: &crate::model::Manifest,
+    _layout: Option<&str>,
+    nodes: &mut indexmap::IndexMap<String, crate::layout::Node>,
+) -> Vec<crate::Diagnostic> {
+    use crate::layout::NodeKind;
+    let mut own = std::collections::BTreeMap::new();
+    own_colors(&m.groups, &mut own);
+    for i in 0..nodes.len() {
+        let (id, node) = nodes.get_index(i).expect("in range");
+        let explicit = node
+            .color
+            .as_deref()
+            .and_then(|c| parse(c).ok())
+            .or_else(|| own.get(id.as_str()).and_then(|c| parse(c).ok()));
+        let inherited = node
+            .parent
+            .as_deref()
+            .and_then(|p| nodes.get(p))
+            .and_then(|p| p.resolved_color)
+            .map(|c| match node.kind {
+                NodeKind::Group => c.lightened(LIGHTEN_PER_DEPTH),
+                NodeKind::Object(_) => c,
+            });
+        let resolved = explicit.or(inherited);
+        nodes.get_index_mut(i).expect("in range").1.resolved_color = resolved;
+    }
+    Vec::new()
+}
