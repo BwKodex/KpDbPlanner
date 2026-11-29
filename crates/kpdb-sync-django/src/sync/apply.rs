@@ -9,7 +9,7 @@ use kpdb_core::sync::commit::{commit, CommitError, Write};
 use kpdb_core::sync::{settle, StateBaseline};
 use kpdb_core::{Diagnostic, Severity};
 
-use super::{codes, diag, lens, States, SyncPlan};
+use super::{codes, diag, lens, pyedit, States, SyncPlan};
 
 /// The Baseline after a sync that left the sides in these states.
 pub(super) fn next_baseline(old: &StateBaseline, project: &States, code: &States) -> StateBaseline {
@@ -58,7 +58,25 @@ impl SyncPlan {
         }
 
         // The code after patching.
-        let patched = self.files.clone();
+        let mut patched = self.files.clone();
+        for (f, edits) in patched.iter_mut().zip(&self.edits) {
+            if edits.is_empty() {
+                continue;
+            }
+            let text = pyedit::apply(&f.text, edits).ok_or_else(|| {
+                fail(
+                    codes::PATCH_BROKE_SYNTAX,
+                    format!("two edits of `{}` overlap; nothing was written", f.path),
+                )
+            })?;
+            if pyedit::parses(&f.text) && !pyedit::parses(&text) {
+                return Err(fail(
+                    codes::PATCH_BROKE_SYNTAX,
+                    format!("the patched `{}` would not parse; nothing was written", f.path),
+                ));
+            }
+            f.text = text;
+        }
 
         // Both sides after the sync, and what they agree on.
         let project_side = lens::project_side(session.project());

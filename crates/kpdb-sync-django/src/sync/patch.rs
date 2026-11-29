@@ -1,0 +1,293 @@
+//! Turning the Project's changes into edits of the code.
+//!
+//! The Project's side of the story is the generated model (see
+//! [`super::lens`]): to carry a change over, the schema-bearing parts of the
+//! user's own statement are made to say what the generated one says, and
+//! nothing else is touched. For a field that means the Field class, and the
+//! arguments that describe the column (`max_length`, `null`, `db_column`,
+//! ...); arguments sync does not know (`help_text`, `validators`) stay.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
+
+use kpdb_core::merge::Edit;
+use kpdb_core::{Diagnostic, Severity};
+
+use super::lens::Lens;
+use super::pyedit::{self, Call, Class, TextEdit};
+use super::{codes, diag, CodeChange};
+use crate::PyFile;
+
+/// The arguments that describe a column's type.
+const TYPE_KWARGS: &[&str] = &["max_length", "max_digits", "decimal_places", "choices"];
+
+/// What a changed attribute of a Field means for the statement: the
+/// arguments it governs, and whether the Field class too.
+fn governs(attr: &str) -> Option<(&'static [&'static str], bool)> {
+    Some(match attr {
+        "type" | "bits" | "length" | "precision" | "scale" | "identity" | "enum" | "timezone" => {
+            (TYPE_KWARGS, true)
+        }
+        "nullable" => (&["null"], false),
+        "db_name" => (&["db_column"], false),
+        "comment" => (&["db_comment"], false),
+        a if a.starts_with("default.") => (&["default", "db_default"], false),
+        _ => return None,
+    })
+}
+
+#[derive(Default)]
+struct FieldPatch {
+    keys: BTreeSet<&'static str>,
+    class: bool,
+}
+
+/// What the Project pins for a Field in the code (the `x-django` slot).
+#[derive(Default, Clone)]
+pub(crate) struct Pinned {
+    pub class: bool,
+    pub kwargs: BTreeSet<String>,
+}
+
+pub(crate) struct Patcher<'a> {
+    files: &'a [PyFile],
+    code_idx: Vec<Vec<Class>>,
+    gen: &'a [PyFile],
+    gen_idx: Vec<Vec<Class>>,
+    code: &'a Lens,
+    pub edits: Vec<Vec<TextEdit>>,
+    pub changes: Vec<CodeChange>,
+    pub diagnostics: Vec<Diagnostic>,
+    fields: BTreeMap<(String, usize, usize, String), FieldPatch>,
+    pinned: &'a dyn Fn(&str, &str) -> Pinned,
+}
+
+impl<'a> Patcher<'a> {
+    pub fn new(
+        files: &'a [PyFile],
+        gen: &'a [PyFile],
+        code: &'a Lens,
+        pinned: &'a dyn Fn(&str, &str) -> Pinned,
+    ) -> Self {
+        Patcher {
+            files,
+            code_idx: files.iter().map(|f| pyedit::index(&f.text)).collect(),
+            gen,
+            gen_idx: gen.iter().map(|f| pyedit::index(&f.text)).collect(),
+            code,
+            edits: vec![Vec::new(); files.len()],
+            changes: Vec::new(),
+            diagnostics: Vec::new(),
+            fields: BTreeMap::new(),
+            pinned,
+        }
+    }
+
+    fn code_class(&self, id: &str) -> Option<(usize, usize)> {
+        let info = self.code.objects.get(id)?.class.as_ref()?;
+        let fi = self.files.iter().position(|f| f.path == info.file)?;
+        let ci = self.code_idx[fi].iter().position(|c| c.name == info.class)?;
+        Some((fi, ci))
+    }
+
+    fn gen_class(&self, id: &str) -> Option<(usize, usize)> {
+        self.gen_idx.iter().enumerate().find_map(|(fi, cs)| {
+            cs.iter()
+                .position(|c| c.marker.as_deref() == Some(id))
+                .map(|ci| (fi, ci))
+        })
+    }
+
+    fn not_patched(&mut self, id: &str, what: String) {
+        self.diagnostics.push(diag(
+            Severity::Warning,
+            codes::NOT_PATCHED,
+            format!("{what}; not patched into the code"),
+            Some(id),
+        ));
+    }
+
+    fn note(&mut self, id: &str, file: usize, e: &Edit) {
+        self.changes.push(CodeChange {
+            id: id.to_string(),
+            file: self.files[file].path.clone(),
+            description: e.describe(),
+        });
+    }
+
+    /// The edits the Project made to Object `id`, to be carried into its
+    /// class in the code.
+    pub fn object_edits(&mut self, id: &str, edits: &[Edit]) {
+        let Some((fi, ci)) = self.code_class(id) else {
+            for e in edits {
+                self.not_patched(id, format!("`{id}` has no model in the code to change ({})", e.describe()));
+            }
+            return;
+        };
+        for e in edits {
+            match e {
+                Edit::Set { element, attr, .. } if element.starts_with("field:") => {
+                    let fid = &element["field:".len()..];
+                    match governs(attr) {
+                        Some((keys, class)) => {
+                            let p = self
+                                .fields
+                                .entry((self.files[fi].path.clone(), ci, 0, fid.to_string()))
+                                .or_default();
+                            p.keys.extend(keys.iter().copied());
+                            p.class |= class;
+                            self.note(id, fi, e);
+                        }
+                        None => self.not_patched(id, format!("{} has no counterpart in a model", e.describe())),
+                    }
+                }
+                other => self.not_patched(id, format!("{} is not supported yet", other.describe())),
+            }
+        }
+    }
+
+    /// Turn what was collected into edits.
+    pub fn finish(mut self) -> Self {
+        let work: Vec<_> = std::mem::take(&mut self.fields).into_iter().collect();
+        for ((file, ci, _, fid), patch) in work {
+            let Some(fi) = self.files.iter().position(|f| f.path == file) else { continue };
+            let class = &self.code_idx[fi][ci];
+            let Some(id) = self
+                .code
+                .objects
+                .iter()
+                .find(|(_, o)| o.class.as_ref().is_some_and(|c| c.file == file && c.class == class.name))
+                .map(|(id, _)| id.clone())
+            else {
+                continue;
+            };
+            match self.field_edits(&id, fi, ci, &fid, &patch) {
+                Some(e) => self.edits[fi].extend(e),
+                None => self.not_patched(&id, format!("field `{fid}` was not found in the code")),
+            }
+        }
+        self
+    }
+
+    fn field_edits(&self, id: &str, fi: usize, ci: usize, fid: &str, patch: &FieldPatch) -> Option<Vec<TextEdit>> {
+        // the code's statement: the field's column, then its attribute
+        let obj = self.code.objects.get(id)?;
+        let col = match &obj.new.body {
+            kpdb_core::plan::NewBody::Table(t) => t.fields.iter().find(|f| f.id == fid)?.db_name.clone(),
+            _ => return None,
+        };
+        let attr = &obj.class.as_ref()?.columns.iter().find(|(_, c)| *c == col)?.0;
+        let class = &self.code_idx[fi][ci];
+        let code_field = class.fields.iter().find(|f| &f.attr == attr)?;
+        // the generated statement
+        let (gfi, gci) = self.gen_class(id)?;
+        let marker = format!("{id}.{fid}");
+        let gen_field = self.gen_idx[gfi][gci]
+            .fields
+            .iter()
+            .find(|f| f.marker.as_deref() == Some(marker.as_str()))?;
+        let pinned = (self.pinned)(id, fid);
+        let (code_src, gen_src) = (&self.files[fi].text, &self.gen[gfi].text);
+        let relation = matches!(
+            &code_src[code_field.call.func_tail.clone()],
+            "ForeignKey" | "OneToOneField"
+        );
+        let mut ops = CallOps::default();
+        if patch.class && !pinned.class && !relation {
+            let want = &gen_src[gen_field.call.func_tail.clone()];
+            if want != &code_src[code_field.call.func_tail.clone()] {
+                ops.class = Some(want.to_string());
+            }
+        }
+        for key in &patch.keys {
+            if pinned.kwargs.contains(*key) || (relation && TYPE_KWARGS.contains(key)) {
+                continue;
+            }
+            let ours = code_field.call.kwarg(key);
+            let theirs = gen_field.call.kwarg(key);
+            match (ours, theirs) {
+                (Some(a), Some(b)) => {
+                    let want = &gen_src[b.value.clone()];
+                    if want != &code_src[a.value.clone()] {
+                        ops.set.push((a.value.clone(), want.to_string()));
+                    }
+                }
+                (Some(a), None) => ops.remove.push(a.range.clone()),
+                (None, Some(b)) => ops.add.push(format!("{key}={}", &gen_src[b.value.clone()])),
+                (None, None) => {}
+            }
+        }
+        Some(ops.edits(&code_field.call, &code_field_args(&code_field.call, &ops)))
+    }
+}
+
+fn code_field_args(call: &Call, ops: &CallOps) -> Vec<bool> {
+    call.args
+        .iter()
+        .map(|a| ops.remove.iter().any(|r| r == &a.range))
+        .collect()
+}
+
+/// Edits of one call.
+#[derive(Default)]
+struct CallOps {
+    class: Option<String>,
+    set: Vec<(Range<usize>, String)>,
+    remove: Vec<Range<usize>>,
+    add: Vec<String>,
+}
+
+impl CallOps {
+    fn edits(&self, call: &Call, removed: &[bool]) -> Vec<TextEdit> {
+        let mut out = Vec::new();
+        if let Some(c) = &self.class {
+            out.push(TextEdit {
+                range: call.func_tail.clone(),
+                text: c.clone(),
+            });
+        }
+        for (r, t) in &self.set {
+            out.push(TextEdit {
+                range: r.clone(),
+                text: t.clone(),
+            });
+        }
+        // removals, a run of neighbours at a time
+        let args = &call.args;
+        let mut i = 0;
+        while i < args.len() {
+            if !removed[i] {
+                i += 1;
+                continue;
+            }
+            let mut j = i;
+            while j + 1 < args.len() && removed[j + 1] {
+                j += 1;
+            }
+            let range = if i > 0 {
+                args[i - 1].range.end..args[j].range.end
+            } else if j + 1 < args.len() {
+                args[i].range.start..args[j + 1].range.start
+            } else {
+                args[i].range.start..args[j].range.end
+            };
+            out.push(TextEdit { range, text: String::new() });
+            i = j + 1;
+        }
+        if !self.add.is_empty() {
+            let kept = removed.iter().any(|r| !r);
+            let at = args.last().map_or(call.open, |a| a.range.end);
+            let joined = self.add.join(", ");
+            out.push(TextEdit {
+                range: at..at,
+                text: if kept { format!(", {joined}") } else { joined },
+            });
+        }
+        out
+    }
+}
+
+/// Whether `text` still parses; patched code that does not is never written.
+pub(crate) fn parses(text: &str) -> bool {
+    pyedit::parses(text)
+}

@@ -113,3 +113,74 @@ fn a_project_and_code_in_agreement_have_nothing_to_sync() {
     assert!(dir.join("sync/django.sync.toml").is_file(), "{out}");
     assert_eq!((manifest(&dir), models(&dir)), before);
 }
+
+/// A synced pair: Baseline recorded, nothing pending.
+fn synced() -> PathBuf {
+    let dir = project();
+    let (out, err, code) = sync(&dir, &["--yes"]);
+    assert_eq!(code, 0, "{out}{err}");
+    dir
+}
+
+#[test]
+fn a_change_made_in_code_reaches_the_project() {
+    let dir = synced();
+    let code = models(&dir).replace("max_length=40", "max_length=60");
+    fs::write(dir.join("web/core/models.py"), &code).unwrap();
+    let (out, err, status) = sync(&dir, &["--check"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(out.contains("length: 40 -> 60"), "{out}");
+    assert!(manifest(&dir).contains("length = 40"), "check writes nothing");
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    let m = manifest(&dir);
+    assert!(m.contains("length = 60") && !m.contains("length = 40"), "{m}");
+    assert_eq!(models(&dir), code, "the code was not touched");
+    let (out, _, status) = sync(&dir, &["--check"]);
+    assert_eq!(status, 0, "{out}");
+    assert!(out.contains("Nothing to sync"), "{out}");
+}
+
+/// The generated models with hand-written code around the schema: an
+/// import, a comment, a method, a helper function and a manager.
+fn hand_edited(dir: &Path) -> String {
+    let code = models(dir)
+        .replace(
+            "from django.db import models\n",
+            "import logging\nfrom django.db import models\n\nlog = logging.getLogger(__name__)  # not schema\n",
+        )
+        .replace(
+            "    class Meta:\n        db_table = \"customer\"",
+            "    # Display helper: hand-written\n    def __str__(self):\n        return f\"{self.name} <{self.email}>\"\n\n    class Meta:\n        db_table = \"customer\"",
+        )
+        + "\n\ndef helper(customer):\n    \"\"\"Not a model.\"\"\"\n    return customer.name.strip()\n";
+    fs::write(dir.join("web/core/models.py"), &code).unwrap();
+    code
+}
+
+#[test]
+fn a_change_made_in_the_project_patches_only_the_schema_in_code() {
+    let dir = synced();
+    let code = hand_edited(&dir);
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "hand-written code is not schema: {out}");
+
+    let m = manifest(&dir).replace("length = 40", "length = 50");
+    fs::write(dir.join("kpdb.toml"), &m).unwrap();
+    let (out, err, status) = sync(&dir, &["--check"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(out.contains("code (") && out.contains("length: 40 -> 50"), "{out}");
+    assert_eq!(models(&dir), code, "check writes nothing");
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert_eq!(
+        models(&dir),
+        code.replace("max_length=40", "max_length=50"),
+        "only the schema-bearing argument changed"
+    );
+    assert_eq!(manifest(&dir), m, "the Project is as the user left it");
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "{out}");
+}

@@ -36,6 +36,8 @@
 
 mod apply;
 mod lens;
+mod patch;
+mod pyedit;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -128,6 +130,8 @@ pub struct SyncPlan {
     pub(crate) old_baseline: StateBaseline,
     pub(crate) project_plan: Plan,
     pub(crate) allow_delete: bool,
+    /// Edits of the code, per file (parallel to `files`).
+    pub(crate) edits: Vec<Vec<pyedit::TextEdit>>,
 }
 
 impl SyncPlan {
@@ -242,6 +246,9 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
         .collect();
     let mut changes: Vec<Change> = Vec::new();
     let mut conflicts: Vec<Conflict> = Vec::new();
+    let project = session.project();
+    let pinned = |id: &str, fid: &str| pinned_of(project, id, fid);
+    let mut patcher = patch::Patcher::new(&files, &project_side.files, &code, &pinned);
     for id in ids {
         let b = old_baseline.objects.get(id);
         let p = project_side.lens.objects.get(id).map(|o| &o.state);
@@ -253,6 +260,20 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
         conflicts.extend(m.conflicts);
 
         use kpdb_core::merge::Action;
+        match m.to_code.action {
+            Action::None => {
+                let (edits, skipped) = split_deletions(m.to_code.edits, opts.allow_delete);
+                for e in skipped {
+                    diagnostics.push(skipped_deletion(
+                        &format!("{id}: {}", e.describe()),
+                        "Project",
+                        "code",
+                    ));
+                }
+                patcher.object_edits(id, &edits);
+            }
+            Action::Add | Action::Remove => {}
+        }
         match m.to_project.action {
             Action::Add => {
                 if let Some(o) = code.objects.get(id) {
@@ -285,6 +306,9 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
         }
     }
 
+    let patched = patcher.finish();
+    diagnostics.extend(patched.diagnostics);
+    let (code_changes, edits) = (patched.changes, patched.edits);
     let mut plan = Plan::empty();
     plan.source = "django".into();
     plan.dialect = "postgresql".into();
@@ -299,7 +323,8 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
     Ok(SyncPlan {
         code_path: rel,
         project_changes: changes,
-        code_changes: Vec::new(),
+        code_changes,
+        edits,
         conflicts,
         diagnostics,
         baseline_changes: stored.is_none() || next != old_baseline,
@@ -331,3 +356,24 @@ fn split_deletions(edits: Vec<Edit>, allow: bool) -> (Vec<Edit>, Vec<Edit>) {
 }
 
 pub(crate) type States = BTreeMap<String, ObjectState>;
+
+/// What the Project pins for Field `fid` of Object `id` in the code: the
+/// `x-django` slot.
+fn pinned_of(project: &kpdb_core::Project, id: &str, fid: &str) -> patch::Pinned {
+    use kpdb_core::model::Raw;
+    let mut out = patch::Pinned::default();
+    let Some(Raw::Table(slot)) = project
+        .manifest
+        .tables
+        .get(id)
+        .and_then(|t| t.fields.get(fid))
+        .and_then(|f| f.extra.get("x-django"))
+    else {
+        return out;
+    };
+    out.class = slot.contains_key("class");
+    if let Some(Raw::Table(kw)) = slot.get("kwargs") {
+        out.kwargs = kw.keys().cloned().collect();
+    }
+    out
+}
