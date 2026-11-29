@@ -1,0 +1,50 @@
+format_version = 1
+name = "shop"
+
+[tables.item]
+comment = "A sellable item.\nSecond line & <b>bold</b>."
+primary_key = ["id"]
+
+[tables.item.fields.id]
+type = "integer"
+identity = true
+
+[tables.item.fields.name]
+type = "string"
+length = 50
+default = { value = "unnamed" }
+
+[tables.item.fields.nickname]
+type = "string"
+length = 20
+nullable = true
+
+[tables.item.fields.qty]
+type = "integer"
+bits = 64
+nullable = true
+default = { value = 0 }
+
+[tables.item.fields.price]
+type = "decimal"
+precision = 10
+scale = 2
+default = { value = 9.5 }
+
+[tables.item.fields.active]
+type = "boolean"
+default = { value = true }
+
+[tables.item.fields.created]
+type = "datetime"
+default = { expression = "CURRENT_TIMESTAMP" }
+comment = "When it was \"created\"."
+
+[tables.item.fields.rating]
+type = "float"
+default = { value = 1.5 }
+
+[tables.item.fields.stamp]
+type = "date"
+nullable = true
+default = { value = "2020-01-31" }

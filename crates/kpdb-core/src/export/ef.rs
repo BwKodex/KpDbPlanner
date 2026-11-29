@@ -7,11 +7,9 @@
 //! members live in separate partial files. Generation is pure: it returns the
 //! files and a report, and the caller writes them.
 
-use std::collections::BTreeSet;
-
 use serde::Deserialize;
 
-use crate::model::{Field, Table};
+use crate::model::{Field, Literal, Table};
 use crate::Project;
 
 /// Diagnostic codes of this export (KP0760-KP0789).
@@ -63,11 +61,10 @@ pub fn pascal(id: &str) -> String {
         .collect()
 }
 
-struct Cx<'a> {
+struct Cx {
     nullable: bool,
     namespace: String,
     context: String,
-    project: &'a Project,
 }
 
 fn cs_string(s: &str) -> String {
@@ -125,6 +122,67 @@ fn is_reference_type(ty: &str) -> bool {
     matches!(ty, "string" | "json" | "binary")
 }
 
+/// XML documentation lines for a Markdown comment, indented by `indent`.
+fn xml_doc(indent: &str, comment: Option<&str>) -> String {
+    let Some(c) = comment.filter(|c| !c.trim().is_empty()) else {
+        return String::new();
+    };
+    let mut out = format!("{indent}/// <summary>\n");
+    for line in c.trim_end().lines() {
+        let esc = line
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
+        if esc.is_empty() {
+            out.push_str(&format!("{indent}///\n"));
+        } else {
+            out.push_str(&format!("{indent}/// {esc}\n"));
+        }
+    }
+    out.push_str(&format!("{indent}/// </summary>\n"));
+    out
+}
+
+/// A C# literal that `HasDefaultValue` accepts for `f`, or None when the
+/// literal must go through `HasDefaultValueSql` instead.
+fn default_value_literal(f: &Field, v: &Literal) -> Option<String> {
+    Some(match (f.ty.as_str(), v) {
+        ("boolean", Literal::Bool(b)) => b.to_string(),
+        ("string" | "json", Literal::Str(s)) => cs_string(s),
+        ("integer", Literal::Int(i)) => match base_type(f).as_str() {
+            "int" => i.to_string(),
+            ty => format!("({ty}){i}"),
+        },
+        ("decimal", Literal::Int(i)) => format!("{i}m"),
+        ("decimal", Literal::Float(x)) => format!("{x:?}m"),
+        ("float", Literal::Int(i)) => format!("{i}{}", float_suffix(f)),
+        ("float", Literal::Float(x)) => format!("{x:?}{}", float_suffix(f)),
+        _ => return None,
+    })
+}
+
+fn float_suffix(f: &Field) -> &'static str {
+    if f.bits == Some(32) {
+        "f"
+    } else {
+        ""
+    }
+}
+
+/// A literal as SQL text, for `HasDefaultValueSql`.
+fn sql_literal(v: &Literal) -> String {
+    match v {
+        Literal::Str(s) => format!("'{}'", s.replace('\'', "''")),
+        Literal::Bool(b) => if *b { "1" } else { "0" }.into(),
+        Literal::Int(i) => i.to_string(),
+        Literal::Float(x) => format!("{x:?}"),
+    }
+}
+
+fn nonblank(c: &Option<String>) -> Option<&str> {
+    c.as_deref().filter(|c| !c.trim().is_empty())
+}
+
 fn file(path: String, content: String) -> GeneratedFile {
     GeneratedFile { path, content }
 }
@@ -140,7 +198,9 @@ fn entity_file(cx: &Cx, id: &str, t: &Table) -> GeneratedFile {
     });
     s.push_str("\nusing System;\nusing System.Collections.Generic;\n\n");
     s.push_str(&format!("namespace {};\n\n", cx.namespace));
-    s.push_str(&format!("// kpdb:{id}\npublic partial class {class}\n{{\n"));
+    s.push_str(&format!("// kpdb:{id}\n"));
+    s.push_str(&xml_doc("", nonblank(&t.comment)));
+    s.push_str(&format!("public partial class {class}\n{{\n"));
     let props: Vec<String> = t
         .fields
         .iter()
@@ -156,7 +216,8 @@ fn entity_file(cx: &Cx, id: &str, t: &Table) -> GeneratedFile {
             }
             let tail = if init.is_empty() { "" } else { init };
             format!(
-                "    // kpdb:{id}.{fid}\n    public {ty} {} {{ get; set; }}{tail}\n",
+                "    // kpdb:{id}.{fid}\n{}    public {ty} {} {{ get; set; }}{tail}\n",
+                xml_doc("    ", nonblank(&f.comment)),
                 pascal(fid)
             )
         })
@@ -184,7 +245,22 @@ fn config_file(cx: &Cx, id: &str, t: &Table) -> GeneratedFile {
         "    public void Configure(EntityTypeBuilder<{class}> builder)\n    {{\n"
     ));
     let table = t.db_name.as_deref().unwrap_or(id);
-    s.push_str(&format!("        builder.ToTable({});\n", cs_string(table)));
+    let mut table_body = Vec::new();
+    if let Some(c) = nonblank(&t.comment) {
+        table_body.push(format!("t.HasComment({});", cs_string(c.trim_end())));
+    }
+    if table_body.is_empty() {
+        s.push_str(&format!("        builder.ToTable({});\n", cs_string(table)));
+    } else {
+        s.push_str(&format!(
+            "        builder.ToTable({}, t =>\n        {{\n",
+            cs_string(table)
+        ));
+        for line in &table_body {
+            s.push_str(&format!("            {line}\n"));
+        }
+        s.push_str("        });\n");
+    }
     s.push_str(&format!(
         "\n        builder.HasKey({});\n",
         key_lambda("e", &t.primary_key)
@@ -204,6 +280,22 @@ fn config_file(cx: &Cx, id: &str, t: &Table) -> GeneratedFile {
         }
         if !f.nullable && is_reference_type(&f.ty) {
             chain.push(".IsRequired()".into());
+        }
+        if f.identity {
+            chain.push(".ValueGeneratedOnAdd()".into());
+        }
+        if let Some(d) = &f.default {
+            if let Some(v) = &d.value {
+                chain.push(match default_value_literal(f, v) {
+                    Some(lit) => format!(".HasDefaultValue({lit})"),
+                    None => format!(".HasDefaultValueSql({})", cs_string(&sql_literal(v))),
+                });
+            } else if let Some(e) = &d.expression {
+                chain.push(format!(".HasDefaultValueSql({})", cs_string(e)));
+            }
+        }
+        if let Some(c) = nonblank(&f.comment) {
+            chain.push(format!(".HasComment({})", cs_string(c.trim_end())));
         }
         s.push_str(&format!("\n        builder.Property(e => e.{})\n", pascal(fid)));
         s.push_str(&format!(
@@ -276,9 +368,7 @@ pub fn generate(project: &Project) -> EfOutput {
             .and_then(|s| s.db_context.clone())
             .unwrap_or_else(|| format!("{last}DbContext")),
         namespace,
-        project,
     };
-    let _ = cx.project;
     let mut files = Vec::new();
     let mut tables = Vec::new();
     for (id, t) in &m.tables {
@@ -287,6 +377,5 @@ pub fn generate(project: &Project) -> EfOutput {
         tables.push(id.clone());
     }
     files.push(context_file(&cx, &tables));
-    let _: BTreeSet<()> = BTreeSet::new();
     EfOutput { files }
 }
