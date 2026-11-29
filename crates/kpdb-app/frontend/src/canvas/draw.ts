@@ -18,6 +18,8 @@ export interface FrameInput {
   selectedId: string | null;
   /** Field rows loaded so far, by Table Id (a cache of core data). */
   fields: Map<string, FieldRow[]>;
+  /** Also draw this many screen px beyond the canvas edge (default 0). */
+  margin?: number;
 }
 
 export interface Frame {
@@ -76,10 +78,11 @@ export function drawFrame(input: FrameInput): Frame {
   const ix = indexOf(scene);
   const scale = v.scale;
   const level = detailLevel(scale);
-  const x0 = -v.tx / scale;
-  const y0 = -v.ty / scale;
-  const x1 = x0 + size.w / scale;
-  const y1 = y0 + size.h / scale;
+  const m = (input.margin ?? 0) / scale;
+  const x0 = -v.tx / scale - m;
+  const y0 = -v.ty / scale - m;
+  const x1 = x0 + size.w / scale + 2 * m;
+  const y1 = y0 + size.h / scale + 2 * m;
   const inView = (n: SceneNode) => n.x < x1 && n.x + n.w > x0 && n.y < y1 && n.y + n.h > y0;
   const out: string[] = [];
   const needFields: string[] = [];

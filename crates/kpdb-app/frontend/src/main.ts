@@ -2,7 +2,7 @@ import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
 import { Controller } from "./controller";
 import type { CommandError } from "./generated/CommandError";
-import { renderScene, sceneBounds } from "./render";
+import { CanvasView } from "./canvas/view";
 import {
   effectiveTheme,
   loadPreference,
@@ -10,7 +10,6 @@ import {
   savePreference,
   type ThemePreference,
 } from "./theme";
-import { fitBounds, initialViewport, panBy, zoomAt, type Viewport } from "./viewport";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -25,111 +24,41 @@ const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 let preference: ThemePreference = loadPreference(store);
 
 const controller = new Controller(api, effectiveTheme(preference, darkQuery.matches));
-let viewport: Viewport = initialViewport();
 let selected: string | null = null;
 let fitOnNextScene = false;
 
 // ---- canvas -------------------------------------------------------------
 
 const wrap = $("canvas-wrap");
-const SVG_NS = "http://www.w3.org/2000/svg";
-const svg = document.createElementNS(SVG_NS, "svg");
-svg.id = "canvas";
-const world = document.createElementNS(SVG_NS, "g");
-svg.appendChild(world);
-wrap.appendChild(svg);
 const empty = document.createElement("div");
 empty.id = "empty";
 empty.textContent = "Open a Project folder to see it here.";
 wrap.appendChild(empty);
 
-function applyViewport() {
-  world.setAttribute("transform", `translate(${viewport.tx} ${viewport.ty}) scale(${viewport.scale})`);
-}
+const canvas = new CanvasView(wrap, {
+  scene: () => controller.state.scene,
+  api,
+  onSelect: (id) => selectNode(id),
+  run: (p) => run(p),
+});
+window.addEventListener("resize", () => canvas.redraw());
 
 function drawScene() {
   const scene = controller.state.scene;
   empty.hidden = !!controller.state.summary;
-  world.innerHTML = scene ? renderScene(scene, selected, viewport.scale) : "";
   if (scene && fitOnNextScene) {
     fitOnNextScene = false;
-    const r = svg.getBoundingClientRect();
-    viewport = fitBounds(sceneBounds(scene), { w: r.width, h: r.height }, 40);
-    world.innerHTML = renderScene(scene, selected, viewport.scale);
-  }
-  applyViewport();
+    canvas.fit();
+  } else canvas.sceneChanged();
   if (scene && scene.nodes.length > 0) {
     // no-op unless the app runs under KPDB_SMOKE (see shell.rs)
-    api.smokeReport(world.querySelectorAll(".node").length, document.documentElement.dataset.theme ?? "");
+    api.smokeReport(wrap.querySelectorAll(".node").length, document.documentElement.dataset.theme ?? "");
   }
 }
-
-let redrawTimer: number | undefined;
-function redrawSoon() {
-  window.clearTimeout(redrawTimer);
-  redrawTimer = window.setTimeout(drawScene, 120); // title sizes depend on the zoom
-}
-
-svg.addEventListener(
-  "wheel",
-  (e) => {
-    e.preventDefault();
-    const r = svg.getBoundingClientRect();
-    const at = { x: e.clientX - r.left, y: e.clientY - r.top };
-    if (e.ctrlKey || e.metaKey) {
-      viewport = zoomAt(viewport, at, Math.exp(-e.deltaY * 0.01));
-    } else if (e.shiftKey || e.altKey) {
-      viewport = zoomAt(viewport, at, Math.exp(-e.deltaY * 0.0015));
-    } else {
-      // trackpad two-finger scroll pans; a plain wheel zooms (see below)
-      viewport = e.deltaMode === 0 && Math.abs(e.deltaX) + Math.abs(e.deltaY) < 50 && !Number.isInteger(e.deltaY)
-        ? panBy(viewport, -e.deltaX, -e.deltaY)
-        : zoomAt(viewport, at, Math.exp(-e.deltaY * 0.0015));
-    }
-    applyViewport();
-    redrawSoon();
-  },
-  { passive: false },
-);
-
-let drag: { x: number; y: number; moved: boolean } | null = null;
-svg.addEventListener("pointerdown", (e) => {
-  if (e.button !== 0) return;
-  drag = { x: e.clientX, y: e.clientY, moved: false };
-  svg.setPointerCapture(e.pointerId);
-  svg.classList.add("panning");
-});
-svg.addEventListener("pointermove", (e) => {
-  if (!drag) return;
-  const dx = e.clientX - drag.x;
-  const dy = e.clientY - drag.y;
-  if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
-  drag.x = e.clientX;
-  drag.y = e.clientY;
-  viewport = panBy(viewport, dx, dy);
-  applyViewport();
-});
-svg.addEventListener("pointerup", (e) => {
-  const wasClick = drag !== null && !drag.moved;
-  drag = null;
-  svg.classList.remove("panning");
-  if (wasClick) {
-    const id = (e.target as Element).closest("[data-id]")?.getAttribute("data-id") ?? null;
-    selectNode(id);
-  }
-});
-svg.addEventListener("dblclick", (e) => {
-  const g = (e.target as Element).closest("[data-id]");
-  if (!g || g.getAttribute("data-kind") !== "group") return;
-  const id = g.getAttribute("data-id")!;
-  const collapsed = controller.state.scene?.nodes.find((n) => n.id === id)?.collapsed ?? false;
-  run(api.setCollapsed(id, !collapsed));
-});
 
 async function selectNode(id: string | null) {
   const kind = controller.state.scene?.nodes.find((n) => n.id === id)?.kind;
   selected = kind && kind !== "group" ? id : null;
-  drawScene();
   await run(controller.select(selected));
 }
 
@@ -208,12 +137,7 @@ $("open").addEventListener("click", async () => {
 $("undo").addEventListener("click", () => run(api.undo()));
 $("redo").addEventListener("click", () => run(api.redo()));
 $("save").addEventListener("click", () => run(api.save()));
-$("fit").addEventListener("click", () => {
-  const scene = controller.state.scene;
-  const r = svg.getBoundingClientRect();
-  viewport = scene ? fitBounds(sceneBounds(scene), { w: r.width, h: r.height }, 40) : initialViewport();
-  drawScene();
-});
+$("fit").addEventListener("click", () => canvas.fit());
 window.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey)) return;
   if (e.key === "z") run(e.shiftKey ? api.redo() : api.undo());

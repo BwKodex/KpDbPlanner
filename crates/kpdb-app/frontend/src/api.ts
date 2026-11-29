@@ -7,6 +7,7 @@ import type { Api } from "./controller";
 import type { ChangeEvent } from "./generated/ChangeEvent";
 import type { DiagnosticDto } from "./generated/DiagnosticDto";
 import type { ObjectDetails } from "./generated/ObjectDetails";
+import type { TableFields } from "./generated/TableFields";
 import type { ProjectSummary } from "./generated/ProjectSummary";
 import type { Scene } from "./generated/Scene";
 import type { ThemeName } from "./generated/ThemeName";
@@ -21,6 +22,9 @@ export const api: Api & {
   diagnostics(): Promise<DiagnosticDto[]>;
   moveNode(id: string, x: number, y: number, drag: boolean): Promise<ChangeEvent>;
   setCollapsed(id: string, collapsed: boolean): Promise<ChangeEvent>;
+  setHidden(ids: string[], hidden: boolean): Promise<ChangeEvent>;
+  endDrag(): Promise<void>;
+  tableFields(ids: string[]): Promise<TableFields[]>;
   undo(): Promise<ChangeEvent>;
   redo(): Promise<ChangeEvent>;
   save(): Promise<ChangeEvent>;
@@ -36,6 +40,9 @@ export const api: Api & {
   diagnostics: () => invoke<DiagnosticDto[]>("diagnostics"),
   moveNode: (id, x, y, drag) => invoke<ChangeEvent>("move_node", { id, x, y, drag }),
   setCollapsed: (id, collapsed) => invoke<ChangeEvent>("set_collapsed", { id, collapsed }),
+  setHidden: (ids, hidden) => invoke<ChangeEvent>("set_hidden", { ids, hidden }),
+  endDrag: () => invoke<void>("end_drag"),
+  tableFields: (ids) => invoke<TableFields[]>("table_fields", { ids }),
   undo: () => invoke<ChangeEvent>("undo"),
   redo: () => invoke<ChangeEvent>("redo"),
   save: () => invoke<ChangeEvent>("save"),

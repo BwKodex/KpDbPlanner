@@ -114,6 +114,13 @@ describe("viewport culling", () => {
     expect(f.html).toContain('data-id="far"');
   });
 
+  it("can draw a margin around the screen so a pan does not redraw every frame", () => {
+    const edge = node({ id: "edge", parent: "g", label: "Edge", x: 1100, y: 0 });
+    const s = scene([group({ id: "g", w: 9000 }), edge]);
+    expect(frame(s, 1).html).not.toContain("edge");
+    expect(frame(s, 1, { margin: 300 }).html).toContain('data-id="edge"');
+  });
+
   it("skips things too small to see", () => {
     const f = frame(scene([group({ id: "g", w: 2000 }), group({ id: "tiny", w: 10, h: 10 })]), 0.05);
     expect(f.html).not.toContain("tiny");
