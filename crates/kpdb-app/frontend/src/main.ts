@@ -1,5 +1,6 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { api, terminalApi } from "./api";
+import { initArrange } from "./arrange";
 import { initTerminalPanel } from "./terminal/panel";
 import { Controller } from "./controller";
 import type { CommandError } from "./generated/CommandError";
@@ -138,8 +139,10 @@ function drawScene() {
   }
 }
 
+let selectedId: string | null = null;
 async function selectNode(id: string | null) {
   selection = id;
+  selectedId = id;
   // The canvas draws its own selection (Groups too, for hide and collapse).
   await run(editing.inspect(id));
 }
@@ -217,6 +220,14 @@ controller.subscribe(() => {
   drawStatus();
   editing.refresh();
   external.setStatus(controller.state.status);
+});
+
+// Auto-arrange (#50): button, confirmation, progress and result dialog.
+initArrange({
+  button: $("arrange"),
+  dialog: $("arrange-dialog"),
+  scene: () => controller.state.scene,
+  selectedId: () => selectedId,
 });
 
 // Terminal panel (#52): its own module; main only wires it in.

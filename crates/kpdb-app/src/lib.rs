@@ -45,12 +45,22 @@
 //!   `view_mode` / `set_view_mode` (`canvas` | `drilldown`) are an app
 //!   setting per Project folder: not an edit, no event, no undo, no file.
 //!   `KP1650` unknown Group, `KP1652` the setting could not be saved.
+//! * Auto-arrange (KP1690-KP1709, see `arrange_ui.rs`): `arrange` takes an
+//!   [`ArrangeRequest`] (whole Project or one Group's subtree, keep-existing
+//!   or not) and resolves when done with an [`ArrangeOutcome`] (`applied`,
+//!   `cancelled` or `stale`); meanwhile the event `arrange-progress`
+//!   ([`ArrangeProgress`]) reports Groups done. `cancel_arrange` stops it.
+//!   It runs off the Session lock, applies as one undo step, and discards its
+//!   result when any Project file changed meanwhile. `KP1690` another run is
+//!   active; `KP1691` the stale notice. Arranging a subtree keeps the
+//!   Group's top-left but it can grow over siblings: the outcome lists them.
 //! * Positions in `move_node` are relative to the parent Group (ADR 0006).
 //!
 //! The TypeScript types for every payload are generated from [`dto`]; see
 //! `tests/generated_types.rs`.
 
 mod app_terminal;
+mod arrange_ui;
 mod canvas;
 pub mod canvas_dto;
 mod core;
@@ -70,6 +80,7 @@ pub mod watcher;
 pub mod shell;
 
 pub use crate::core::AppCore;
+pub use arrange_ui::*;
 pub use canvas_dto::*;
 pub use drilldown_dto::*;
 pub use dto::*;

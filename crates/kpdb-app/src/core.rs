@@ -25,6 +25,8 @@ pub struct AppCore {
     revision: AtomicU32,
     /// Terminal tabs, app settings and the file watcher: see `app_terminal.rs`.
     pub(crate) extras: crate::app_terminal::Extras,
+    /// The running arrangement, if any: see `arrange_ui.rs`.
+    pub(crate) arrange: crate::arrange_ui::ArrangeState,
 }
 
 impl Default for AppCore {
@@ -299,6 +301,7 @@ impl AppCore {
             session: Mutex::new(None),
             revision: AtomicU32::new(0),
             extras: crate::app_terminal::Extras::new(settings, recovery_dir),
+            arrange: Default::default(),
         }
     }
 

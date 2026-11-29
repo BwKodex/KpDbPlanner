@@ -18,6 +18,7 @@
       <button id="view-toggle" type="button" title="Switch between the canvas and the drill-down (remembered for this Project on this machine)">Drill-down</button>
       <button id="add-table" type="button" title="Add a Table (inside the selected Group)">Add table</button>
       <button id="add-group" type="button" title="Add a Group (inside the selected Group)">Add group</button>
+      <button id="arrange" type="button" title="Auto-arrange the Project, or the selected Group">Auto-arrange</button>
       <label id="autosave-label" title="Save automatically a moment after each change (an app setting, not stored in the Project)">
         <input id="autosave" type="checkbox" /> Autosave
       </label>
@@ -36,6 +37,7 @@
     <section id="problems-panel" hidden aria-label="Problems"></section>
     <section id="terminal-panel" hidden aria-label="Terminal"></section>
     <div id="message" role="status"></div>
+    <div id="arrange-dialog" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
