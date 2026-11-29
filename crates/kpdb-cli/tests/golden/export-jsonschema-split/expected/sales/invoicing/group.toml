@@ -1,0 +1,12 @@
+[tables.invoice]
+primary_key = ["id"]
+
+[tables.invoice.fields.id]
+type = "integer"
+
+[tables.invoice.fields.customer_id]
+type = "integer"
+
+[tables.invoice.foreign_keys.fk_customer]
+fields = ["customer_id"]
+references = "customer"
