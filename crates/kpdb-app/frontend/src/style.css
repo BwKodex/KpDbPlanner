@@ -183,6 +183,7 @@ main {
 }
 .group rect.hdr {
   fill: transparent;
+  stroke: none;
   pointer-events: all;
   cursor: move;
 }

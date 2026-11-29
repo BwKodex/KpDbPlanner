@@ -136,22 +136,21 @@ impl AppCore {
     /// far enough to draw Fields; it is a cache to drop on every change.
     pub fn table_fields(&self, ids: &[String]) -> Result<Vec<TableFields>, CommandError> {
         self.with(|s| {
+            let m = &s.project().manifest;
             ids.iter()
                 .filter_map(|id| {
-                    let kpdb_core::view::Shown::Table(t) = s.project().show(id)? else {
-                        return None;
-                    };
+                    let t = m.tables.get(id)?;
                     Some(TableFields {
                         id: id.clone(),
                         fields: t
                             .fields
                             .iter()
-                            .map(|f| FieldRow {
-                                id: f.id.clone(),
-                                type_label: f.type_label(),
+                            .map(|(fid, f)| FieldRow {
+                                id: fid.clone(),
+                                type_label: kpdb_core::view::FieldView::new(fid, f).type_label(),
                                 nullable: f.nullable,
                                 identity: f.identity,
-                                primary_key: t.primary_key.contains(&f.id),
+                                primary_key: t.primary_key.contains(fid),
                             })
                             .collect(),
                     })
