@@ -506,10 +506,13 @@ impl AppCore {
                     (Vec::new(), a.written, a.diagnostics.iter().map(dto).collect())
                 }
             };
-            // a sync commits its own files; anything left in memory is saved too
-            let mut written = written;
-            if s.is_dirty() {
-                written.extend(s.save().map_err(crate::core::save_error)?);
+            // A sync commits the Project files and the code together by
+            // itself, behind the Session's back: read them again so the
+            // Session matches the disk. That clears the undo history (the
+            // code cannot be undone from here; the restore point and git
+            // are the way back).
+            if !matches!(cur.planned, Planned::Import(_)) {
+                s.reload().map_err(|d| cmd_err(&d))?;
             }
             *guard = None;
             let restore = restore_dto(&rp);
