@@ -27,6 +27,8 @@ pub const LOGICAL_TYPES: &[&str] = &[
 #[derive(Debug, Deserialize)]
 pub struct Manifest {
     pub format_version: u32,
+    /// The tool that last wrote the manifest, e.g. `kpdb 0.1.0`.
+    pub generator: Option<String>,
     pub name: Option<String>,
     #[serde(default)]
     pub dialects: Vec<String>,

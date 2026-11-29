@@ -3,6 +3,7 @@
 
 pub mod convert;
 pub mod diagnostic;
+pub mod lifecycle;
 pub mod model;
 pub mod project;
 pub mod split;
