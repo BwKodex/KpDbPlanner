@@ -18,6 +18,7 @@ pub mod plan;
 pub mod project;
 pub mod schema;
 pub mod split;
+pub mod sync;
 mod validate;
 pub mod view;
 

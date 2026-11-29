@@ -93,6 +93,7 @@ pub fn plan_source_with(
                 mut diagnostics,
                 marker_ids,
                 field_markers,
+                ..
             } = read(&shown);
             if model.objects.is_empty() && !diagnostics.iter().any(Diagnostic::is_error) {
                 diagnostics.push(Diagnostic {

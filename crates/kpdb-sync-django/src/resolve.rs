@@ -129,6 +129,15 @@ pub fn build(models: Vec<Model>, out: &mut DjangoRead) {
         t.checks.extend(m.checks.iter().cloned());
         tables.push(t);
     }
+    for m in &models {
+        out.classes.push(crate::ClassInfo {
+            app: m.app.clone(),
+            class: m.class.clone(),
+            file: m.file.clone(),
+            table: QualName::new(None, &m.table),
+            columns: m.cols.iter().map(|c| (c.attr.clone(), c.name.clone())).collect(),
+        });
+    }
     for (m, t) in models.iter().zip(tables) {
         for c in &m.cols {
             if let Some(f) = &c.marker {

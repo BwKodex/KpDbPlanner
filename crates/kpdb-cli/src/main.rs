@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 mod layout_cmd;
 mod lifecycle;
+mod sync_cmd;
 
 use clap::{Parser, Subcommand};
 use kpdb_core::convert::{ConvertError, Storage};
@@ -79,11 +80,22 @@ enum Command {
         #[command(subcommand)]
         command: layout_cmd::LayoutCommand,
     },
+    /// Sync a Project with the code of a Target (three-way merge).
+    Sync {
+        #[command(subcommand)]
+        target: SyncTarget,
+    },
     /// Export a Project to a Target.
     Export {
         #[command(subcommand)]
         target: ExportTarget,
     },
+}
+
+#[derive(Subcommand)]
+enum SyncTarget {
+    /// Sync with the models of a Django project.
+    Django(sync_cmd::SyncArgs),
 }
 
 #[derive(Subcommand)]
@@ -257,6 +269,9 @@ fn main() -> ExitCode {
         Command::Migrate(args) => lifecycle::migrate(args),
         Command::Import(args) => import_cmd::run(args),
         Command::Layout { command } => layout_cmd::run(command),
+        Command::Sync {
+            target: SyncTarget::Django(args),
+        } => sync_cmd::run(args),
         Command::Export {
             target: ExportTarget::Ef { out, common },
         } => export_ef(&out, &common),
