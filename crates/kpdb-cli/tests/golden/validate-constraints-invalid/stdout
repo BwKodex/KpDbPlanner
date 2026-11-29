@@ -1,0 +1,20 @@
+error[KP0109]: primary key names field `id` more than once
+  --> kpdb.toml:13 (t)
+error[KP0108]: unique constraint names no fields
+  --> kpdb.toml:18 (t.u_empty)
+error[KP0104]: unique constraint names field `nope`, which `t` does not have
+  --> kpdb.toml:21 (t.u_missing)
+error[KP0109]: unique constraint names field `id` more than once
+  --> kpdb.toml:24 (t.u_dup)
+error[KP0104]: index names field `nope`, which `t` does not have
+  --> kpdb.toml:27 (t.ix_missing)
+error[KP0107]: constraint Id `ck_empty` is used more than once in `t`
+  --> kpdb.toml:30 (t.ck_empty)
+error[KP0116]: check constraint `ck_empty` has an empty expression
+  --> kpdb.toml:30 (t.ck_empty)
+error[KP0100]: `Bad_Check` is not a valid Id (use lowercase letters, digits, `_` and `-`, starting with a letter or digit)
+  --> kpdb.toml:33 (Bad_Check)
+error[KP0115]: foreign key `fk_arity` has 1 field(s) but the referenced key has 2
+  --> kpdb.toml:40 (t.fk_arity)
+error[KP0114]: `explode` is not a referential action (one of no_action, restrict, cascade, set_null, set_default)
+  --> kpdb.toml:47 (t.fk_bad_action)

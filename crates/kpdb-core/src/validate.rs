@@ -31,16 +31,14 @@ struct Ctx<'a> {
 
 impl Ctx<'_> {
     fn error(&mut self, code: &'static str, msg: String, toml: &[&str], id: &str) {
-        let d = self
-            .loc
-            .diag(Severity::Error, code, msg, toml, Some(id.to_string()));
+        let d = self.loc.diag(Severity::Error, code, msg, toml, id_path(id));
         self.out.push(d);
     }
 
     fn warn(&mut self, code: &'static str, msg: String, toml: &[&str], id: &str) {
         let d = self
             .loc
-            .diag(Severity::Warning, code, msg, toml, Some(id.to_string()));
+            .diag(Severity::Warning, code, msg, toml, id_path(id));
         self.out.push(d);
     }
 
@@ -66,11 +64,16 @@ impl Ctx<'_> {
                 code::UNKNOWN_KEY,
                 format!("unknown key `{key}`"),
                 &path,
-                Some(id.to_string()),
+                id_path(id),
             );
             self.out.push(d);
         }
     }
+}
+
+/// The Id path for a Diagnostic; none for the Project root.
+fn id_path(id: &str) -> Option<String> {
+    (!id.is_empty()).then(|| id.to_string())
 }
 
 fn path_with<'a>(base: &[&'a str], key: &'a str) -> Vec<&'a str> {
@@ -201,7 +204,7 @@ fn check_field(cx: &mut Ctx, tid: &str, table: &Table, fid: &str, f: &Field) {
     } else {
         let ty = f.ty.as_str();
         let rules: [(&str, bool, &[&str]); 6] = [
-            ("bits", f.bits.is_some(), &["integer"]),
+            ("bits", f.bits.is_some(), &["integer", "float"]),
             ("unsigned", f.unsigned.is_some(), &["integer"]),
             ("length", f.length.is_some(), &["string", "binary"]),
             ("precision", f.precision.is_some(), &["decimal"]),
@@ -223,10 +226,23 @@ fn check_field(cx: &mut Ctx, tid: &str, table: &Table, fid: &str, f: &Field) {
         }
     }
     if let Some(b) = f.bits {
-        if ![8, 16, 32, 64].contains(&b) {
+        let allowed: &[u32] = if f.ty == "float" {
+            &[32, 64]
+        } else {
+            &[8, 16, 32, 64]
+        };
+        if !allowed.contains(&b) {
             cx.error(
                 code::INVALID_ATTRIBUTE,
-                format!("`bits` must be 8, 16, 32 or 64, not {b}"),
+                format!(
+                    "`bits` must be one of {} for `{}`, not {b}",
+                    allowed
+                        .iter()
+                        .map(u32::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    f.ty
+                ),
                 &path_with(&base, "bits"),
                 &path,
             );

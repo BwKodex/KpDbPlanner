@@ -1,0 +1,42 @@
+format_version = 1
+dialects = []
+
+# Dialect-incompatible content, but no Dialect is declared: no compatibility
+# check runs. The foreign key type mismatch is not a dialect check and still
+# warns.
+[tables.p]
+primary_key = ["id"]
+
+[tables.p.fields.id]
+type = "integer"
+bits = 64
+
+[tables.t]
+primary_key = ["id", "n"]
+
+[tables.t.fields.id]
+type = "integer"
+unsigned = true
+
+[tables.t.fields.n]
+type = "integer"
+identity = true
+
+[tables.t.fields.at]
+type = "datetime"
+timezone = true
+
+[tables.t.fields.kind]
+type = "enum"
+
+[tables.t.fields.seq]
+type = "integer"
+default = { sequence = "t-seq" }
+
+[tables.t.fields.p_id]
+type = "string"
+
+[tables.t.foreign_keys.fk_p]
+fields = ["p_id"]
+references = "p"
+on_delete = "set_default"

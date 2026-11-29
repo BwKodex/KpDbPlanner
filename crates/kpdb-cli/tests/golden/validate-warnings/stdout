@@ -1,0 +1,32 @@
+warning[KP0900]: unknown key `typo_key`
+  --> kpdb.toml:4
+warning[KP0900]: unknown key `oops`
+  --> kpdb.toml:9 (p)
+warning[KP0300]: mssql has no unsigned integers
+  --> kpdb.toml:24 (t.id)
+warning[KP0300]: sqlite has no unsigned integers
+  --> kpdb.toml:24 (t.id)
+warning[KP0900]: unknown key `stray`
+  --> kpdb.toml:30 (t.n)
+warning[KP0305]: sqlite autoincrement needs the Field to be the whole primary key
+  --> kpdb.toml:28 (t.n)
+warning[KP0301]: sqlite has no time-zone-aware time types
+  --> kpdb.toml:34 (t.at)
+warning[KP0301]: mysql has no time-zone-aware time types
+  --> kpdb.toml:34 (t.at)
+warning[KP0302]: mssql has no enum type
+  --> kpdb.toml:37 (t.kind)
+warning[KP0302]: sqlite has no enum type
+  --> kpdb.toml:37 (t.kind)
+warning[KP0900]: unknown key `hint`
+  --> kpdb.toml:45 (t.seq)
+warning[KP0303]: sqlite has no sequences
+  --> kpdb.toml:45 (t.seq)
+warning[KP0303]: mysql has no sequences
+  --> kpdb.toml:45 (t.seq)
+warning[KP0304]: mysql does not support `set_default` referential actions
+  --> kpdb.toml:57 (t.fk_p)
+warning[KP0400]: foreign key `fk_p`: `p_id` differs from `p.id` (32-bit vs 64-bit)
+  --> kpdb.toml:55 (t.fk_p)
+warning[KP0400]: foreign key `fk_code`: `p_code` differs from `p.code` (integer vs string)
+  --> kpdb.toml:60 (t.fk_code)

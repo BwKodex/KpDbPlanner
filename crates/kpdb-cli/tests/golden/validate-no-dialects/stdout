@@ -1,0 +1,2 @@
+warning[KP0400]: foreign key `fk_p`: `p_id` differs from `p.id` (string vs integer)
+  --> kpdb.toml:40 (t.fk_p)
