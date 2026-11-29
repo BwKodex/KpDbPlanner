@@ -24,7 +24,7 @@ fn session() -> Session {
 
 fn at(s: &Session, id: &str) -> (i64, i64) {
     let n = &s.layout().nodes[id];
-    (n.x as i64, n.y as i64)
+    (n.x, n.y)
 }
 
 #[test]
