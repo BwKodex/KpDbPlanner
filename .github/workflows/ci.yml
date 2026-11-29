@@ -28,6 +28,11 @@ jobs:
       - name: Clippy
         if: matrix.os == 'ubuntu-latest'
         run: cargo clippy --workspace --all-targets -- -D warnings
+      # Fails when schema/format-v*.schema.json no longer matches the Rust
+      # model types (also enforced by the kpdb-core schema test).
+      - name: Generated JSON Schema is up to date
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo run -q -p kpdb-cli -- schema | diff - schema/format-v1.schema.json
       # Includes the golden-fixture harness (crates/kpdb-cli/tests/golden.rs),
       # so CLI output is compared with the expected files on every OS.
       - name: Test

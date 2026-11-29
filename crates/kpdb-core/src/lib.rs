@@ -4,8 +4,11 @@
 pub mod convert;
 pub mod diagnostic;
 pub mod export;
+pub mod lifecycle;
+pub mod migrate;
 pub mod model;
 pub mod project;
+pub mod schema;
 pub mod split;
 mod validate;
 pub mod view;

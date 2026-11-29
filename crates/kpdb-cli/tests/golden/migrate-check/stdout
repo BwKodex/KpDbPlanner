@@ -1,0 +1,10 @@
+Migrating format_version 1 to 2
+  step: test step: rename `display_name` to `label`
+  kpdb.toml
+    2: - format_version = 1  # bumped by migrate
+    2: + format_version = 2  # bumped by migrate
+    8: - display_name = "Customer"  # shown on diagrams
+    8: + label = "Customer"  # shown on diagrams
+    13: - display_name = "Id"
+    13: + label = "Id"
+Check only: nothing was written
