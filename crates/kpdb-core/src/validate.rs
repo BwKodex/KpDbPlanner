@@ -108,6 +108,7 @@ pub(crate) fn validate(m: &Manifest, loc: &Locator) -> Vec<Diagnostic> {
     walk_groups(&mut cx, &m.groups, &mut toml_path, &mut group_ids);
 
     check_object_ids_unique(&mut cx, m);
+    check_group_object_ids(&mut cx, m, &group_ids);
     check_other_objects(&mut cx, m, &group_ids);
 
     for (tid, table) in &m.tables {
@@ -176,6 +177,24 @@ fn check_object_ids_unique(cx: &mut Ctx, m: &Manifest) {
             );
         } else {
             first.insert(id, kind);
+        }
+    }
+}
+
+/// `show <id>` and Layouts address Groups and Objects by one Id namespace, so
+/// a Group and an Object may not share an Id.
+fn check_group_object_ids(cx: &mut Ctx, m: &Manifest, group_ids: &HashSet<&str>) {
+    for (id, kind) in m.objects() {
+        if group_ids.contains(id) {
+            cx.error(
+                code::GROUP_OBJECT_ID,
+                format!(
+                    "Id `{id}` is used by both a group and a {}; Ids are unique across Groups and Objects",
+                    kind.as_str()
+                ),
+                &[kind.section(), id],
+                id,
+            );
         }
     }
 }

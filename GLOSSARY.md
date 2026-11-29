@@ -57,11 +57,11 @@ The single integer in a Project's manifest that says which version of the file f
 _Avoid_: Schema version, file version
 
 **Group**:
-A visual and logical container of Objects and other Groups; can be nested and collapsed. Each Object belongs to exactly one Group (or the Project root).
+A visual and logical container of Objects and other Groups; can be nested and collapsed. Each Object belongs to exactly one Group (or the Project root); Groups form a strict tree. In split storage a Group is a directory and file location is membership.
 _Avoid_: Folder, cluster, module
 
 **Id**:
-The immutable, human-readable slug that identifies an Object, Field or Group; separate from its db name and display name, and not reused while a Baseline or Layout still refers to it.
+The immutable, human-readable slug that identifies an Object, Field or Group (Group and Object Ids share one namespace); separate from its db name and display name, and not reused while a Baseline or Layout still refers to it.
 _Avoid_: Key, uuid, name
 
 **Layout**:

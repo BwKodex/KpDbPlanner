@@ -51,6 +51,7 @@ pub mod code {
     pub const OBJECT_IN_TWO_GROUPS: &str = "KP0122";
     pub const GROUP_CYCLE: &str = "KP0123";
     pub const MIXED_STORAGE: &str = "KP0124";
+    pub const GROUP_OBJECT_ID: &str = "KP0125";
     /// Dialect-compatibility warnings; only for a Project's declared Dialects.
     pub const DIALECT_UNSIGNED: &str = "KP0300";
     pub const DIALECT_TIMEZONE: &str = "KP0301";
