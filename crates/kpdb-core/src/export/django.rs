@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::diagnostic::code;
-use crate::model::{Field, Literal, Table};
+use crate::model::{Field, Literal, ObjectKind, Table, View};
 use crate::{Diagnostic, Project, Severity};
 
 /// The generated files (path relative to the output folder) and nothing else:
@@ -45,18 +45,38 @@ pub fn generate(project: &Project) -> Export {
         project,
         diags: Vec::new(),
     };
-    let mut apps: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut ids: Vec<&String> = m.tables.keys().collect();
+    let mut apps: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    let mut ids: Vec<&String> = m.tables.keys().chain(m.views.keys()).collect();
     ids.sort();
     for id in ids {
-        let block = g.model_block(id, &m.tables[id]);
-        apps.entry(DEFAULT_APP.to_string()).or_default().push(block);
+        let block = match m.tables.get(id) {
+            Some(t) => g.model_block(id, t),
+            None => g.view_block(id, &m.views[id]),
+        };
+        apps.entry(DEFAULT_APP.to_string())
+            .or_default()
+            .push((id.clone(), block));
+    }
+    for (kind, ids) in [
+        ("procedure", m.ids(ObjectKind::Procedure)),
+        ("trigger", m.ids(ObjectKind::Trigger)),
+        ("sequence", m.ids(ObjectKind::Sequence)),
+    ] {
+        let mut ids = ids;
+        ids.sort();
+        for id in ids {
+            g.warn(
+                code::DJANGO_UNSUPPORTED_OBJECT,
+                id,
+                format!("{kind} `{id}` is not supported by Django and was not exported"),
+            );
+        }
     }
     let files = apps
         .into_iter()
         .map(|(app, blocks)| {
             let mut out = String::from(HEADER);
-            for b in blocks {
+            for (_, b) in blocks {
                 out.push_str("\n\n");
                 out.push_str(&b);
             }
@@ -173,6 +193,20 @@ fn attr_list(fields: &[String]) -> String {
 }
 
 impl Gen<'_> {
+    /// A view is an unmanaged model over the view's db name.
+    fn view_block(&mut self, id: &str, v: &View) -> String {
+        self.warn(
+            code::DJANGO_VIEW_NO_COLUMNS,
+            id,
+            format!("view `{id}` has no column list in the Project; its unmanaged model has no fields, so Django will assume an `id` column"),
+        );
+        format!(
+            "class {}(models.Model):  # kpdb:{id}\n\n    class Meta:\n        managed = False\n        db_table = {}\n",
+            class_name(id),
+            py_str(v.db_name.as_deref().unwrap_or(id))
+        )
+    }
+
     fn model_block(&mut self, id: &str, t: &Table) -> String {
         let mut out = format!("class {}(models.Model):  # kpdb:{id}\n", class_name(id));
         let fks = self.fk_columns(id, t);
