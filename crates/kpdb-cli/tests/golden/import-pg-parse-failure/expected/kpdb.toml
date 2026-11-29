@@ -1,0 +1,54 @@
+format_version = 1
+name = "Shop"
+dialects = ["postgresql"]
+
+[sources.shop]
+kind = "ddl"
+dialect = "postgresql"
+path = "db"
+
+[groups.public]
+display_name = "public"
+
+[tables.good]
+group = "public"
+db_name = "good"
+primary_key = ["id"]
+
+[tables.good.source]
+source = "shop"
+dialect = "postgresql"
+schema = "public"
+db_name = "good"
+
+[tables.good.fields.id]
+type = "integer"
+bits = 32
+db_name = "id"
+
+[tables.also_good]
+group = "public"
+db_name = "also_good"
+primary_key = ["id"]
+
+[tables.also_good.source]
+source = "shop"
+dialect = "postgresql"
+schema = "public"
+db_name = "also_good"
+
+[tables.also_good.fields.id]
+type = "integer"
+bits = 32
+db_name = "id"
+
+[tables.also_good.fields.good_id]
+type = "integer"
+bits = 32
+nullable = true
+db_name = "good_id"
+
+[tables.also_good.foreign_keys.fk_good_id]
+fields = ["good_id"]
+references = "good"
+references_fields = ["id"]

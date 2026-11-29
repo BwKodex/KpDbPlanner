@@ -98,10 +98,9 @@ impl Reader {
                     .ok()
             })
             .map_or(s.line, |l| s.base + l - 1);
-        let msg = err
-            .strip_prefix("sql parser error: ")
-            .unwrap_or(err)
-            .to_string();
+        let msg = err.strip_prefix("sql parser error: ").unwrap_or(err);
+        // the position is relative to the statement; the Diagnostic has the real line
+        let msg = msg.rsplit_once(" at Line: ").map_or(msg, |(m, _)| m).to_string();
         self.diagnostics.push(diag(
             Severity::Error,
             codes::PARSE_FAILED,
@@ -580,8 +579,9 @@ fn unmodelled_kind(st: &Statement) -> Option<String> {
     }
     let words: Vec<&str> = upper
         .split_whitespace()
+        .filter(|w| !matches!(*w, "IF" | "NOT" | "EXISTS" | "OR" | "REPLACE"))
         .take_while(|w| w.chars().all(|c| c.is_ascii_alphabetic()))
-        .take(3)
+        .take(2)
         .collect();
     Some(words.join(" "))
 }
