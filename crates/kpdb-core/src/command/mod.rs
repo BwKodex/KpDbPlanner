@@ -13,6 +13,7 @@ mod delete;
 mod edit;
 mod field;
 mod foreign_key;
+mod group;
 mod move_object;
 mod object;
 mod session;
@@ -25,6 +26,7 @@ pub use constraint::{
 pub use delete::{BulkDeleteObjects, DeleteObject, Reference, ReferenceKind};
 pub use foreign_key::{AddForeignKey, EditForeignKey};
 pub use field::{AddField, DeleteField, EditField, FieldEdit};
+pub use group::{AddGroup, DeleteGroup, EditGroup, GroupContents, GroupEdit};
 pub use move_object::{BulkMoveObjects, MoveObject};
 pub use object::{AddObject, DeleteEnumValue, EditObject, ObjectAttr, SetEnumValue};
 pub use session::{

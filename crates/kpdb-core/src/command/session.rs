@@ -416,7 +416,17 @@ impl Session {
             })?;
             match self.texts.get(&path) {
                 Some(t) => self.disk.insert(path.clone(), t.clone()),
-                None => self.disk.remove(&path),
+                None => {
+                    // drop directories a deleted Group file left empty
+                    let mut dir = full.parent();
+                    while let Some(d) = dir {
+                        if d == self.dir || fs::remove_dir(d).is_err() {
+                            break;
+                        }
+                        dir = d.parent();
+                    }
+                    self.disk.remove(&path)
+                }
             };
             written.push(path);
         }
@@ -485,6 +495,7 @@ impl Session {
         let mut tx = Tx {
             texts: &self.texts,
             docs: BTreeMap::new(),
+            removed: BTreeSet::new(),
             project: &self.project,
             manifest_file: &self.manifest_file,
             split: self.split,
@@ -495,6 +506,7 @@ impl Session {
             diagnostics: vec![d],
         })?;
         let warnings = std::mem::take(&mut tx.warnings);
+        let removed = std::mem::take(&mut tx.removed);
         let edited: Vec<(String, String)> = tx
             .docs
             .into_iter()
@@ -511,6 +523,16 @@ impl Session {
                 after: Some(after.clone()),
             });
             next.insert(path, after);
+        }
+        for path in removed {
+            if let Some(before) = self.texts.get(&path) {
+                patch.files.push(FilePatch {
+                    before: Some(before.clone()),
+                    path: path.clone(),
+                    after: None,
+                });
+                next.remove(&path);
+            }
         }
 
         let opened = open_texts(&next, &self.manifest_file);
@@ -608,6 +630,7 @@ fn suggest_id(project: &Project, text: &str) -> String {
 pub struct Tx<'a> {
     texts: &'a BTreeMap<String, String>,
     docs: BTreeMap<String, DocumentMut>,
+    removed: BTreeSet<String>,
     project: &'a Project,
     manifest_file: &'a str,
     split: bool,
@@ -632,6 +655,9 @@ impl Tx<'_> {
     /// The editable document of a Project file.
     pub fn doc_mut(&mut self, path: &str) -> Result<&mut DocumentMut, Diagnostic> {
         if !self.docs.contains_key(path) {
+            if self.removed.contains(path) {
+                return Err(diag(codes::NOT_FOUND, format!("no such file `{path}`"), None));
+            }
             let text = self
                 .texts
                 .get(path)
@@ -642,6 +668,48 @@ impl Tx<'_> {
             self.docs.insert(path.to_string(), doc);
         }
         Ok(self.docs.get_mut(path).expect("just inserted"))
+    }
+
+    /// Every Project file as of now: existing ones, plus created, minus removed.
+    pub fn files(&self) -> Vec<String> {
+        let mut paths: BTreeSet<String> = self.texts.keys().cloned().collect();
+        paths.extend(self.docs.keys().cloned());
+        paths.retain(|p| !self.removed.contains(p));
+        paths.into_iter().collect()
+    }
+
+    /// The current text of a file, including edits made so far in this command.
+    pub fn file_text(&self, path: &str) -> Option<String> {
+        if self.removed.contains(path) {
+            return None;
+        }
+        match self.docs.get(path) {
+            Some(d) => Some(d.to_string()),
+            None => self.texts.get(path).cloned(),
+        }
+    }
+
+    /// Create a new file (for a new Group in split storage).
+    pub fn create_file(&mut self, path: &str, text: &str) -> Result<(), Diagnostic> {
+        if self.file_text(path).is_some() {
+            return Err(diag(
+                codes::ALREADY_EXISTS,
+                format!("file `{path}` already exists"),
+                None,
+            ));
+        }
+        let doc = text
+            .parse::<DocumentMut>()
+            .map_err(|e| diag(codes::UNSUPPORTED_SHAPE, format!("{path}: {e}"), None))?;
+        self.removed.remove(path);
+        self.docs.insert(path.to_string(), doc);
+        Ok(())
+    }
+
+    /// Delete a file (a Group's `group.toml`); the deletion is part of the Patch.
+    pub fn remove_file(&mut self, path: &str) {
+        self.docs.remove(path);
+        self.removed.insert(path.to_string());
     }
 
     /// Report a non-blocking warning with the result.
