@@ -54,3 +54,41 @@ fn re_importing_an_unchanged_source_gives_an_empty_plan() {
     assert!(p.diagnostics.is_empty(), "{:?}", p.diagnostics);
     assert!(p.conflicts.is_empty() && p.renames.is_empty());
 }
+
+/// Apply `plan` to the Project in `dir` and save; returns the manifest text.
+fn apply(dir: &Path, plan: &Plan) -> String {
+    let mut s = Session::open(dir).unwrap();
+    plan.apply(&mut s).unwrap();
+    assert!(s.diagnostics().iter().all(|d| !d.is_error()), "{:?}", s.diagnostics());
+    s.save().unwrap();
+    common::read(dir, "kpdb.toml")
+}
+
+const V2: &str = "
+CREATE TABLE public.customer (id serial PRIMARY KEY, name text NOT NULL, age text, email text);
+COMMENT ON TABLE public.customer IS 'People we sell to';
+CREATE TABLE public.orders (
+    id serial PRIMARY KEY,
+    customer_id integer NOT NULL REFERENCES public.customer (id),
+    total numeric(10,2) NOT NULL
+);
+";
+
+#[test]
+fn source_changes_update_the_project_and_the_baseline() {
+    let dir = imported(V1);
+    set_source(&dir, V2);
+    let p = replan(&dir);
+    assert!(p.conflicts.is_empty(), "{:?}", p.conflicts);
+    assert_eq!(p.changes.len(), 1, "{}", p.render());
+    let text = apply(&dir, &p);
+    let s = Session::open(&dir).unwrap();
+    let t = &s.project().manifest.tables["customer"];
+    assert_eq!(t.fields["age"].ty, "string");
+    assert!(t.fields["age"].nullable);
+    assert_eq!(t.fields["email"].ty, "string");
+    assert!(text.contains("email"), "{text}");
+    // the Baseline now holds the new Source: nothing left to do
+    let again = replan(&dir);
+    assert!(again.is_empty(), "{}", again.render());
+}
