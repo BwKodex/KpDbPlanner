@@ -1,0 +1,1 @@
+init --name demo --dialect postgresql --dialect sqlite

@@ -38,7 +38,7 @@ pub struct InitReport {
     pub written: Vec<String>,
 }
 
-pub(crate) fn lifecycle_diag(code: &'static str, message: String) -> Diagnostic {
+pub fn lifecycle_diag(code: &'static str, message: String) -> Diagnostic {
     Diagnostic {
         severity: Severity::Error,
         code,
@@ -126,7 +126,7 @@ pub fn init(dir: &Path, opts: &InitOptions) -> Result<InitReport, Diagnostic> {
     if manifest.exists() {
         return Err(lifecycle_diag(
             codes::INIT_REFUSED,
-            format!("{} already exists; not overwriting", manifest.display()),
+            format!("{MANIFEST_FILE} already exists; not overwriting"),
         ));
     }
     let io =

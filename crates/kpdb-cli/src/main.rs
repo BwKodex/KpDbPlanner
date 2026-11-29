@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+mod lifecycle;
+
 use clap::{Parser, Subcommand};
 use kpdb_core::convert::{ConvertError, Storage};
 use kpdb_core::diagnostic::code;
@@ -54,6 +56,12 @@ enum Command {
         #[command(flatten)]
         common: Common,
     },
+    /// Create a new Project in the Project folder.
+    Init(lifecycle::InitArgs),
+    /// Print the JSON Schema of the Project file format.
+    Schema(lifecycle::SchemaArgs),
+    /// Upgrade a Project to the current format version.
+    Migrate(lifecycle::MigrateArgs),
     /// Show one Object, Group or Field (`table.field`) by Id.
     Show {
         id: String,
@@ -200,6 +208,9 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Command::Init(args) => lifecycle::init(args),
+        Command::Schema(args) => lifecycle::schema(args),
+        Command::Migrate(args) => lifecycle::migrate(args),
         Command::Show { id, common } => {
             let Some((project, _warnings)) = open_clean(&common) else {
                 return exit(EXIT_ERRORS);
