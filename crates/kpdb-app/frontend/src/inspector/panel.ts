@@ -9,6 +9,7 @@ import type { EditRequest } from "../generated/EditRequest";
 import type { Impact } from "../generated/Impact";
 import type { Inspector } from "../generated/Inspector";
 import { button, h, labelled, select, textInput, valueOf } from "./dom";
+import { commentEditor } from "../markdown/commentEditor";
 import { confirmDialog } from "./dialog";
 import { tableSections, type InspectorContext, type SectionCtx } from "./table";
 
@@ -104,7 +105,7 @@ export class InspectorPanel {
       labelled("Display name", textInput("display_name", insp.display_name, (v) => edit("display_name", v))),
     ];
     if (!isGroup) out.push(labelled("Db name", textInput("db_name", insp.db_name, (v) => edit("db_name", v))));
-    out.push(labelled("Comment", textInput("comment", insp.comment, (v) => edit("comment", v), true)));
+    out.push(labelled("Comment (Markdown)", commentEditor("comment", insp.comment, (v) => edit("comment", v))));
     if (isGroup) {
       out.push(labelled("Colour", textInput("color", insp.color, (v) => edit("color", v))));
     } else {

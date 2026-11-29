@@ -108,6 +108,13 @@ describe("InspectorPanel: tables and fields", () => {
     ]);
   });
 
+  it("previews a Table's comment as sanitised Markdown beside the editor", () => {
+    const p = setup();
+    p.show(table({ comment: "**Who** buys <script>alert(1)</script>" }));
+    expect(q("[data-preview='comment'] strong").textContent).toBe("Who");
+    expect(document.querySelector("#details script, .md-preview script")).toBeNull();
+  });
+
   it("moves a Table to another Group from the group selector", () => {
     const p = setup();
     p.show(table());
