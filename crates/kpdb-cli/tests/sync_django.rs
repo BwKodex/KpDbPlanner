@@ -442,3 +442,56 @@ fn foreign_keys_and_indexes_changed_in_the_project_are_patched() {
     let (out, _, _) = sync(&dir, &["--check"]);
     assert!(out.contains("Nothing to sync"), "{out}");
 }
+
+#[test]
+fn the_per_field_override_slot_pins_the_class_and_arguments_in_the_code() {
+    let dir = synced();
+    let pinned = models(&dir).replace(
+        "email = models.CharField(max_length=80, null=True, db_column=\"email\")",
+        "email = models.EmailField(max_length=80, null=True, validators=[check_mail], db_column=\"email\")",
+    );
+    fs::write(dir.join("web/core/models.py"), &pinned).unwrap();
+    let slot = "[tables.customer.fields.email]\nx-django = { class = \"EmailField\", kwargs = { validators = \"[check_mail]\" } }\n";
+    let m = manifest(&dir).replace("[tables.customer.fields.email]\n", slot);
+    fs::write(dir.join("kpdb.toml"), &m).unwrap();
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert_eq!(models(&dir), pinned);
+    // a change of the length reaches the code; the class and validators stay
+    let m = manifest(&dir).replace("length = 80", "length = 90");
+    fs::write(dir.join("kpdb.toml"), &m).unwrap();
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert_eq!(models(&dir), pinned.replace("max_length=80", "max_length=90"));
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "{out}");
+}
+
+#[test]
+fn what_cannot_be_patched_is_reported_and_stays_pending() {
+    let dir = synced();
+    let m = manifest(&dir).replacen("primary_key = [\"id\"]", "primary_key = [\"name\"]", 1);
+    fs::write(dir.join("kpdb.toml"), &m).unwrap();
+    let before = models(&dir);
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(out.contains("KP1452") && out.contains("primary_key"), "{out}");
+    assert!(out.contains("KP1455"), "{out}");
+    assert!(models(&dir).contains("class Invoice") && before.contains("class Invoice"));
+    // still pending next time
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("KP1452"), "{out}");
+}
+
+#[test]
+fn json_output_describes_the_plan() {
+    let dir = synced();
+    let code = models(&dir).replace("max_length=40", "max_length=60");
+    fs::write(dir.join("web/core/models.py"), code).unwrap();
+    let (out, _, status) = sync(&dir, &["--json"]);
+    assert_eq!(status, 0, "{out}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["applied"], false);
+    assert_eq!(v["project_changes"][0]["id"], "customer");
+    assert!(manifest(&dir).contains("length = 40"), "json without --yes never writes");
+}

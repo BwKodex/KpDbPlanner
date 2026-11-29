@@ -130,6 +130,8 @@ pub struct SyncPlan {
     pub(crate) old_baseline: StateBaseline,
     pub(crate) project_plan: Plan,
     pub(crate) allow_delete: bool,
+    /// Ids with an unresolved conflict or a deletion not carried over.
+    pub(crate) deferred: std::collections::BTreeSet<String>,
     /// Edits of the code, per file (parallel to `files`).
     pub(crate) edits: Vec<Vec<pyedit::TextEdit>>,
     /// Files the sync creates: path (relative to the code folder) and text.
@@ -248,6 +250,7 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
         .collect();
     let mut changes: Vec<Change> = Vec::new();
     let mut conflicts: Vec<Conflict> = Vec::new();
+    let mut deferred: BTreeSet<String> = BTreeSet::new();
     let project = session.project();
     let pinned = |id: &str, fid: &str| pinned_of(project, id, fid);
     let mut patcher = patch::Patcher::new(&files, &project_side.files, &code, &project_side.lens, &pinned);
@@ -259,6 +262,7 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
             continue;
         }
         let m = merge_both(id, b, p, c, &opts.prefs);
+        deferred.extend(m.conflicts.iter().map(|c| c.id.clone()));
         conflicts.extend(m.conflicts);
 
         use kpdb_core::merge::Action;
@@ -266,6 +270,7 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
             Action::None => {
                 let (edits, skipped) = split_deletions(m.to_code.edits, opts.allow_delete);
                 for e in skipped {
+                    deferred.insert(id.clone());
                     diagnostics.push(skipped_deletion(
                         &format!("{id}: {}", e.describe()),
                         "Project",
@@ -279,6 +284,7 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
                 if opts.allow_delete {
                     patcher.remove_object(id);
                 } else {
+                    deferred.insert(id.clone());
                     diagnostics.push(skipped_deletion(id, "Project", "code"));
                 }
             }
@@ -298,12 +304,14 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
                 if opts.allow_delete {
                     changes.push(Change::RemoveObject { id: id.clone() });
                 } else {
+                    deferred.insert(id.clone());
                     diagnostics.push(skipped_deletion(id, "code", "Project"));
                 }
             }
             Action::None => {
                 let (edits, skipped) = split_deletions(m.to_project.edits, opts.allow_delete);
                 for e in skipped {
+                    deferred.insert(id.clone());
                     diagnostics.push(skipped_deletion(
                         &format!("{id}: {}", e.describe()),
                         "code",
@@ -355,6 +363,7 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
         old_baseline,
         project_plan: plan,
         allow_delete: opts.allow_delete,
+        deferred,
     })
 }
 

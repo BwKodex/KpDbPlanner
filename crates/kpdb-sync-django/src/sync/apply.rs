@@ -94,6 +94,19 @@ impl SyncPlan {
             &code_after.states(),
         );
 
+        // Differences nothing explains (a change sync cannot patch in).
+        let (ps, cs) = (project_side.lens.states(), code_after.states());
+        for id in ps.keys().chain(cs.keys()).collect::<BTreeSet<_>>() {
+            if ps.get(id) != cs.get(id) && !self.deferred.contains(id) {
+                diagnostics.push(diag(
+                    Severity::Warning,
+                    codes::STILL_DIFFERENT,
+                    format!("`{id}` still differs between the Project and the code after the sync; the Baseline keeps its old value for what differs"),
+                    Some(id),
+                ));
+            }
+        }
+
         let mut writes: Vec<Write> = Vec::new();
         for now in &patched[self.files.len()..] {
             writes.push(Write {
