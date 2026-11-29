@@ -33,6 +33,8 @@ pub struct Manifest {
     pub name: Option<String>,
     #[serde(default)]
     pub dialects: Vec<String>,
+    /// The name of the default Layout: the file `layouts/<name>.toml`.
+    pub default_layout: Option<String>,
     #[serde(default)]
     pub groups: IndexMap<String, Group>,
     #[serde(default)]

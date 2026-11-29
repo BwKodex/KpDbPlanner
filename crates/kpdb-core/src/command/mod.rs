@@ -10,6 +10,7 @@
 
 mod edit;
 mod field;
+mod layout;
 mod session;
 mod table;
 

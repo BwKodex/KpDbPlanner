@@ -105,8 +105,9 @@ pub struct Session {
     dir: PathBuf,
     manifest_file: String,
     split: bool,
-    /// Working copy of every Project file.
-    texts: BTreeMap<String, String>,
+    /// Working copy of every Project file (the manifest, `group.toml`s and
+    /// the raw text of every Layout file).
+    pub(super) texts: BTreeMap<String, String>,
     /// What each file held on disk when last read or written by us.
     disk: BTreeMap<String, String>,
     project: Project,
@@ -116,6 +117,10 @@ pub struct Session {
     /// Key of the undo entry that further commands with the same key merge into.
     open_key: Option<String>,
     reservations: Box<dyn IdReservations>,
+    /// The Layout the visualiser shows; see `Session::layout`.
+    pub(super) active_layout: Option<String>,
+    /// Layout files that could not even be read.
+    pub(super) load_diags: Vec<Diagnostic>,
 }
 
 /// The pieces of the Project path: its folder and manifest file name.
@@ -260,11 +265,14 @@ impl Session {
     /// can fix it.
     pub fn open(path: &Path) -> Result<Session, Vec<Diagnostic>> {
         let (dir, manifest_file) = locate(path);
-        let texts = read_files(&dir, &manifest_file).map_err(|d| vec![d])?;
+        let mut texts = read_files(&dir, &manifest_file).map_err(|d| vec![d])?;
+        let (layouts, load_diags) = crate::layout::read_dir(&dir);
+        texts.extend(layouts);
         let opened = open_texts(&texts, &manifest_file);
         let Some(project) = opened.project else {
             return Err(opened.diagnostics);
         };
+        let active_layout = super::layout::initial_layout(&project, &texts);
         let split = texts.keys().any(|k| k.ends_with(GROUP_FILE));
         Ok(Session {
             dir,
@@ -278,6 +286,8 @@ impl Session {
             redo: Vec::new(),
             open_key: None,
             reservations: Box::new(NoReservations),
+            active_layout,
+            load_diags,
         })
     }
 
@@ -428,12 +438,15 @@ impl Session {
     /// caller decides when: normally when the Session is not dirty, or after
     /// the user chose to discard. On failure the Session is unchanged.
     pub fn reload(&mut self) -> Result<(), Vec<Diagnostic>> {
-        let texts = read_files(&self.dir, &self.manifest_file).map_err(|d| vec![d])?;
+        let mut texts = read_files(&self.dir, &self.manifest_file).map_err(|d| vec![d])?;
+        let (layouts, load_diags) = crate::layout::read_dir(&self.dir);
+        texts.extend(layouts);
         let opened = open_texts(&texts, &self.manifest_file);
         let Some(project) = opened.project else {
             return Err(opened.diagnostics);
         };
         self.split = texts.keys().any(|k| k.ends_with(GROUP_FILE));
+        self.load_diags = load_diags;
         self.disk = texts.clone();
         self.texts = texts;
         self.project = project;
@@ -475,13 +488,16 @@ impl Session {
     }
 
     fn apply_keyed(&mut self, cmd: &dyn Command, key: Option<&str>) -> Result<Applied, Rejected> {
+        let layout_reservations = crate::layout::LayoutReservations::new(&self.texts);
+        let reservations =
+            crate::layout::Both(&layout_reservations, self.reservations.as_ref());
         let mut tx = Tx {
             texts: &self.texts,
             docs: BTreeMap::new(),
             project: &self.project,
             manifest_file: &self.manifest_file,
             split: self.split,
-            reservations: self.reservations.as_ref(),
+            reservations: &reservations,
             warnings: Vec::new(),
         };
         let changed_ids = cmd.apply(&mut tx).map_err(|d| Rejected {
@@ -635,6 +651,27 @@ impl Tx<'_> {
             self.docs.insert(path.to_string(), doc);
         }
         Ok(self.docs.get_mut(path).expect("just inserted"))
+    }
+
+    /// Like [`Tx::doc_mut`], but a file that does not exist yet starts as
+    /// `initial` (it becomes a new file when the command succeeds).
+    pub fn doc_mut_or_new(
+        &mut self,
+        path: &str,
+        initial: &str,
+    ) -> Result<&mut DocumentMut, Diagnostic> {
+        if !self.docs.contains_key(path) && !self.texts.contains_key(path) {
+            let doc = initial
+                .parse::<DocumentMut>()
+                .map_err(|e| diag(codes::UNSUPPORTED_SHAPE, format!("{path}: {e}"), None))?;
+            self.docs.insert(path.to_string(), doc);
+        }
+        self.doc_mut(path)
+    }
+
+    /// Paths of every file the Session holds (not those a command created).
+    pub fn paths(&self) -> Vec<String> {
+        self.texts.keys().cloned().collect()
     }
 
     /// Report a non-blocking warning with the result.
