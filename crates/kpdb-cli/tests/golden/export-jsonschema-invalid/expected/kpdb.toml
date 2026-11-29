@@ -1,0 +1,51 @@
+format_version = 1
+dialects = ["oracle"]
+
+[tables.t]
+
+[tables.t.fields.bits_on_string]
+type = "string"
+bits = 8
+
+[tables.t.fields.bad_bits]
+type = "integer"
+bits = 7
+
+[tables.t.fields.scale_over]
+type = "decimal"
+precision = 2
+scale = 3
+
+[tables.t.fields.bad_native]
+type = "string"
+native = { oracle = "VARCHAR2" }
+
+[tables.t.fields.empty_default]
+type = "string"
+default = {}
+
+[tables.t.fields.two_defaults]
+type = "string"
+default = { value = "a", expression = "b" }
+
+[tables.t.fields.wrong_literal]
+type = "boolean"
+default = { value = "yes" }
+
+[tables.t.fields.bad_sequence]
+type = "integer"
+default = { sequence = "Not A Slug" }
+
+[tables.t.fields.string_identity]
+type = "string"
+identity = true
+
+[tables.t.fields.nullable_identity]
+type = "integer"
+identity = true
+nullable = true
+
+[tables.t.fields.identity_default]
+type = "integer"
+identity = true
+default = { value = 1 }

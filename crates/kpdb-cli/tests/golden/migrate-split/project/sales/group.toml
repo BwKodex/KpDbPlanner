@@ -1,0 +1,9 @@
+# Sales group
+display_name = "Sales"  # visible
+
+[tables.order]
+primary_key = ["id"]
+display_name = "Order"
+
+[tables.order.fields.id]
+type = "integer"

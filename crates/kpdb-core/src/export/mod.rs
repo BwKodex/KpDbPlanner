@@ -1,3 +1,4 @@
-//! Export Targets. Each Target is one module.
+//! Exporters: one module per Target.
 
 pub mod django;
+pub mod jsonschema;

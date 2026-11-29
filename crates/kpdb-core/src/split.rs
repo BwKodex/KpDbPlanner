@@ -98,14 +98,40 @@ fn read_order(loc: &Locator) -> Order {
     order
 }
 
+/// Where split files are read from: the disk, or a Session's working copies.
+/// Paths are relative to the Project folder, `/` separated.
+pub(crate) trait FileSource {
+    fn read(&self, rel: &str) -> std::io::Result<String>;
+    /// Names of the sub-directories of the Group at `parent` (empty: the
+    /// root) that are Groups.
+    fn group_dirs(&self, parent: &[String]) -> Vec<String>;
+}
+
+struct DiskSource<'a>(&'a Path);
+
+impl FileSource for DiskSource<'_> {
+    fn read(&self, rel: &str) -> std::io::Result<String> {
+        fs::read_to_string(self.0.join(rel))
+    }
+
+    fn group_dirs(&self, parent: &[String]) -> Vec<String> {
+        let dir = parent.iter().fold(self.0.to_path_buf(), |p, s| p.join(s));
+        group_dirs(&dir)
+    }
+}
+
 struct Loader<'a> {
-    root: &'a Path,
+    root: &'a dyn FileSource,
     loc: Locator,
     order: Order,
     diags: Vec<Diagnostic>,
 }
 
 pub(crate) fn open_split(dir: &Path, manifest_file: &str, src: &str) -> Opened {
+    open_split_from(&DiskSource(dir), manifest_file, src)
+}
+
+pub(crate) fn open_split_from(root: &dyn FileSource, manifest_file: &str, src: &str) -> Opened {
     let loc = match Locator::new(manifest_file, src, true) {
         Ok(l) => l,
         Err(d) => return Opened::failed(d),
@@ -120,7 +146,7 @@ pub(crate) fn open_split(dir: &Path, manifest_file: &str, src: &str) -> Opened {
     manifest.extra.shift_remove(ORDER_KEY);
     let order = read_order(&loc);
     let mut ld = Loader {
-        root: dir,
+        root,
         loc,
         order,
         diags: Vec::new(),
@@ -203,10 +229,7 @@ impl Loader<'_> {
         groups: &mut IndexMap<String, Group>,
         parent: &[String],
     ) {
-        let dir = parent
-            .iter()
-            .fold(self.root.to_path_buf(), |p, seg| p.join(seg));
-        let mut names = group_dirs(&dir);
+        let mut names = self.root.group_dirs(parent);
         names.sort_by_key(|n| {
             let mut path = parent.to_vec();
             path.push(n.clone());
@@ -222,7 +245,7 @@ impl Loader<'_> {
             let rel = format!("{}/{GROUP_FILE}", path.join("/"));
             if parent.contains(&name) {
                 // A Group inside itself: report once and do not descend.
-                let src = fs::read_to_string(dir.join(&name).join(GROUP_FILE)).unwrap_or_default();
+                let src = self.root.read(&rel).unwrap_or_default();
                 if let Ok(idx) = self.loc.add_file(&rel, &src) {
                     let d = self.loc.diag_in(
                         idx,
@@ -238,7 +261,7 @@ impl Loader<'_> {
                 }
                 continue;
             }
-            let src = match fs::read_to_string(dir.join(&name).join(GROUP_FILE)) {
+            let src = match self.root.read(&rel) {
                 Ok(s) => s,
                 Err(e) => {
                     self.diags.push(Diagnostic {
@@ -271,6 +294,7 @@ impl Loader<'_> {
             // Objects of this Group come before those of its sub-Groups.
             let mut own = Manifest {
                 format_version: 0,
+                generator: None,
                 name: None,
                 dialects: Vec::new(),
                 groups: IndexMap::new(),

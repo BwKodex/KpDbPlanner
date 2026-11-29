@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "shop",
+  "$defs": {
+    "audit_log": {
+      "type": "object",
+      "description": "Lives at the Project root.",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "invoice_id": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "x-kpdb-foreign-keys": {
+        "fk_invoice": {
+          "fields": [
+            "invoice_id"
+          ],
+          "references": "invoice"
+        }
+      }
+    },
+    "invoice": {
+      "$ref": "invoicing.schema.json#/$defs/invoice"
+    }
+  }
+}

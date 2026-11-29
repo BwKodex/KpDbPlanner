@@ -1,13 +1,14 @@
 //! The in-memory Project model, deserialised straight from the manifest.
 
 use indexmap::IndexMap;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Unknown keys are kept (and warned about), never rejected.
 pub type Extra = IndexMap<String, Raw>;
 
 /// An unknown key's value, kept as written (TOML datetimes are not modelled).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Raw {
     Bool(bool),
@@ -24,9 +25,11 @@ pub const LOGICAL_TYPES: &[&str] = &[
     "uuid", "json", "enum",
 ];
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct Manifest {
     pub format_version: u32,
+    /// The tool that last wrote the manifest, e.g. `kpdb 0.1.0`.
+    pub generator: Option<String>,
     pub name: Option<String>,
     #[serde(default)]
     pub dialects: Vec<String>,
@@ -51,7 +54,7 @@ pub struct Manifest {
 }
 
 /// Per-Target settings (`[targets.<name>]`).
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 pub struct Targets {
     pub django: Option<DjangoTarget>,
     #[serde(flatten)]
@@ -59,7 +62,7 @@ pub struct Targets {
 }
 
 /// `[targets.django]`: how a Project is exported to Django.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 pub struct DjangoTarget {
     /// The Django version targeted, `major.minor` (default `5.2`); limits
     /// which model features the export uses.
@@ -150,7 +153,7 @@ impl Manifest {
 }
 
 /// A view; `depends_on` lists the Ids of the Objects it reads from.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct View {
     pub group: Option<String>,
     pub db_name: Option<String>,
@@ -163,7 +166,7 @@ pub struct View {
     pub extra: Extra,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct Procedure {
     pub group: Option<String>,
     pub db_name: Option<String>,
@@ -175,7 +178,7 @@ pub struct Procedure {
 }
 
 /// A trigger on one Table.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct Trigger {
     pub group: Option<String>,
     pub db_name: Option<String>,
@@ -190,7 +193,7 @@ pub struct Trigger {
     pub extra: Extra,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct Sequence {
     pub group: Option<String>,
     pub db_name: Option<String>,
@@ -206,7 +209,7 @@ pub struct Sequence {
 }
 
 /// An enum: keyed values, in file order.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct Enum {
     pub group: Option<String>,
     pub db_name: Option<String>,
@@ -219,7 +222,7 @@ pub struct Enum {
 }
 
 /// One enum value. `value` is what the database stores (default: the key).
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct EnumValue {
     pub value: Option<String>,
     pub display_name: Option<String>,
@@ -231,7 +234,7 @@ pub struct EnumValue {
 pub const TRIGGER_TIMINGS: &[&str] = &["before", "after", "instead_of"];
 pub const TRIGGER_EVENTS: &[&str] = &["insert", "update", "delete"];
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct Group {
     pub display_name: Option<String>,
     pub comment: Option<String>,
@@ -242,7 +245,7 @@ pub struct Group {
     pub extra: Extra,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct Table {
     pub group: Option<String>,
     pub db_name: Option<String>,
@@ -264,7 +267,7 @@ pub struct Table {
     pub extra: Extra,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct Field {
     #[serde(rename = "type")]
     pub ty: String,
@@ -292,7 +295,7 @@ pub struct Field {
     pub extra: Extra,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct ForeignKey {
     pub fields: Vec<String>,
     pub references: String,
@@ -307,7 +310,7 @@ pub struct ForeignKey {
 
 /// A Field default: exactly one of `value`, `expression`, `sequence`
 /// (checked by validation, so a bad default is a located Diagnostic).
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct Default {
     pub value: Option<Literal>,
     pub expression: Option<String>,
@@ -316,7 +319,7 @@ pub struct Default {
     pub extra: Extra,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Literal {
     Bool(bool),
@@ -325,7 +328,7 @@ pub enum Literal {
     Str(String),
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct Unique {
     #[serde(default)]
     pub fields: Vec<String>,
@@ -334,7 +337,7 @@ pub struct Unique {
     pub extra: Extra,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct Index {
     #[serde(default)]
     pub fields: Vec<String>,
@@ -345,7 +348,7 @@ pub struct Index {
     pub extra: Extra,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct Check {
     pub expression: String,
     pub db_name: Option<String>,

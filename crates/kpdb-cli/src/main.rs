@@ -3,6 +3,8 @@ mod django_cmd;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+mod lifecycle;
+
 use clap::{Parser, Subcommand};
 use kpdb_core::convert::{ConvertError, Storage};
 use kpdb_core::diagnostic::code;
@@ -56,13 +58,19 @@ enum Command {
         #[command(flatten)]
         common: Common,
     },
+    /// Create a new Project in the Project folder.
+    Init(lifecycle::InitArgs),
+    /// Print the JSON Schema of the Project file format.
+    Schema(lifecycle::SchemaArgs),
+    /// Upgrade a Project to the current format version.
+    Migrate(lifecycle::MigrateArgs),
     /// Show one Object, Group or Field (`table.field`) by Id.
     Show {
         id: String,
         #[command(flatten)]
         common: Common,
     },
-    /// Generate code or schemas for a Target from a Project.
+    /// Export a Project to a Target.
     Export {
         #[command(subcommand)]
         target: ExportTarget,
@@ -75,6 +83,14 @@ enum ExportTarget {
     Django {
         /// Folder to write `<app>/models.py` files into.
         #[arg(long, default_value = "export/django")]
+        out: PathBuf,
+        #[command(flatten)]
+        common: Common,
+    },
+    /// Write draft 2020-12 JSON Schema (one file, or one per Group when split).
+    Jsonschema {
+        /// Folder to write into.
+        #[arg(long, default_value = "jsonschema")]
         out: PathBuf,
         #[command(flatten)]
         common: Common,
@@ -219,9 +235,15 @@ fn main() -> ExitCode {
                 }
             }
         }
-        Command::Export { target } => match target {
-            ExportTarget::Django { out, common } => django_cmd::run(&out, &common),
-        },
+        Command::Init(args) => lifecycle::init(args),
+        Command::Schema(args) => lifecycle::schema(args),
+        Command::Migrate(args) => lifecycle::migrate(args),
+        Command::Export {
+            target: ExportTarget::Django { out, common },
+        } => django_cmd::run(&out, &common),
+        Command::Export {
+            target: ExportTarget::Jsonschema { out, common },
+        } => export_jsonschema(&out, &common),
         Command::Show { id, common } => {
             let Some((project, _warnings)) = open_clean(&common) else {
                 return exit(EXIT_ERRORS);
@@ -248,6 +270,75 @@ fn main() -> ExitCode {
                     exit(EXIT_ERRORS)
                 }
             }
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct ExportOk<'a> {
+    ok: bool,
+    written: &'a [String],
+}
+
+/// Write exported files under `out`; returns the paths as shown to people.
+fn write_export(
+    out: &std::path::Path,
+    files: &[kpdb_core::export::jsonschema::ExportFile],
+) -> Result<Vec<String>, String> {
+    let mut shown = Vec::new();
+    for f in files {
+        let path = out.join(&f.path);
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)
+                .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        }
+        std::fs::write(&path, &f.content)
+            .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        shown.push(format!(
+            "{}/{}",
+            out.to_string_lossy().replace('\\', "/"),
+            f.path
+        ));
+    }
+    Ok(shown)
+}
+
+fn export_jsonschema(out: &std::path::Path, common: &Common) -> ExitCode {
+    let Some((project, _warnings)) = open_clean(common) else {
+        return exit(EXIT_ERRORS);
+    };
+    let dir = if common.project.is_dir() {
+        common.project.as_path()
+    } else {
+        common.project.parent().unwrap_or(std::path::Path::new("."))
+    };
+    let split = kpdb_core::split::is_split(dir);
+    let files = kpdb_core::export::jsonschema::export(&project, split);
+    match write_export(out, &files) {
+        Ok(written) => {
+            if common.json {
+                print_json(ExportOk {
+                    ok: true,
+                    written: &written,
+                });
+            } else {
+                for w in &written {
+                    println!("wrote {w}");
+                }
+            }
+            exit(EXIT_OK)
+        }
+        Err(message) => {
+            let d = Diagnostic {
+                severity: Severity::Error,
+                code: code::EXPORT_IO,
+                message,
+                file: None,
+                line: None,
+                id_path: None,
+            };
+            print_diagnostics(&[d], common.json, false);
+            exit(EXIT_ERRORS)
         }
     }
 }

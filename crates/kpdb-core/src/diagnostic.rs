@@ -73,6 +73,8 @@ pub mod code {
     pub const DJANGO_VIEW_NO_COLUMNS: &str = "KP0737";
     pub const DJANGO_UNSUPPORTED_KEY: &str = "KP0734";
     pub const DJANGO_UNSUPPORTED_FK: &str = "KP0735";
+    /// Export could not write its output (KP0700-KP0729: json-schema export).
+    pub const EXPORT_IO: &str = "KP0700";
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
