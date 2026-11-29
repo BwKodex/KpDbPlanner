@@ -1,0 +1,23 @@
+format_version = 1
+name = "enums"
+
+[enums.status]
+display_name = "Ticket status"
+
+[enums.status.values.open]
+value = "O"
+display_name = "Open"
+
+[enums.status.values.closed]
+
+[tables.ticket]
+primary_key = ["id"]
+
+[tables.ticket.fields.id]
+type = "integer"
+identity = true
+
+[tables.ticket.fields.status]
+type = "enum"
+enum = "status"
+default = { value = "O" }

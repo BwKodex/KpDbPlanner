@@ -65,6 +65,8 @@ pub mod code {
     pub const UNKNOWN_KEY: &str = "KP0900";
     /// Django export (KP0730-KP0759).
     pub const DJANGO_NO_PRIMARY_KEY: &str = "KP0733";
+    pub const DJANGO_UNSUPPORTED_KEY: &str = "KP0734";
+    pub const DJANGO_UNSUPPORTED_FK: &str = "KP0735";
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

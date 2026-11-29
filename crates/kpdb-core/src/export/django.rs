@@ -2,7 +2,7 @@
 //! migrations are never written (ADR 0003). Every model and field carries a
 //! `kpdb:<id>` marker comment so renames survive.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::diagnostic::code;
 use crate::model::{Field, Literal, Table};
@@ -174,8 +174,9 @@ fn attr_list(fields: &[String]) -> String {
 impl Gen<'_> {
     fn model_block(&mut self, id: &str, t: &Table) -> String {
         let mut out = format!("class {}(models.Model):  # kpdb:{id}\n", class_name(id));
+        let fks = self.fk_columns(id, t);
         for (fid, f) in &t.fields {
-            out.push_str(&field_line(id, fid, f, &t.primary_key));
+            out.push_str(&field_line(self, id, fid, f, &t.primary_key, fks.get(fid)));
             out.push('\n');
         }
         match t.primary_key.len() {
@@ -258,9 +259,121 @@ impl Gen<'_> {
     }
 }
 
-fn field_line(tid: &str, fid: &str, f: &Field, pk: &[String]) -> String {
+/// A single-column foreign key as a Django `ForeignKey`.
+struct FkCol {
+    target: String,
+    on_delete: &'static str,
+    to_field: Option<String>,
+    /// Several keys of the table point at the same target.
+    shared_target: bool,
+}
+
+impl Gen<'_> {
+    /// The foreign keys of `t` Django can express, keyed by their Field Id.
+    fn fk_columns(&mut self, tid: &str, t: &Table) -> HashMap<String, FkCol> {
+        let tables = &self.project.manifest.tables;
+        let mut out: HashMap<String, FkCol> = HashMap::new();
+        let mut warnings = Vec::new();
+        for (kid, fk) in &t.foreign_keys {
+            let path = format!("{tid}.{kid}");
+            if let Some(a) = fk.on_update.as_deref().filter(|a| *a != "no_action") {
+                warnings.push((
+                    code::DJANGO_UNSUPPORTED_FK,
+                    path.clone(),
+                    format!(
+                        "foreign key `{kid}`: on_update `{a}` has no Django equivalent and is ignored"
+                    ),
+                ));
+            }
+            let Some(target) = tables.get(&fk.references) else {
+                continue;
+            };
+            if fk.fields.len() != 1 {
+                warnings.push((
+                    code::DJANGO_UNSUPPORTED_KEY,
+                    path,
+                    format!("foreign key `{kid}` spans several columns, which Django cannot express; its columns are exported as plain fields"),
+                ));
+                continue;
+            }
+            let to_field = match fk.references_fields.as_slice() {
+                [] if target.primary_key.len() == 1 => None,
+                [f] if target.primary_key == [f.clone()] => None,
+                [f] => Some(attr_name(f)),
+                _ => {
+                    warnings.push((
+                        code::DJANGO_UNSUPPORTED_KEY,
+                        path,
+                        format!("foreign key `{kid}` references a table without a single-column primary key, which Django cannot express; its column is exported as a plain field"),
+                    ));
+                    continue;
+                }
+            };
+            out.insert(
+                fk.fields[0].clone(),
+                FkCol {
+                    target: fk.references.clone(),
+                    on_delete: match fk.on_delete.as_deref() {
+                        Some("cascade") => "CASCADE",
+                        Some("restrict") => "RESTRICT",
+                        Some("set_null") => "SET_NULL",
+                        Some("set_default") => "SET_DEFAULT",
+                        _ => "DO_NOTHING",
+                    },
+                    to_field,
+                    shared_target: false,
+                },
+            );
+        }
+        let targets: Vec<String> = out.values().map(|c| c.target.clone()).collect();
+        for c in out.values_mut() {
+            c.shared_target = targets.iter().filter(|t| **t == c.target).count() > 1;
+        }
+        for (c, id, msg) in warnings {
+            self.warn(c, &id, msg);
+        }
+        out
+    }
+
+    /// The Django model reference for a Table Id.
+    fn model_ref(&self, tid: &str) -> String {
+        class_name(tid)
+    }
+}
+
+fn field_line(
+    gen: &Gen,
+    tid: &str,
+    fid: &str,
+    f: &Field,
+    pk: &[String],
+    fk: Option<&FkCol>,
+) -> String {
     let is_pk = pk.len() == 1 && pk[0] == fid;
-    let (class, mut args) = field_class(f, is_pk);
+    let (class, mut args, attr) = match fk {
+        Some(c) => {
+            let mut a = vec![
+                py_str(&gen.model_ref(&c.target)),
+                format!("on_delete=models.{}", c.on_delete),
+            ];
+            if let Some(tf) = &c.to_field {
+                a.push(format!("to_field={}", py_str(tf)));
+            }
+            if c.shared_target {
+                a.push("related_name=\"+\"".into());
+            }
+            let attr = attr_name(fid);
+            let attr = attr
+                .strip_suffix("_id")
+                .filter(|s| !s.is_empty())
+                .map_or(attr.clone(), String::from);
+            ("ForeignKey", a, attr)
+        }
+        None => {
+            let (c, a) = field_class(f, is_pk);
+            (c, a, attr_name(fid))
+        }
+    };
     if is_pk {
         args.push("primary_key=True".into());
     }
@@ -282,8 +395,7 @@ fn field_line(tid: &str, fid: &str, f: &Field, pk: &[String]) -> String {
         py_str(f.db_name.as_deref().unwrap_or(fid))
     ));
     format!(
-        "    {} = models.{class}({})  # kpdb:{tid}.{fid}",
-        attr_name(fid),
+        "    {attr} = models.{class}({})  # kpdb:{tid}.{fid}",
         args.join(", ")
     )
 }
