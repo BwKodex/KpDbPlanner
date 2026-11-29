@@ -9,13 +9,17 @@
 //! that update and remove, next to the additions import needs.
 
 mod apply;
+mod apply_merge;
 pub mod import;
+mod reimport;
 
 use serde::Serialize;
 
 use crate::baseline::Baseline;
 use crate::command::{Applied, Rejected, Session};
 use crate::diagnostic::Diagnostic;
+use crate::import::model::QualName;
+use crate::merge::{Conflict, Edit, Resolutions};
 use crate::model::Literal;
 
 /// Where an imported Object came from (recorded in the Object's `source`).
@@ -143,6 +147,39 @@ pub enum Change {
         display_name: Option<String>,
     },
     AddObject(Box<NewObject>),
+    /// Edits to an Object the Plan's Source also describes: what changed in
+    /// the Source and not in the Project (see [`crate::merge`]).
+    UpdateObject { id: String, edits: Vec<Edit> },
+    /// The Source no longer has the Object and the Project never changed it.
+    RemoveObject { id: String },
+    /// An accepted rename: the Object keeps its Id (and so its comments and
+    /// Layout entries) and points at its new place in the Source; moved to
+    /// `group` when `move_group`.
+    RelinkObject {
+        id: String,
+        source: SourceRef,
+        group: Option<String>,
+        move_group: bool,
+    },
+}
+
+/// A removed Object and a new one that look like the same thing renamed.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RenameSuggestion {
+    /// The Id the Object has in the Project.
+    pub id: String,
+    pub from: QualName,
+    pub to: QualName,
+    /// How alike they are, 0 to 100.
+    pub similarity: u32,
+}
+
+/// The user's answers to what a Plan reported, fed back into planning.
+#[derive(Debug, Clone, Default)]
+pub struct Decisions {
+    /// Accepted renames: Object Id to its new name in the Source.
+    pub renames: std::collections::BTreeMap<String, QualName>,
+    pub resolutions: Resolutions,
 }
 
 impl Change {
@@ -151,6 +188,9 @@ impl Change {
         match self {
             Change::AddGroup { id, .. } => id,
             Change::AddObject(o) => &o.id,
+            Change::UpdateObject { id, .. }
+            | Change::RemoveObject { id }
+            | Change::RelinkObject { id, .. } => id,
         }
     }
 
@@ -163,6 +203,18 @@ impl Change {
                 Some(n) if n != id => format!("add group `{id}` (\"{n}\")"),
                 _ => format!("add group `{id}`"),
             },
+            Change::UpdateObject { id, edits } => format!(
+                "update `{id}`: {}",
+                edits.iter().map(Edit::describe).collect::<Vec<_>>().join("; ")
+            ),
+            Change::RemoveObject { id } => format!("remove `{id}` (gone from the Source)"),
+            Change::RelinkObject { id, source, .. } => format!(
+                "rename `{id}` to follow `{}` in the Source",
+                match &source.schema {
+                    Some(s) => format!("{s}.{}", source.db_name),
+                    None => source.db_name.clone(),
+                }
+            ),
             Change::AddObject(o) => {
                 let place = o
                     .group
@@ -210,6 +262,11 @@ pub struct Plan {
     pub source: String,
     pub dialect: String,
     pub changes: Vec<Change>,
+    /// Same-attribute changes on both sides, left alone until resolved
+    /// (see [`Decisions`]).
+    pub conflicts: Vec<Conflict>,
+    /// Removed-plus-new pairs that look like renames.
+    pub renames: Vec<RenameSuggestion>,
     /// The report: failed statements, what the model cannot express,
     /// what was left out and why.
     pub diagnostics: Vec<Diagnostic>,
@@ -218,6 +275,8 @@ pub struct Plan {
 }
 
 impl Plan {
+    /// Whether the Plan changes nothing (conflicts and suggestions are
+    /// reported but are not changes).
     pub fn is_empty(&self) -> bool {
         self.changes.is_empty()
     }
@@ -237,6 +296,18 @@ impl Plan {
         );
         for c in &self.changes {
             out.push_str(&format!("  {}\n", c.describe()));
+        }
+        for c in &self.conflicts {
+            out.push_str(&format!("  conflict [{}]: {}\n", c.key, c.message));
+        }
+        for r in &self.renames {
+            out.push_str(&format!(
+                "  suggested rename of `{}`: {} -> {} ({}% alike)\n",
+                r.id,
+                r.from.display(),
+                r.to.display(),
+                r.similarity
+            ));
         }
         out
     }

@@ -58,7 +58,7 @@ impl Reference {
 
 /// Everything that refers to `id`, in a stable order: foreign keys, view
 /// dependencies, triggers, enum Fields, sequence defaults, then Layouts.
-pub(super) fn impact(
+pub(crate) fn impact(
     project: &Project,
     reservations: &dyn IdReservations,
     id: &str,

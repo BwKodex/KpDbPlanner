@@ -30,6 +30,9 @@ pub use color::{SetGroupColor, SetLayoutColor};
 pub use constraint::{
     AddCheck, AddIndex, AddUnique, ConstraintKind, DeleteConstraint, SetPrimaryKey,
 };
+pub(crate) use delete::impact;
+pub(crate) use edit::{diag, insert_table, set_value, table_at_mut, unsupported};
+pub(crate) use object::locate;
 pub use delete::{BulkDeleteObjects, DeleteObject, Reference, ReferenceKind};
 pub use field::{AddField, DeleteField, EditField, FieldEdit};
 pub use foreign_key::{AddForeignKey, EditForeignKey};

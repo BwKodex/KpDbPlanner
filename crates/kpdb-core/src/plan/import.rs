@@ -18,9 +18,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::baseline::Baseline;
 use crate::command::slugify;
 use crate::diagnostic::{Diagnostic, Severity};
-use crate::import::codes;
+use crate::import::{codes, merge_codes};
 use crate::import::model::*;
 use crate::import::ReadResult;
+use crate::merge::{merge_object, state_of, Action};
 use crate::model::{Literal, SourceConfig};
 use crate::project::Project;
 
@@ -92,33 +93,6 @@ fn unique(taken: &BTreeSet<String>, base: &str) -> String {
     id
 }
 
-/// Objects of this Source already in the Project: (schema, db name).
-fn already_imported(project: &Project, source: &str) -> BTreeSet<(Option<String>, String)> {
-    let m = &project.manifest;
-    let mut out = BTreeSet::new();
-    let mut add = |s: &Option<crate::model::ObjectSource>, db: &Option<String>| {
-        if let Some(s) = s.as_ref().filter(|s| s.source.as_deref() == Some(source)) {
-            let name = s.db_name.clone().or_else(|| db.clone());
-            if let Some(n) = name {
-                out.insert((s.schema.clone(), n));
-            }
-        }
-    };
-    for t in m.tables.values() {
-        add(&t.source, &t.db_name);
-    }
-    for v in m.views.values() {
-        add(&v.source, &v.db_name);
-    }
-    for e in m.enums.values() {
-        add(&e.source, &e.db_name);
-    }
-    for q in m.sequences.values() {
-        add(&q.source, &q.db_name);
-    }
-    out
-}
-
 fn kind_rank(b: &ObjectBody) -> u8 {
     match b {
         ObjectBody::Enum { .. } => 0,
@@ -129,8 +103,9 @@ fn kind_rank(b: &ObjectBody) -> u8 {
 }
 
 /// Build the Plan that imports `read` as Source `source` into `project`.
-/// `baseline` is the Source's existing Baseline, if any: Ids it lists are
-/// reused for the same Objects.
+/// `baseline` is the Source's existing Baseline, if any. Same as
+/// [`plan_with`] with no decisions: renames are only suggested and
+/// conflicts only reported.
 pub fn plan(
     project: &Project,
     source: &str,
@@ -138,57 +113,362 @@ pub fn plan(
     read: ReadResult,
     baseline: Option<&Baseline>,
 ) -> Plan {
+    plan_with(project, source, cfg, read, baseline, &Decisions::default())
+}
+
+fn new_object(
+    cx: &mut Cx<'_>,
+    id: &str,
+    o: &SourceObject,
+    group: Option<String>,
+    source: Option<SourceRef>,
+) -> NewObject {
+    let body = cx.body(id, o);
+    NewObject {
+        id: id.to_string(),
+        kind: o.body.kind_name().to_string(),
+        group,
+        db_name: o.name.name.clone(),
+        comment: o.comment.clone(),
+        source,
+        body,
+    }
+}
+
+/// Plan an import or re-import. With no Baseline and an empty Project this
+/// adds everything. Otherwise it is a three-way merge per Object
+/// ([`crate::merge`]): the Source's changes since the Baseline are applied
+/// unless the Project changed the same attribute, which is a conflict; what
+/// only the Project holds (display names, Groups, Layouts, ...) is never
+/// looked at. `decisions` carry accepted renames and conflict resolutions
+/// from an earlier round.
+pub fn plan_with(
+    project: &Project,
+    source: &str,
+    cfg: &SourceConfig,
+    read: ReadResult,
+    baseline: Option<&Baseline>,
+    decisions: &Decisions,
+) -> Plan {
     let mut diagnostics = read.diagnostics;
-    let mut next = baseline
-        .cloned()
-        .unwrap_or_else(|| Baseline::new(source, &cfg.dialect));
+    let dialect = cfg.dialect.as_str();
+    let empty = Baseline::new(source, &cfg.dialect);
+    let base = baseline.unwrap_or(&empty);
+    let mut next = base.clone();
     next.dialect = cfg.dialect.clone();
 
-    // Filters, then what the Project already has from this Source.
-    let have = already_imported(project, source);
-    let mut skipped = 0usize;
-    let mut objects: Vec<SourceObject> = read
+    let src: Vec<SourceObject> = read
         .model
         .objects
         .into_iter()
         .filter(|o| passes_filters(cfg, &o.name))
-        .filter(|o| {
-            let known = have.contains(&(o.name.schema.clone(), o.name.name.clone()));
-            skipped += usize::from(known);
-            !known
-        })
         .collect();
-    if skipped > 0 {
-        diagnostics.push(warn(
-            codes::ALREADY_IMPORTED,
-            format!(
-                "{skipped} Objects of source `{source}` are already in the Project and were left untouched (merging a re-import is not available yet)"
-            ),
-            None,
-        ));
+    // Objects outside the filters are left alone, Baseline entry included.
+    let base_objs: BTreeMap<String, &SourceObject> = base
+        .objects
+        .iter()
+        .filter(|(_, o)| passes_filters(cfg, &o.name))
+        .map(|(id, o)| (id.clone(), o))
+        .collect();
+    let in_project = |id: &str| reimport::group_of_object(project, id).is_some();
+
+    // Which Id each Source Object has: by Baseline, else by the `source`
+    // the Project recorded.
+    let refs = reimport::project_refs(project, source);
+    let base_name: BTreeMap<&QualName, &String> = base_objs
+        .iter()
+        .map(|(id, o)| (&o.name, id))
+        .collect();
+    let mut matched: Vec<Option<String>> = vec![None; src.len()];
+    let mut claimed: BTreeSet<String> = BTreeSet::new();
+    for (i, o) in src.iter().enumerate() {
+        let kind = o.body.kind_name();
+        let id = match base_name.get(&o.name) {
+            Some(id) if base_objs[*id].body.kind_name() == kind => Some((*id).clone()),
+            _ => refs
+                .get(&o.name)
+                .filter(|(id, k)| *k == kind && !base.objects.contains_key(id))
+                .map(|(id, _)| id.clone()),
+        };
+        if let Some(id) = id {
+            if claimed.insert(id.clone()) {
+                matched[i] = Some(id);
+            }
+        }
     }
-    objects.sort_by_key(|o| kind_rank(&o.body)); // stable: file order within a kind
 
+    // Accepted renames pair a removed Object with a new one.
+    let mut rename_of: BTreeMap<String, usize> = BTreeMap::new();
+    for (id, to) in &decisions.renames {
+        let idx = src.iter().position(|o| &o.name == to);
+        let ok = match (base_objs.get(id), idx) {
+            (Some(b), Some(i)) => {
+                !claimed.contains(id)
+                    && matched[i].is_none()
+                    && in_project(id)
+                    && b.body.kind_name() == src[i].body.kind_name()
+            }
+            _ => false,
+        };
+        match (ok, idx) {
+            (true, Some(i)) => {
+                matched[i] = Some(id.clone());
+                claimed.insert(id.clone());
+                rename_of.insert(id.clone(), i);
+            }
+            _ => diagnostics.push(warn(
+                merge_codes::BAD_DECISION,
+                format!(
+                    "cannot accept the rename of `{id}` to `{}`: it is not a removed Object paired with a new one of the same kind",
+                    to.display()
+                ),
+                Some(id.clone()),
+            )),
+        }
+    }
+
+    // Suggestions: removed Objects against new ones that look alike.
+    let removed: Vec<&String> = base_objs
+        .keys()
+        .filter(|id| !claimed.contains(*id) && in_project(id))
+        .collect();
+    let new_idx: Vec<usize> = (0..src.len()).filter(|i| matched[*i].is_none()).collect();
+    let mut scored: Vec<(u32, &String, usize)> = Vec::new();
+    for id in &removed {
+        for &i in &new_idx {
+            let (b, s) = (base_objs[*id], &src[i]);
+            if b.body.kind_name() == s.body.kind_name() {
+                let score = reimport::similarity(b, s);
+                if score >= reimport::MIN_SIMILARITY {
+                    scored.push((score, id, i));
+                }
+            }
+        }
+    }
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)).then(a.2.cmp(&b.2)));
+    let mut renames: Vec<RenameSuggestion> = Vec::new();
+    let (mut used_ids, mut used_idx) = (BTreeSet::new(), BTreeSet::new());
+    for (score, id, i) in scored {
+        if used_ids.insert(id) && used_idx.insert(i) {
+            let sug = RenameSuggestion {
+                id: id.clone(),
+                from: base_objs[id].name.clone(),
+                to: src[i].name.clone(),
+                similarity: score,
+            };
+            diagnostics.push(warn(
+                merge_codes::RENAME_SUGGESTED,
+                format!(
+                    "`{id}` ({}) is gone and `{}` is new: probably a rename ({score}% alike)",
+                    sug.from.display(),
+                    sug.to.display()
+                ),
+                Some(id.clone()),
+            ));
+            renames.push(sug);
+        }
+    }
+    renames.sort_by(|a, b| a.id.cmp(&b.id));
+
+    // Ids: known ones, then new ones (as in a first import).
     let mut taken = taken_ids(project);
+    taken.extend(base.objects.keys().cloned());
+    let mut ids: BTreeMap<QualName, String> = BTreeMap::new();
+    for (id, o) in &base_objs {
+        ids.insert(o.name.clone(), id.clone());
+    }
+    for (i, o) in src.iter().enumerate() {
+        if let Some(id) = &matched[i] {
+            ids.insert(o.name.clone(), id.clone());
+        }
+    }
+    let mut adds: Vec<usize> = new_idx.clone();
+    adds.sort_by_key(|i| kind_rank(&src[*i].body)); // stable: file order within a kind
+    let mut plain: BTreeMap<String, usize> = BTreeMap::new();
+    for &i in &adds {
+        *plain.entry(slugify(&src[i].name.name)).or_default() += 1;
+    }
+    for &i in &adds {
+        let o = &src[i];
+        let base_id = slugify(&o.name.name);
+        let prefixed = || {
+            o.name
+                .schema
+                .as_deref()
+                .map(|s| format!("{}_{base_id}", slugify(s)))
+        };
+        let id = if plain[&base_id] > 1 || taken.contains(&base_id) {
+            unique(&taken, &prefixed().unwrap_or_else(|| base_id.clone()))
+        } else {
+            base_id
+        };
+        taken.insert(id.clone());
+        ids.insert(o.name.clone(), id);
+    }
 
-    // Groups: one per schema, in order of first appearance.
+    // Field Ids stay what the Project has.
+    let table_of = |o: &SourceObject| match &o.body {
+        ObjectBody::Table(t) => Some(t.clone()),
+        _ => None,
+    };
+    let mut src_fids = BTreeMap::new();
+    for (i, o) in src.iter().enumerate() {
+        if let Some(t) = table_of(o) {
+            let id = matched[i].as_deref();
+            let bt = id
+                .and_then(|id| base_objs.get(id))
+                .and_then(|b| table_of(b));
+            let pt = id.and_then(|id| project.manifest.tables.get(id));
+            src_fids.insert(o.name.clone(), reimport::field_ids(&t, bt.as_ref(), pt));
+        }
+    }
+    let mut base_fids = BTreeMap::new();
+    for (id, o) in &base_objs {
+        if let Some(t) = table_of(o) {
+            base_fids.insert(
+                o.name.clone(),
+                reimport::field_ids(&t, None, project.manifest.tables.get(id)),
+            );
+        }
+    }
+
+    let src_kinds: BTreeMap<&QualName, &ObjectBody> = src.iter().map(|o| (&o.name, &o.body)).collect();
+    let base_kinds: BTreeMap<&QualName, &ObjectBody> =
+        base_objs.values().map(|o| (&o.name, &o.body)).collect();
+    let mut src_diags: Vec<Diagnostic> = Vec::new();
+    let mut base_diags: Vec<Diagnostic> = Vec::new();
+    let mut cxs = Cx {
+        ids: &ids,
+        kinds: src_kinds,
+        fids: &src_fids,
+        diagnostics: &mut src_diags,
+    };
+    let mut cxb = Cx {
+        ids: &ids,
+        kinds: base_kinds,
+        fids: &base_fids,
+        diagnostics: &mut base_diags,
+    };
+
+    // Merge every Object the Baseline or the Project knows.
+    let id_src: BTreeMap<&str, usize> = matched
+        .iter()
+        .enumerate()
+        .filter_map(|(i, m)| m.as_deref().map(|id| (id, i)))
+        .collect();
+    let mut order: Vec<String> = matched.iter().flatten().cloned().collect();
+    order.extend(base_objs.keys().filter(|id| !claimed.contains(*id)).cloned());
+    let mut conflicts = Vec::new();
+    let mut updates: Vec<(String, Vec<crate::merge::Edit>)> = Vec::new();
+    let mut removals: Vec<String> = Vec::new();
+    let mut readds: Vec<usize> = Vec::new();
+    let mut relinks: Vec<String> = Vec::new();
+    for id in &order {
+        let b = base_objs.get(id.as_str()).copied();
+        let si = id_src.get(id.as_str()).copied();
+        let s = si.map(|i| &src[i]);
+        if let (Some(b), Some(s)) = (b, s) {
+            if b == s {
+                continue; // the Source did not change it
+            }
+        }
+        let proj = reimport::project_object(project, id, dialect);
+        if proj.is_none() && in_project(id) {
+            continue; // a kind import never creates: not ours
+        }
+        let bs = b.map(|b| state_of(&new_object(&mut cxb, id, b, None, None), dialect));
+        let ss = s.map(|s| state_of(&new_object(&mut cxs, id, s, None, None), dialect));
+        let ps = proj.as_ref().map(|p| state_of(p, dialect));
+        let m = merge_object(id, bs.as_ref(), ps.as_ref(), ss.as_ref(), &decisions.resolutions);
+        let held = !m.conflicts.is_empty();
+        for c in &m.conflicts {
+            diagnostics.push(warn(
+                merge_codes::CONFLICT,
+                format!("{} (resolve `{}`)", c.message, c.key),
+                Some(id.clone()),
+            ));
+        }
+        conflicts.extend(m.conflicts);
+        if held && rename_of.contains_key(id) {
+            diagnostics.push(warn(
+                merge_codes::HELD_BACK,
+                format!("`{id}` is renamed in the Source but has conflicts; it is left as it is until they are resolved"),
+                Some(id.clone()),
+            ));
+            continue;
+        }
+        if rename_of.contains_key(id) {
+            relinks.push(id.clone());
+        }
+        match m.action {
+            Action::Remove => removals.push(id.clone()),
+            Action::Add => {
+                if let Some(i) = si {
+                    readds.push(i);
+                }
+            }
+            Action::None => {
+                if !m.edits.is_empty() {
+                    updates.push((id.clone(), m.edits));
+                }
+            }
+        }
+        if held {
+            continue; // Baseline entry stays, so the conflict returns
+        }
+        match s {
+            Some(s) if m.action != Action::Remove => {
+                next.objects.insert(id.clone(), s.clone());
+            }
+            _ if s.is_none() && !in_project(id) => {
+                next.objects.shift_remove(id);
+            }
+            _ => {}
+        }
+    }
+
+    // A removal is held back while something the merge keeps still needs it.
+    let doomed: BTreeSet<String> = removals.iter().cloned().collect();
+    let mut confirmed: Vec<String> = Vec::new();
+    for id in removals {
+        let blockers: Vec<String> = crate::command::impact(project, &crate::command::NoReservations, &id)
+            .into_iter()
+            .filter(|r| r.kind != crate::command::ReferenceKind::Layout)
+            .filter(|r| !doomed.contains(&r.owner))
+            .filter(|r| !dropped_by_updates(&updates, r, &id))
+            .map(|r| r.from)
+            .collect();
+        if blockers.is_empty() {
+            confirmed.push(id);
+        } else {
+            diagnostics.push(warn(
+                merge_codes::REMOVAL_BLOCKED,
+                format!(
+                    "`{id}` is gone from the Source but is still used by {}; kept",
+                    blockers.join(", ")
+                ),
+                Some(id.clone()),
+            ));
+        }
+    }
+    for id in &confirmed {
+        next.objects.shift_remove(id);
+    }
+
+    // Groups: one per schema, for what is added or moved.
+    let mut group_objs: Vec<&SourceObject> = adds.iter().map(|i| &src[*i]).collect();
+    group_objs.extend(readds.iter().map(|i| &src[*i]));
+    group_objs.extend(relinks.iter().map(|id| &src[rename_of[id]]));
     let mut changes: Vec<Change> = Vec::new();
     let mut group_of: BTreeMap<String, String> = BTreeMap::new();
     let mut schemas: Vec<&String> = Vec::new();
-    for o in &objects {
+    for o in &group_objs {
         if let Some(s) = &o.name.schema {
             if !schemas.contains(&s) {
                 schemas.push(s);
             }
         }
     }
-    // Keep the order the schemas first appear in the files, not by kind.
-    let read_order = |s: &&String| {
-        objects
-            .iter()
-            .position(|o| o.name.schema.as_ref() == Some(*s))
-    };
-    schemas.sort_by_key(read_order);
     for schema in schemas {
         let want = slugify(schema);
         let reuse = next
@@ -224,78 +504,89 @@ pub fn plan(
         group_of.insert(schema.clone(), gid);
     }
 
-    // Ids of Objects.
-    let mut plain: BTreeMap<String, usize> = BTreeMap::new();
-    for o in &objects {
-        *plain.entry(slugify(&o.name.name)).or_default() += 1;
-    }
-    let mut ids: BTreeMap<QualName, String> = BTreeMap::new();
-    for o in &objects {
-        let reused = baseline
-            .and_then(|b| {
-                b.objects
-                    .iter()
-                    .find(|(_, bo)| bo.name == o.name && bo.body.kind_name() == o.body.kind_name())
-                    .map(|(id, _)| id.clone())
-            })
-            .filter(|id| !taken.contains(id));
-        let base = slugify(&o.name.name);
-        let prefixed = || {
-            o.name
-                .schema
-                .as_deref()
-                .map(|s| format!("{}_{base}", slugify(s)))
-        };
-        let id = match reused {
-            Some(id) => id,
-            None if plain[&base] > 1 || taken.contains(&base) => {
-                unique(&taken, &prefixed().unwrap_or_else(|| base.clone()))
-            }
-            None => base,
-        };
-        taken.insert(id.clone());
-        ids.insert(o.name.clone(), id);
-    }
-
-    let kinds: BTreeMap<&QualName, &ObjectBody> =
-        objects.iter().map(|o| (&o.name, &o.body)).collect();
-    let mut cx = Cx {
-        ids: &ids,
-        kinds,
-        diagnostics: &mut diagnostics,
+    let source_ref = |o: &SourceObject| SourceRef {
+        source: source.to_string(),
+        dialect: cfg.dialect.clone(),
+        schema: o.name.schema.clone(),
+        db_name: o.name.name.clone(),
     };
-    for o in &objects {
+    for &i in adds.iter().chain(readds.iter()) {
+        let o = &src[i];
         let id = ids[&o.name].clone();
         let group = o.name.schema.as_ref().map(|s| group_of[s].clone());
-        let body = cx.body(&id, o);
-        changes.push(Change::AddObject(Box::new(NewObject {
-            id: id.clone(),
-            kind: o.body.kind_name().to_string(),
-            group,
-            db_name: o.name.name.clone(),
-            comment: o.comment.clone(),
-            source: Some(SourceRef {
-                source: source.to_string(),
-                dialect: cfg.dialect.clone(),
-                schema: o.name.schema.clone(),
-                db_name: o.name.name.clone(),
-            }),
-            body,
-        })));
+        let no = new_object(&mut cxs, &id, o, group, Some(source_ref(o)));
+        changes.push(Change::AddObject(Box::new(no)));
         next.objects.insert(id, o.clone());
     }
+    for id in &relinks {
+        let o = &src[rename_of[id]];
+        let new_group = o.name.schema.as_ref().map(|s| group_of[s].clone());
+        let old_group = base_objs[id.as_str()]
+            .name
+            .schema
+            .as_ref()
+            .and_then(|s| base.groups.get(s).cloned());
+        let current = reimport::group_of_object(project, id).flatten();
+        changes.push(Change::RelinkObject {
+            id: id.clone(),
+            source: source_ref(o),
+            move_group: current == old_group && new_group != current,
+            group: new_group,
+        });
+    }
+    for (id, edits) in updates {
+        changes.push(Change::UpdateObject { id, edits });
+    }
+    for id in confirmed {
+        changes.push(Change::RemoveObject { id });
+    }
+    diagnostics.append(&mut src_diags);
 
     Plan {
         source: source.to_string(),
         dialect: cfg.dialect.clone(),
         changes,
+        conflicts,
+        renames,
         diagnostics,
         baseline: next,
     }
 }
 
+/// Whether the merge's own edits drop reference `r` to `removed` (a foreign
+/// key the Source dropped, a view dependency it no longer lists).
+fn dropped_by_updates(
+    updates: &[(String, Vec<crate::merge::Edit>)],
+    r: &crate::command::Reference,
+    removed: &str,
+) -> bool {
+    use crate::command::ReferenceKind as K;
+    use crate::merge::{Edit, Val};
+    let Some((_, edits)) = updates.iter().find(|(id, _)| *id == r.owner) else {
+        return false;
+    };
+    match r.kind {
+        K::ForeignKey => {
+            let key = format!("fk:{}", r.from.split_once('.').map_or("", |p| p.1));
+            edits
+                .iter()
+                .any(|e| matches!(e, Edit::RemoveElement { element } if *element == key))
+        }
+        K::ViewDependency => edits.iter().any(|e| match e {
+            Edit::Set { attr, to, .. } if attr == "depends_on" => match to {
+                Some(Val::List(l)) => !l.iter().any(|d| d == removed),
+                _ => true,
+            },
+            _ => false,
+        }),
+        _ => false,
+    }
+}
+
 struct Cx<'a> {
     ids: &'a BTreeMap<QualName, String>,
+    /// Field Id of every column, by table.
+    fids: &'a BTreeMap<QualName, indexmap::IndexMap<String, String>>,
     kinds: BTreeMap<&'a QualName, &'a ObjectBody>,
     diagnostics: &'a mut Vec<Diagnostic>,
 }
@@ -303,7 +594,7 @@ struct Cx<'a> {
 impl Cx<'_> {
     fn body(&mut self, id: &str, o: &SourceObject) -> NewBody {
         match &o.body {
-            ObjectBody::Table(t) => NewBody::Table(self.table(id, t)),
+            ObjectBody::Table(t) => NewBody::Table(self.table(id, &o.name, t)),
             ObjectBody::View(v) => NewBody::View {
                 definition: v.definition.clone(),
                 depends_on: v
@@ -348,14 +639,11 @@ impl Cx<'_> {
         ok.then(|| self.ids.get(name).cloned()).flatten()
     }
 
-    fn table(&mut self, tid: &str, t: &SourceTable) -> NewTable {
-        let mut field_ids: BTreeMap<&str, String> = BTreeMap::new();
-        let mut used: BTreeSet<String> = BTreeSet::new();
+    fn table(&mut self, tid: &str, name: &QualName, t: &SourceTable) -> NewTable {
+        let field_ids = self.fids.get(name).cloned().unwrap_or_default();
         let mut fields = Vec::new();
         for (name, c) in &t.columns {
-            let fid = unique(&used, &slugify(name));
-            used.insert(fid.clone());
-            field_ids.insert(name, fid.clone());
+            let fid = field_ids.get(name).cloned().unwrap_or_else(|| slugify(name));
             fields.push(self.field(&fid, name, c));
         }
         let map = |cols: &[String]| -> Option<Vec<String>> {
@@ -433,17 +721,10 @@ impl Cx<'_> {
             let references_fields = if f.references_columns.is_empty() {
                 Vec::new()
             } else {
-                let Some(ObjectBody::Table(tt)) = self.kinds.get(&f.references) else {
+                let Some(ObjectBody::Table(_)) = self.kinds.get(&f.references) else {
                     continue;
                 };
-                // ids of the target's fields, derived the same way
-                let mut tused: BTreeSet<String> = BTreeSet::new();
-                let mut tmap: BTreeMap<&str, String> = BTreeMap::new();
-                for name in tt.columns.keys() {
-                    let id = unique(&tused, &slugify(name));
-                    tused.insert(id.clone());
-                    tmap.insert(name, id);
-                }
+                let tmap = self.fids.get(&f.references).cloned().unwrap_or_default();
                 let mapped: Option<Vec<String>> = f
                     .references_columns
                     .iter()
