@@ -293,12 +293,21 @@ pub fn migrate(
         }
     }
     if chain.is_empty() {
+        // Nothing to upgrade, but an out-of-date guide kpdb wrote is refreshed.
+        let changes: Vec<FileChange> = crate::lifecycle::guide_refresh(&dir, from)
+            .into_iter()
+            .collect();
+        let written = mode == Mode::Apply && !changes.is_empty();
+        if written {
+            commit(&dir, &changes)
+                .map_err(|m| fail(format!("{m}; the Project was left unchanged"), None))?;
+        }
         return Ok(MigrationReport {
             from,
             to: from,
             steps: Vec::new(),
-            changes: Vec::new(),
-            written: false,
+            changes,
+            written,
         });
     }
 
@@ -342,6 +351,8 @@ pub fn migrate(
             });
         }
     }
+    // The guide kpdb wrote follows the format version, in the same commit.
+    changes.extend(crate::lifecycle::guide_refresh(&dir, latest));
     let written = mode == Mode::Apply;
     if written {
         commit(&dir, &changes)

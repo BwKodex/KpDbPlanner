@@ -198,3 +198,85 @@ fn a_gap_in_the_chain_is_reported_not_skipped() {
     let r = migrate(&dir, &[step], Mode::Apply);
     assert_eq!(r.unwrap_err()[0].code, "KP0501");
 }
+
+#[test]
+fn migrate_refreshes_the_agent_guide_that_kpdb_wrote() {
+    let dir = tmp("guide-refresh");
+    put(&dir, "kpdb.toml", SINGLE);
+    let init_guide = kpdb_core::lifecycle::guide_text(1);
+    assert!(init_guide.starts_with(kpdb_core::lifecycle::GUIDE_MARKER));
+    put(&dir, "KPDB_GUIDE.md", &init_guide);
+
+    let r = migrate(&dir, &[test_step()], Mode::Check).unwrap();
+    assert!(r.changes.iter().any(|c| c.file == "KPDB_GUIDE.md"));
+    assert_eq!(
+        get(&dir, "KPDB_GUIDE.md"),
+        init_guide,
+        "check writes nothing"
+    );
+
+    migrate(&dir, &[test_step()], Mode::Apply).unwrap();
+    let guide = get(&dir, "KPDB_GUIDE.md");
+    assert!(guide.contains("`format_version = 2`"), "{guide}");
+    assert_eq!(guide, kpdb_core::lifecycle::guide_text(2));
+}
+
+#[test]
+fn migrate_never_touches_a_guide_without_the_marker() {
+    let dir = tmp("guide-own");
+    put(&dir, "kpdb.toml", SINGLE);
+    put(
+        &dir,
+        "KPDB_GUIDE.md",
+        "# My own notes\nformat_version = 1\n",
+    );
+    let r = migrate(&dir, &[test_step()], Mode::Apply).unwrap();
+    assert!(r.changes.iter().all(|c| c.file != "KPDB_GUIDE.md"));
+    assert_eq!(
+        get(&dir, "KPDB_GUIDE.md"),
+        "# My own notes\nformat_version = 1\n"
+    );
+}
+
+#[test]
+fn migrate_does_not_create_a_guide() {
+    let dir = tmp("guide-none");
+    put(&dir, "kpdb.toml", SINGLE);
+    migrate(&dir, &[test_step()], Mode::Apply).unwrap();
+    assert!(!dir.join("KPDB_GUIDE.md").exists());
+}
+
+#[test]
+fn an_up_to_date_guide_alone_is_refreshed_without_a_format_change() {
+    let dir = tmp("guide-stale");
+    put(&dir, "kpdb.toml", SINGLE);
+    let stale = format!("{}\nold text\n", kpdb_core::lifecycle::GUIDE_MARKER);
+    put(&dir, "KPDB_GUIDE.md", &stale);
+    let r = migrate(&dir, &[], Mode::Apply).unwrap();
+    assert!(r.written);
+    assert_eq!(
+        get(&dir, "KPDB_GUIDE.md"),
+        kpdb_core::lifecycle::guide_text(1)
+    );
+    assert_eq!(get(&dir, "kpdb.toml"), SINGLE);
+}
+
+#[test]
+fn the_guide_covers_the_whole_workflow() {
+    let guide = kpdb_core::lifecycle::guide_text(1);
+    for needle in [
+        "kpdb export ef",
+        "kpdb export django",
+        "kpdb export jsonschema",
+        "kpdb import",
+        "kpdb sync",
+        "kpdb layout arrange",
+        "--json",
+        "Exit codes",
+        "`layouts/`",
+        "[entries.",
+        "format_version = 1",
+    ] {
+        assert!(guide.contains(needle), "guide lacks {needle}");
+    }
+}
