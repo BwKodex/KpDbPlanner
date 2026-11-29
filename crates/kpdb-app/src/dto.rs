@@ -6,6 +6,33 @@
 use serde::Serialize;
 use ts_rs::TS;
 
+/// `(file name, TypeScript source)` for every payload type, one file each.
+pub fn typescript_files() -> Vec<(String, String)> {
+    let cfg = ts_rs::Config::new();
+    macro_rules! files {
+        ($($t:ty),* $(,)?) => {
+            vec![$((
+                format!("{}.ts", <$t as TS>::name(&cfg)),
+                <$t as TS>::export_to_string(&cfg).expect("exportable"),
+            )),*]
+        };
+    }
+    files![
+        ThemeName,
+        GroupNode,
+        ObjectHeader,
+        Status,
+        ProjectSummary,
+        SceneNode,
+        Scene,
+        FieldRow,
+        ObjectDetails,
+        DiagnosticDto,
+        ChangeEvent,
+        CommandError,
+    ]
+}
+
 /// Which palette the canvas colours are computed for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, Serialize, TS)]
 #[serde(rename_all = "lowercase")]

@@ -6,5 +6,8 @@
 mod core;
 pub mod dto;
 
+#[cfg(feature = "shell")]
+pub mod shell;
+
 pub use crate::core::AppCore;
 pub use dto::*;
