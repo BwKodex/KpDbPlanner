@@ -20,6 +20,10 @@ pub type DdlReader = fn(&[SqlFile]) -> ReadResult;
 pub fn reader_for(dialect: &str) -> Option<DdlReader> {
     match dialect {
         super::postgres::DIALECT => Some(super::postgres::read),
+        super::mssql::DIALECT => Some(super::mssql::read),
+        // MariaDB is read with the MySQL reader.
+        super::mysql::DIALECT | super::mysql::MARIADB => Some(super::mysql::read),
+        super::sqlite::DIALECT => Some(super::sqlite::read),
         _ => None,
     }
 }
@@ -107,8 +111,7 @@ pub fn plan_source_with(
     let Some(read) = reader_for(&cfg.dialect) else {
         return Err(bad(format!(
             "source `{name}`: no DDL reader for dialect `{}` yet (available: {})",
-            cfg.dialect,
-            super::postgres::DIALECT
+            cfg.dialect, "postgresql, mssql, mysql, mariadb, sqlite"
         )));
     };
     let Some(rel) = &cfg.path else {

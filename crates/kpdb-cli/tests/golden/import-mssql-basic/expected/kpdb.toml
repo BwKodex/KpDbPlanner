@@ -1,0 +1,200 @@
+format_version = 1
+name = "Shop"
+dialects = ["mssql"]
+
+[sources.shop]
+kind = "ddl"
+dialect = "mssql"
+path = "db"
+
+[groups.dbo]
+display_name = "dbo"
+
+[groups.billing]
+display_name = "billing"
+
+[sequences.ticketseq]
+group = "dbo"
+db_name = "TicketSeq"
+start = 1000
+increment = 1
+min_value = 1
+cycle = false
+
+[sequences.ticketseq.source]
+source = "shop"
+dialect = "mssql"
+schema = "dbo"
+db_name = "TicketSeq"
+
+[tables.customer]
+group = "dbo"
+db_name = "Customer"
+comment = "People who buy things"
+primary_key = ["id"]
+
+[tables.customer.source]
+source = "shop"
+dialect = "mssql"
+schema = "dbo"
+db_name = "Customer"
+
+[tables.customer.fields.id]
+type = "integer"
+bits = 32
+identity = true
+db_name = "Id"
+
+[tables.customer.fields.email]
+type = "string"
+length = 255
+db_name = "Email"
+comment = "Login address"
+
+[tables.customer.fields.email.native]
+mssql = "nvarchar(255)"
+
+[tables.customer.fields.bio]
+type = "string"
+nullable = true
+db_name = "Bio"
+
+[tables.customer.fields.bio.native]
+mssql = "nvarchar(max)"
+
+[tables.customer.fields.credit]
+type = "decimal"
+precision = 12
+scale = 2
+db_name = "Credit"
+
+[tables.customer.fields.isvip]
+type = "boolean"
+db_name = "IsVip"
+
+[tables.customer.fields.isvip.default]
+value = false
+
+[tables.customer.fields.publicid]
+type = "uuid"
+db_name = "PublicId"
+
+[tables.customer.fields.publicid.default]
+expression = "newid()"
+
+[tables.customer.fields.created]
+type = "datetime"
+timezone = false
+db_name = "Created"
+
+[tables.customer.fields.created.native]
+mssql = "datetime2(7)"
+
+[tables.customer.fields.created.default]
+expression = "sysutcdatetime()"
+
+[tables.customer.fields.ticket]
+type = "integer"
+bits = 64
+nullable = true
+db_name = "Ticket"
+
+[tables.customer.fields.ticket.default]
+sequence = "ticketseq"
+
+[tables.customer.fields.upper]
+type = "string"
+nullable = true
+db_name = "Upper"
+
+[tables.customer.fields.upper.native]
+mssql = "AS (upper([Email])) PERSISTED"
+
+[tables.customer.unique.uq_customer_email]
+fields = ["email"]
+db_name = "UQ_Customer_Email"
+
+[tables.order]
+group = "dbo"
+db_name = "Order"
+primary_key = ["id"]
+
+[tables.order.source]
+source = "shop"
+dialect = "mssql"
+schema = "dbo"
+db_name = "Order"
+
+[tables.order.fields.id]
+type = "integer"
+bits = 64
+identity = true
+db_name = "Id"
+
+[tables.order.fields.customerid]
+type = "integer"
+bits = 32
+db_name = "CustomerId"
+
+[tables.order.fields.total]
+type = "decimal"
+precision = 19
+scale = 4
+db_name = "Total"
+
+[tables.order.fields.total.native]
+mssql = "money"
+
+[tables.order.indexes.ix_order_customer]
+fields = ["customerid"]
+db_name = "IX_Order_Customer"
+
+[tables.order.checks.ck_order_total]
+expression = "([Total] >= (0))"
+db_name = "CK_Order_Total"
+
+[tables.order.foreign_keys.fk_order_customer]
+fields = ["customerid"]
+references = "customer"
+references_fields = ["id"]
+on_delete = "cascade"
+db_name = "FK_Order_Customer"
+
+[tables.invoice]
+group = "billing"
+db_name = "Invoice"
+primary_key = ["id"]
+
+[tables.invoice.source]
+source = "shop"
+dialect = "mssql"
+schema = "billing"
+db_name = "Invoice"
+
+[tables.invoice.fields.id]
+type = "integer"
+bits = 32
+db_name = "Id"
+
+[tables.invoice.fields.orderid]
+type = "integer"
+bits = 64
+db_name = "OrderId"
+
+[tables.invoice.foreign_keys.fk_invoice_order]
+fields = ["orderid"]
+references = "order"
+references_fields = ["id"]
+db_name = "FK_Invoice_Order"
+
+[views.openorders]
+group = "dbo"
+db_name = "OpenOrders"
+depends_on = ["order"]
+definition = "SELECT o.Id, o.Total FROM dbo.[Order] AS o"
+
+[views.openorders.source]
+source = "shop"
+dialect = "mssql"
+schema = "dbo"
+db_name = "OpenOrders"

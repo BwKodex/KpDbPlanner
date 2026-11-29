@@ -1,0 +1,133 @@
+format_version = 1
+source = "shop"
+dialect = "mysql"
+
+[groups]
+
+[objects.customer_status]
+kind = "enum"
+values = [
+    "new",
+    "active",
+    "closed",
+]
+
+[objects.customer_status.name]
+name = "customer_status"
+
+[objects.customer]
+comment = "People who buy things"
+kind = "table"
+primary_key = ["id"]
+
+[objects.customer.name]
+name = "customer"
+
+[objects.customer.columns.id]
+type = "integer"
+bits = 32
+native = "int unsigned"
+identity = true
+comment = "Surrogate key"
+
+[objects.customer.columns.email]
+type = "string"
+length = 255
+native = "varchar(255) COLLATE utf8mb4_bin"
+
+[objects.customer.columns.status]
+type = "enum"
+
+[objects.customer.columns.status.user_type]
+name = "customer_status"
+
+[objects.customer.columns.status.default]
+kind = "str"
+value = "new"
+
+[objects.customer.columns.is_vip]
+type = "boolean"
+native = "tinyint(1)"
+
+[objects.customer.columns.is_vip.default]
+kind = "bool"
+value = false
+
+[objects.customer.columns.credit]
+type = "decimal"
+precision = 12
+scale = 2
+
+[objects.customer.columns.credit.default]
+kind = "float"
+value = 0.0
+
+[objects.customer.columns.profile]
+type = "json"
+nullable = true
+
+[objects.customer.columns.created_at]
+type = "datetime"
+timezone = true
+native = "timestamp ON UPDATE CURRENT_TIMESTAMP"
+
+[objects.customer.columns.created_at.default]
+kind = "expression"
+text = "CURRENT_TIMESTAMP"
+
+[[objects.customer.unique]]
+name = "uq_customer_email"
+columns = ["email"]
+
+[[objects.customer.indexes]]
+name = "ix_customer_status"
+columns = ["status"]
+
+[objects.order]
+kind = "table"
+primary_key = ["id"]
+
+[objects.order.name]
+name = "order"
+
+[objects.order.columns.id]
+type = "integer"
+bits = 64
+identity = true
+
+[objects.order.columns.customer_id]
+type = "integer"
+bits = 32
+native = "int unsigned"
+
+[objects.order.columns.total]
+type = "decimal"
+precision = 12
+scale = 2
+
+[[objects.order.indexes]]
+name = "ix_order_customer"
+columns = ["customer_id"]
+
+[[objects.order.checks]]
+name = "ck_order_total"
+expression = "(`total` >= 0)"
+
+[[objects.order.foreign_keys]]
+name = "fk_order_customer"
+columns = ["customer_id"]
+references_columns = ["id"]
+on_delete = "cascade"
+
+[objects.order.foreign_keys.references]
+name = "customer"
+
+[objects.open_orders]
+kind = "view"
+definition = "SELECT `order`.`id` AS `id`, `order`.`total` AS `total` FROM `order`"
+
+[objects.open_orders.name]
+name = "open_orders"
+
+[[objects.open_orders.depends_on]]
+name = "order"
