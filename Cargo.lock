@@ -810,6 +810,7 @@ dependencies = [
  "clap",
  "ctrlc",
  "kpdb-core",
+ "kpdb-ef",
  "kpdb-introspect",
  "kpdb-sync-django",
  "rusqlite",
@@ -830,6 +831,16 @@ dependencies = [
  "serde_json",
  "sqlparser",
  "toml_edit 0.22.27",
+]
+
+[[package]]
+name = "kpdb-ef"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "kpdb-core",
+ "tree-sitter",
+ "tree-sitter-c-sharp",
 ]
 
 [[package]]
@@ -1941,6 +1952,16 @@ dependencies = [
  "regex-syntax",
  "serde_json",
  "streaming-iterator",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-c-sharp"
+version = "0.23.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c1aac67f1ad71de1d6d39708d34811081c26dfa495658de6c14c34200849357c"
+dependencies = [
+ "cc",
  "tree-sitter-language",
 ]
 

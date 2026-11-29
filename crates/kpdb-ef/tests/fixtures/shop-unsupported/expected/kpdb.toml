@@ -1,0 +1,62 @@
+format_version = 1
+name = "legacy-shop"
+
+[sources.ef]
+kind = "ef"
+dialect = "postgresql"
+path = "Model"
+
+[tables.animals]
+db_name = "Animals"
+comment = "Hand-made in the Project; the code's inheritance is unmapped, so this is never altered."
+
+[tables.animals.fields.id]
+type = "integer"
+
+[tables.keepers]
+db_name = "Keepers"
+primary_key = ["id"]
+
+[tables.keepers.source]
+source = "ef"
+dialect = "postgresql"
+db_name = "Keepers"
+
+[tables.keepers.fields.id]
+type = "integer"
+bits = 32
+identity = true
+db_name = "Id"
+
+[tables.keepers.fields.createdat]
+type = "datetime"
+timezone = false
+db_name = "CreatedAt"
+
+[tables.keepers.fields.name]
+type = "string"
+db_name = "Name"
+
+[tables.courses]
+db_name = "Courses"
+primary_key = ["id"]
+
+[tables.courses.source]
+source = "ef"
+dialect = "postgresql"
+db_name = "Courses"
+
+[tables.courses.fields.id]
+type = "integer"
+bits = 32
+identity = true
+db_name = "Id"
+
+[tables.courses.fields.title]
+type = "string"
+db_name = "Title"
+
+[tables.courses.fields.mascotid]
+type = "integer"
+bits = 32
+db_name = "MascotId"

@@ -1,0 +1,43 @@
+format_version = 1
+source = "ef"
+dialect = "postgresql"
+
+[groups]
+
+[objects.keepers]
+kind = "table"
+primary_key = ["Id"]
+
+[objects.keepers.name]
+name = "Keepers"
+
+[objects.keepers.columns.Id]
+type = "integer"
+bits = 32
+identity = true
+
+[objects.keepers.columns.CreatedAt]
+type = "datetime"
+timezone = false
+
+[objects.keepers.columns.Name]
+type = "string"
+
+[objects.courses]
+kind = "table"
+primary_key = ["Id"]
+
+[objects.courses.name]
+name = "Courses"
+
+[objects.courses.columns.Id]
+type = "integer"
+bits = 32
+identity = true
+
+[objects.courses.columns.Title]
+type = "string"
+
+[objects.courses.columns.MascotId]
+type = "integer"
+bits = 32
