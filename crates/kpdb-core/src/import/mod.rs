@@ -3,9 +3,13 @@
 //! planner ([`crate::plan`]) turns that into a reviewable Plan. Keep the two
 //! apart: readers know nothing of the Project, the planner nothing of SQL.
 
+mod ddl;
 pub mod model;
+pub mod mssql;
+pub mod mysql;
 pub mod postgres;
 mod source;
+pub mod sqlite;
 
 pub use source::{plan_source, reader_for, DdlReader};
 
@@ -29,6 +33,18 @@ pub mod codes {
     pub const BAD_BASELINE: &str = "KP1107";
     /// A Plan could not be applied; nothing changed.
     pub const PLAN_REJECTED: &str = "KP1108";
+}
+
+/// Diagnostic codes of the MSSQL, MySQL/MariaDB and SQLite DDL readers
+/// (KP1200-KP1249).
+pub mod codes_ddl {
+    /// A feature the model cannot express (partitioning, inheritance,
+    /// storage options, engine-specific index types, triggers, procedures,
+    /// permissions, ...); listed in the report, not imported.
+    pub const UNMODELLED: &str = "KP1200";
+    /// `sqlparser` cannot read this syntax; the reader rewrote the
+    /// statement (or part of it) so the rest imports.
+    pub const SYNTAX_REWRITTEN: &str = "KP1201";
 }
 
 /// One input file of a DDL Source: its path (as shown in Diagnostics) and text.
