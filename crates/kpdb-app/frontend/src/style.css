@@ -318,3 +318,12 @@ button.danger {
 .problem .msg {
   flex: 1;
 }
+
+/* Markdown comments */
+#details .comment-editor { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.md-preview { max-height: 14em; overflow: auto; padding: 2px 6px; border-left: 2px solid var(--muted); font-size: 0.95em; }
+.md-preview:empty { display: none; }
+.md-preview p { margin: 0.3em 0; }
+.md-preview pre { overflow: auto; padding: 4px; background: rgba(128, 128, 128, 0.15); }
+.md-preview .mermaid-diagram svg { max-width: 100%; height: auto; }
+.md-preview .mermaid-error { color: var(--muted); font-style: italic; }

@@ -4,6 +4,12 @@
 // never pay for it. It runs with `securityLevel: "strict"`; the SVG it returns
 // is sanitised again before it is inserted.
 
+// Bundle size (npm run build, mermaid 12): the main chunk is about 500 kB
+// (150 kB gzip) including markdown-it and DOMPurify. Mermaid itself is split
+// into about 60 lazy chunks (core ~650 kB, one chunk per diagram type, ELK
+// layout ~1.5 MB, ~5.9 MB of dist in all); none is fetched from the Tauri
+// asset store until a comment containing a mermaid block is shown.
+
 import DOMPurify from "dompurify";
 
 export interface MermaidLike {
