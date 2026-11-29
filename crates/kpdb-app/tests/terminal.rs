@@ -28,10 +28,15 @@ fn probe_command() -> &'static str {
     }
 }
 
-/// Collect output until `needle` shows up or five seconds pass.
+/// How long a test waits for the shell. Generous because a loaded machine can
+/// be slow to start one; the polling loops return as soon as they see what
+/// they wait for, so the happy path is not slowed.
+const DEADLINE: Duration = Duration::from_secs(30);
+
+/// Collect output until `needle` shows up or [`DEADLINE`] passes.
 fn read_until(rx: &Receiver<TerminalEvent>, needle: &str) -> String {
     let mut out = String::new();
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + DEADLINE;
     while Instant::now() < deadline {
         if let Ok(TerminalEvent::Output { data, .. }) = rx.recv_timeout(Duration::from_millis(100))
         {
@@ -129,7 +134,7 @@ fn the_exit_of_the_shell_is_reported_with_its_status() {
     }
     let (terminals, id, rx) = spawn(s);
     terminals.write(id, b"exit 3\r").unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + DEADLINE;
     let mut code = None;
     while Instant::now() < deadline {
         if let Ok(TerminalEvent::Exit { id: got, code: c }) =
