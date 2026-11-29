@@ -3,6 +3,7 @@ mod django_cmd;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+mod layout_cmd;
 mod lifecycle;
 
 use clap::{Parser, Subcommand};
@@ -69,6 +70,11 @@ enum Command {
         id: String,
         #[command(flatten)]
         common: Common,
+    },
+    /// Work with Layouts.
+    Layout {
+        #[command(subcommand)]
+        command: layout_cmd::LayoutCommand,
     },
     /// Export a Project to a Target.
     Export {
@@ -246,6 +252,7 @@ fn main() -> ExitCode {
         Command::Init(args) => lifecycle::init(args),
         Command::Schema(args) => lifecycle::schema(args),
         Command::Migrate(args) => lifecycle::migrate(args),
+        Command::Layout { command } => layout_cmd::run(command),
         Command::Export {
             target: ExportTarget::Ef { out, common },
         } => export_ef(&out, &common),

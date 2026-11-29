@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/kpdb-core", "crates/kpdb-cli"]
+members = ["crates/kpdb-core", "crates/kpdb-cli", "crates/kpdb-arrange"]
 
 [workspace.package]
 version = "0.1.0"

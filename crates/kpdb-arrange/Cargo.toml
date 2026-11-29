@@ -1,0 +1,9 @@
+[package]
+name = "kpdb-arrange"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# No dependencies on purpose: the arrangement is pure integer maths, so its
+# output is byte-identical on every platform (ADR 0007).
+[dependencies]
