@@ -93,11 +93,7 @@ pub fn plan_source_with(
             }
         )));
     };
-    if name.is_empty()
-        || !name
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
-    {
+    if !crate::names::is_slug(name) {
         return Err(bad(format!(
             "source name `{name}` must use lowercase letters, digits, `_` and `-` (it names the Baseline file)"
         )));

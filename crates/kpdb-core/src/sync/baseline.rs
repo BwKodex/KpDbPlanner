@@ -21,7 +21,11 @@ use crate::merge::{Attrs, ObjectState};
 
 /// Path of the sync Baseline of `target`, relative to the Project.
 pub fn path_for(target: &str) -> String {
-    format!("{}/{target}.sync.toml", crate::baseline::SYNC_DIR)
+    format!(
+        "{}/{}.sync.toml",
+        crate::baseline::SYNC_DIR,
+        crate::names::file_component(target)
+    )
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]

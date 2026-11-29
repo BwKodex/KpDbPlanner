@@ -28,6 +28,14 @@ pub fn run(out: &Path, common: &Common) -> ExitCode {
         .collect();
     diagnostics.extend(django::renames(&previous, &export.files, &project.file));
 
+    if let Some((rel, _)) = export
+        .files
+        .iter()
+        .find(|(rel, _)| !kpdb_core::names::is_contained(rel))
+    {
+        println!("error: refusing to write `{rel}`: outside the output folder");
+        return exit(EXIT_ERRORS);
+    }
     let shown = out.to_string_lossy().replace('\\', "/");
     println!("Exported Django models to {shown}");
     for (rel, content) in &export.files {

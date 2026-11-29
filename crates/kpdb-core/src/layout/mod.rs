@@ -68,10 +68,7 @@ pub fn snap(v: i64) -> i64 {
 
 /// A Layout name is a lowercase slug: letters, digits, `_` and `-`.
 pub fn valid_name(name: &str) -> bool {
-    let mut cs = name.chars();
-    cs.next()
-        .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-        && cs.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+    crate::names::is_slug_strict(name)
 }
 
 /// Path of a named Layout, relative to the Project folder.

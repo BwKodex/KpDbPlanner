@@ -15,6 +15,7 @@ pub mod lifecycle;
 pub mod merge;
 pub mod migrate;
 pub mod model;
+pub mod names;
 pub mod plan;
 pub mod project;
 pub mod schema;
