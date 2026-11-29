@@ -4,7 +4,7 @@ use serde_json::{json, Map, Value};
 
 use indexmap::IndexMap;
 
-use crate::model::{Enum, Field, Literal, Table};
+use crate::model::{Enum, Field, Group, Literal, Table};
 use crate::Project;
 
 /// One generated file: path relative to the output folder, and its text.
@@ -16,23 +16,108 @@ pub struct ExportFile {
 
 const DIALECT_URI: &str = "https://json-schema.org/draft/2020-12/schema";
 
-/// Export `project` as a single schema file.
-pub fn export(project: &Project) -> Vec<ExportFile> {
+/// Export `project`: one schema file, or, when `split`, one file per Group
+/// that holds Tables (Tables at the root go in `_root.schema.json`). In a
+/// split export a Table referenced by a foreign key from another file gets
+/// an alias `$defs` entry that `$ref`s the file defining it.
+pub fn export(project: &Project, split: bool) -> Vec<ExportFile> {
+    let m = &project.manifest;
+    if !split {
+        let tables: Vec<&str> = m.tables.keys().map(String::as_str).collect();
+        let file = schema_file(project, m.name.as_deref(), None, &tables, &|_: &str| {
+            None::<String>
+        });
+        return vec![ExportFile {
+            path: "schema.json".into(),
+            content: file,
+        }];
+    }
+    // (file group id, title, description) in output order: root, then Groups.
+    let mut units: Vec<(Option<&str>, Option<String>, Option<&str>)> =
+        vec![(None, m.name.clone(), None)];
+    collect_groups(&m.groups, &mut units);
+    let file_of = |table: &str| -> Option<String> {
+        let g = m.tables.get(table)?.group.as_deref();
+        Some(file_name(g))
+    };
+    units
+        .into_iter()
+        .filter_map(|(gid, title, description)| {
+            let tables: Vec<&str> = m
+                .tables
+                .iter()
+                .filter(|(_, t)| t.group.as_deref() == gid)
+                .map(|(id, _)| id.as_str())
+                .collect();
+            if tables.is_empty() {
+                return None;
+            }
+            let path = file_name(gid);
+            let content = schema_file(
+                project,
+                title.as_deref(),
+                description,
+                &tables,
+                &|t: &str| file_of(t).filter(|f| *f != path),
+            );
+            Some(ExportFile { path, content })
+        })
+        .collect()
+}
+
+fn file_name(group: Option<&str>) -> String {
+    format!("{}.schema.json", group.unwrap_or("_root"))
+}
+
+type Unit<'a> = (Option<&'a str>, Option<String>, Option<&'a str>);
+
+fn collect_groups<'a>(groups: &'a IndexMap<String, Group>, out: &mut Vec<Unit<'a>>) {
+    for (id, g) in groups {
+        let title = g.display_name.clone().unwrap_or_else(|| id.clone());
+        out.push((Some(id.as_str()), Some(title), g.comment.as_deref()));
+        collect_groups(&g.groups, out);
+    }
+}
+
+/// One schema document holding `tables`; `other_file` names the file that
+/// defines a Table not in this document, when it is in another file.
+fn schema_file(
+    project: &Project,
+    title: Option<&str>,
+    description: Option<&str>,
+    tables: &[&str],
+    other_file: &dyn Fn(&str) -> Option<String>,
+) -> String {
     let m = &project.manifest;
     let mut root = Map::new();
     root.insert("$schema".into(), json!(DIALECT_URI));
-    if let Some(name) = &m.name {
-        root.insert("title".into(), json!(name));
+    if let Some(t) = title {
+        root.insert("title".into(), json!(t));
+    }
+    if let Some(d) = description {
+        root.insert("description".into(), json!(d));
     }
     let mut defs = Map::new();
-    for (id, t) in &m.tables {
-        defs.insert(id.clone(), table_schema(t, &m.enums));
+    let mut aliases = Vec::new();
+    for id in tables {
+        let t = &m.tables[*id];
+        defs.insert((*id).to_string(), table_schema(t, &m.enums));
+        for fk in t.foreign_keys.values() {
+            if let Some(file) = other_file(&fk.references) {
+                if !aliases.iter().any(|(r, _)| r == &fk.references) {
+                    aliases.push((fk.references.clone(), file));
+                }
+            }
+        }
+    }
+    for (table, file) in aliases {
+        defs.insert(
+            table.clone(),
+            json!({ "$ref": format!("{file}#/$defs/{table}") }),
+        );
     }
     root.insert("$defs".into(), Value::Object(defs));
-    vec![ExportFile {
-        path: "schema.json".into(),
-        content: render(&Value::Object(root)),
-    }]
+    render(&Value::Object(root))
 }
 
 fn render(v: &Value) -> String {

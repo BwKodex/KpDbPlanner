@@ -283,7 +283,13 @@ fn export_jsonschema(out: &std::path::Path, common: &Common) -> ExitCode {
     let Some((project, _warnings)) = open_clean(common) else {
         return exit(EXIT_ERRORS);
     };
-    let files = kpdb_core::export::jsonschema::export(&project);
+    let dir = if common.project.is_dir() {
+        common.project.as_path()
+    } else {
+        common.project.parent().unwrap_or(std::path::Path::new("."))
+    };
+    let split = kpdb_core::split::is_split(dir);
+    let files = kpdb_core::export::jsonschema::export(&project, split);
     match write_export(out, &files) {
         Ok(written) => {
             if common.json {

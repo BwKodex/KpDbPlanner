@@ -1,0 +1,8 @@
+display_name = "Sales"
+comment = "Everything sold."
+
+[tables.customer]
+primary_key = ["id"]
+
+[tables.customer.fields.id]
+type = "integer"

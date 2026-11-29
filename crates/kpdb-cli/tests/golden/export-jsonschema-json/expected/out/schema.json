@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "shop",
+  "$defs": {
+    "customer": {
+      "type": "object",
+      "title": "Customer",
+      "description": "A person who buys things.",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "title": "Id"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "Login address."
+        }
+      },
+      "required": [
+        "id",
+        "email"
+      ],
+      "additionalProperties": false,
+      "x-kpdb-primary-key": [
+        "id"
+      ]
+    }
+  }
+}
