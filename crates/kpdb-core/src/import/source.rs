@@ -63,7 +63,12 @@ fn sql_files(path: &Path) -> std::io::Result<Vec<PathBuf>> {
 pub fn plan_source(session: &Session, name: &str) -> Result<Plan, Vec<Diagnostic>> {
     let project = session.project();
     let Some(cfg) = project.manifest.sources.get(name) else {
-        let known: Vec<&str> = project.manifest.sources.keys().map(String::as_str).collect();
+        let known: Vec<&str> = project
+            .manifest
+            .sources
+            .keys()
+            .map(String::as_str)
+            .collect();
         return Err(bad(format!(
             "no source named `{name}` in the manifest (known: {})",
             if known.is_empty() {
@@ -99,12 +104,16 @@ pub fn plan_source(session: &Session, name: &str) -> Result<Plan, Vec<Diagnostic
         return Err(bad(format!("source `{name}` has no `path`")));
     };
     let root = session.dir().join(rel);
-    let paths = sql_files(&root)
-        .map_err(|e| bad(format!("source `{name}`: cannot read `{rel}`: {e}")))?;
+    let paths =
+        sql_files(&root).map_err(|e| bad(format!("source `{name}`: cannot read `{rel}`: {e}")))?;
     let mut files = Vec::new();
     for p in paths {
-        let text = fs::read_to_string(&p)
-            .map_err(|e| bad(format!("source `{name}`: cannot read `{}`: {e}", p.display())))?;
+        let text = fs::read_to_string(&p).map_err(|e| {
+            bad(format!(
+                "source `{name}`: cannot read `{}`: {e}",
+                p.display()
+            ))
+        })?;
         let shown = p
             .strip_prefix(session.dir())
             .unwrap_or(&p)
@@ -130,8 +139,7 @@ pub fn plan_source(session: &Session, name: &str) -> Result<Plan, Vec<Diagnostic
         },
         None => None,
     };
-    let mut plan =
-        crate::plan::import::plan(project, name, cfg, read(&files), existing.as_ref());
+    let mut plan = crate::plan::import::plan(project, name, cfg, read(&files), existing.as_ref());
     extra.append(&mut plan.diagnostics);
     plan.diagnostics = extra;
     Ok(plan)

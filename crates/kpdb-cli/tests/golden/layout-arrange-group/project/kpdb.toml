@@ -1,0 +1,102 @@
+format_version = 1
+
+[groups.sales]
+
+[groups.sales.groups.catalog]
+
+[groups.billing]
+
+[tables.customer]
+primary_key = ["id"]
+group = "sales"
+
+[tables.customer.fields.id]
+type = "integer"
+
+[tables.customer.fields.name]
+type = "string"
+
+[tables.order]
+primary_key = ["id"]
+group = "sales"
+
+[tables.order.fields.id]
+type = "integer"
+
+[tables.order.fields.customer_id]
+type = "integer"
+
+[tables.order.foreign_keys.customer]
+fields = ["customer_id"]
+references = "customer"
+
+[tables.product]
+primary_key = ["id"]
+group = "catalog"
+
+[tables.product.fields.id]
+type = "integer"
+
+[tables.category]
+primary_key = ["id"]
+group = "catalog"
+
+[tables.category.fields.id]
+type = "integer"
+
+[tables.product.fields.category_id]
+type = "integer"
+
+[tables.product.foreign_keys.category]
+fields = ["category_id"]
+references = "category"
+
+[tables.order_line]
+group = "sales"
+
+[tables.order_line.fields.order_id]
+type = "integer"
+
+[tables.order_line.fields.product_id]
+type = "integer"
+
+[tables.order_line.foreign_keys.order]
+fields = ["order_id"]
+references = "order"
+
+[tables.order_line.foreign_keys.product]
+fields = ["product_id"]
+references = "product"
+
+[tables.invoice]
+primary_key = ["id"]
+group = "billing"
+
+[tables.invoice.fields.id]
+type = "integer"
+
+[tables.invoice.fields.order_id]
+type = "integer"
+
+[tables.invoice.foreign_keys.order]
+fields = ["order_id"]
+references = "order"
+
+[tables.payment]
+group = "billing"
+
+[tables.payment.fields.invoice_id]
+type = "integer"
+
+[tables.payment.foreign_keys.invoice]
+fields = ["invoice_id"]
+references = "invoice"
+
+[tables.audit_log]
+
+[tables.audit_log.fields.id]
+type = "integer"
+
+[views.open_invoices]
+group = "billing"
+depends_on = ["invoice", "payment"]

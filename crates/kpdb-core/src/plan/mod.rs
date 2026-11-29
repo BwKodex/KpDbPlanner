@@ -142,7 +142,7 @@ pub enum Change {
         parent: Option<String>,
         display_name: Option<String>,
     },
-    AddObject(NewObject),
+    AddObject(Box<NewObject>),
 }
 
 impl Change {

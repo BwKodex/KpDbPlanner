@@ -71,7 +71,11 @@ fn show(plan: &Plan, applied: bool, written: &[String], extra: &[Diagnostic], js
         return;
     }
     if applied {
-        println!("Imported source `{}`: {} changes", plan.source, plan.changes.len());
+        println!(
+            "Imported source `{}`: {} changes",
+            plan.source,
+            plan.changes.len()
+        );
         for f in written {
             println!("  wrote {f}");
         }
@@ -144,7 +148,10 @@ pub fn run(args: ImportArgs) -> ExitCode {
     let written = match session.save() {
         Ok(w) => w,
         Err(SaveError::ChangedOnDisk(files)) => {
-            eprintln!("error: files changed on disk meanwhile, nothing written: {}", files.join(", "));
+            eprintln!(
+                "error: files changed on disk meanwhile, nothing written: {}",
+                files.join(", ")
+            );
             return exit(EXIT_ERRORS);
         }
         Err(SaveError::Io(d)) => {

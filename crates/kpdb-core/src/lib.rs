@@ -1,7 +1,9 @@
 //! KpDbPlanner core: the Project model, validation and the TOML store.
 //! Depends on nothing of ours and does no network or UI work.
 
+pub mod auto_arrange;
 pub mod baseline;
+pub mod color;
 pub mod command;
 pub mod convert;
 pub mod diagnostic;

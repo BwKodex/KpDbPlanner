@@ -518,8 +518,7 @@ impl Session {
     fn apply_keyed(&mut self, cmd: &dyn Command, key: Option<&str>) -> Result<Applied, Rejected> {
         let layout_reservations = crate::layout::LayoutReservations::new(&self.texts);
         let baseline_reservations = crate::baseline::BaselineReservations::new(&self.texts);
-        let file_reservations =
-            crate::layout::Both(&layout_reservations, &baseline_reservations);
+        let file_reservations = crate::layout::Both(&layout_reservations, &baseline_reservations);
         let reservations = crate::layout::Both(&file_reservations, self.reservations.as_ref());
         let mut tx = Tx {
             texts: &self.texts,

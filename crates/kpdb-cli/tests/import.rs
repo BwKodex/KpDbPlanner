@@ -17,7 +17,11 @@ fn project() -> std::path::PathBuf {
         "format_version = 1\n\n[sources.s]\nkind = \"ddl\"\ndialect = \"postgresql\"\npath = \"db\"\n",
     )
     .unwrap();
-    fs::write(dir.join("db/a.sql"), "CREATE TABLE public.t (id int PRIMARY KEY);\n").unwrap();
+    fs::write(
+        dir.join("db/a.sql"),
+        "CREATE TABLE public.t (id int PRIMARY KEY);\n",
+    )
+    .unwrap();
     dir
 }
 
@@ -29,7 +33,12 @@ fn run(dir: &Path, args: &[&str], stdin: &str) -> (String, i32) {
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    child.stdin.take().unwrap().write_all(stdin.as_bytes()).unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(stdin.as_bytes())
+        .unwrap();
     let out = child.wait_with_output().unwrap();
     (
         String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -44,11 +53,15 @@ fn answering_no_writes_nothing_and_yes_applies() {
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("Not applied."));
     assert!(!dir.join("sync").exists());
-    assert!(!fs::read_to_string(dir.join("kpdb.toml")).unwrap().contains("[tables"));
+    assert!(!fs::read_to_string(dir.join("kpdb.toml"))
+        .unwrap()
+        .contains("[tables"));
 
     let (out, code) = run(&dir, &["import", "s"], "y\n");
     assert_eq!(code, 0, "{out}");
-    assert!(fs::read_to_string(dir.join("kpdb.toml")).unwrap().contains("[tables.t]"));
+    assert!(fs::read_to_string(dir.join("kpdb.toml"))
+        .unwrap()
+        .contains("[tables.t]"));
     assert!(dir.join("sync/s.baseline.toml").is_file());
 }
 

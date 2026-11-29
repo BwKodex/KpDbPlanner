@@ -8,7 +8,9 @@
 //! structural error. Writing to disk is a separate, explicit step
 //! ([`Session::save`]).
 
+mod arrange;
 mod bulk;
+mod color;
 mod constraint;
 mod delete;
 mod edit;
@@ -22,7 +24,9 @@ mod session;
 mod table;
 mod tree;
 
+pub use arrange::{ArrangeLayout, ArrangedEntry};
 pub use bulk::{BulkEditFields, BulkEditObjects};
+pub use color::{SetGroupColor, SetLayoutColor};
 pub use constraint::{
     AddCheck, AddIndex, AddUnique, ConstraintKind, DeleteConstraint, SetPrimaryKey,
 };

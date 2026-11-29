@@ -26,8 +26,14 @@ connection = "prod"
 fn session() -> Session {
     let dir = common::project(&[
         ("kpdb.toml", MANIFEST),
-        ("db/001_tables.sql", "CREATE TABLE public.a (id int);\nCREATE TABLE public.skip (id int);\n"),
-        ("db/sub/002_more.sql", "CREATE TABLE public.b (id int);\nCREATE TABLE oops (;\n"),
+        (
+            "db/001_tables.sql",
+            "CREATE TABLE public.a (id int);\nCREATE TABLE public.skip (id int);\n",
+        ),
+        (
+            "db/sub/002_more.sql",
+            "CREATE TABLE public.b (id int);\nCREATE TABLE oops (;\n",
+        ),
         ("db/readme.txt", "not sql"),
     ]);
     Session::open(&dir).unwrap()

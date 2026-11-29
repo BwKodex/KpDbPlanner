@@ -198,7 +198,10 @@ fn enums_sequences_and_nextval_defaults() {
         ("enum", Some(QualName::new(Some("public"), "mood")), None)
     );
     let o = &t.columns["other"];
-    assert_eq!((o.ty.as_str(), o.native.as_deref()), ("string", Some("weirdtype")));
+    assert_eq!(
+        (o.ty.as_str(), o.native.as_deref()),
+        ("string", Some("weirdtype"))
+    );
     assert_eq!(r.diagnostics.len(), 1);
     assert_eq!(r.diagnostics[0].code, "KP1102");
 }
@@ -218,7 +221,12 @@ fn views_depend_on_tables_and_unmodelled_statements_are_reported() {
          GRANT SELECT ON a TO bob;
          CREATE TABLE c (id integer);",
     );
-    let names: Vec<_> = r.model.objects.iter().map(|o| o.name.name.as_str()).collect();
+    let names: Vec<_> = r
+        .model
+        .objects
+        .iter()
+        .map(|o| o.name.name.as_str())
+        .collect();
     assert_eq!(names, ["a", "b", "v", "c"]);
     assert!(table(&r, "a").columns["id"].identity);
     match &r.model.objects[2].body {
@@ -237,7 +245,11 @@ fn views_depend_on_tables_and_unmodelled_statements_are_reported() {
     let codes: Vec<_> = r.diagnostics.iter().map(|d| (d.code, d.line)).collect();
     assert_eq!(
         codes,
-        [("KP1101", Some(4)), ("KP1101", Some(5)), ("KP1101", Some(10))],
+        [
+            ("KP1101", Some(4)),
+            ("KP1101", Some(5)),
+            ("KP1101", Some(10))
+        ],
         "{:?}",
         r.diagnostics
     );

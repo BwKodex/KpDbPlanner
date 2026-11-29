@@ -26,7 +26,10 @@ type = "integer"
 "#;
 
 fn session() -> Session {
-    let dir = common::project(&[("kpdb.toml", MANIFEST), ("sync/main.baseline.toml", BASELINE)]);
+    let dir = common::project(&[
+        ("kpdb.toml", MANIFEST),
+        ("sync/main.baseline.toml", BASELINE),
+    ]);
     Session::open(&dir).unwrap()
 }
 

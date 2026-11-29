@@ -30,7 +30,12 @@ fn sources_and_object_source_are_known_keys() {
     assert_eq!(s.dialect, "postgresql");
     assert_eq!(s.exclude, vec!["public.tmp_*"]);
     assert_eq!(
-        m.tables["invoice"].source.as_ref().unwrap().schema.as_deref(),
+        m.tables["invoice"]
+            .source
+            .as_ref()
+            .unwrap()
+            .schema
+            .as_deref(),
         Some("public")
     );
 }

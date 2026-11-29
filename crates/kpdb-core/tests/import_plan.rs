@@ -21,7 +21,13 @@ fn make(manifest: &str, sql: &str) -> (Session, Plan) {
         path: "sql/schema.sql".into(),
         text: sql.into(),
     }]);
-    let p = plan(s.project(), "main", &s.project().manifest.sources["main"], read, None);
+    let p = plan(
+        s.project(),
+        "main",
+        &s.project().manifest.sources["main"],
+        read,
+        None,
+    );
     (s, p)
 }
 
@@ -86,7 +92,10 @@ fn an_id_the_project_already_uses_is_prefixed_too() {
     let ids: Vec<_> = added_tables(&p).into_iter().map(|t| t.0).collect();
     assert_eq!(ids, ["public_customer"]);
     // the existing top-level Group is reused, not added again
-    assert!(!p.changes.iter().any(|c| matches!(c, Change::AddGroup { .. })));
+    assert!(!p
+        .changes
+        .iter()
+        .any(|c| matches!(c, Change::AddGroup { .. })));
 }
 
 #[test]
@@ -136,11 +145,25 @@ fn split_storage_gets_a_directory_per_schema() {
                CREATE TABLE public.ord (id int, c int REFERENCES public.customer (id));"
             .into(),
     }]);
-    let p = plan(s.project(), "main", &s.project().manifest.sources["main"], read, None);
-    p.apply(&mut s).unwrap_or_else(|r| panic!("{:?}", r.diagnostics));
-    assert!(s.file_text("public/group.toml").unwrap().contains("[tables.ord]"));
+    let p = plan(
+        s.project(),
+        "main",
+        &s.project().manifest.sources["main"],
+        read,
+        None,
+    );
+    p.apply(&mut s)
+        .unwrap_or_else(|r| panic!("{:?}", r.diagnostics));
+    assert!(s
+        .file_text("public/group.toml")
+        .unwrap()
+        .contains("[tables.ord]"));
     assert!(!s.file_text("kpdb.toml").unwrap().contains("[tables.ord]"));
-    assert!(s.diagnostics().iter().all(|d| !d.is_error()), "{:?}", s.diagnostics());
+    assert!(
+        s.diagnostics().iter().all(|d| !d.is_error()),
+        "{:?}",
+        s.diagnostics()
+    );
     s.save().unwrap();
     assert!(dir.join("public/group.toml").is_file());
     assert!(dir.join("sync/main.baseline.toml").is_file());
@@ -149,7 +172,8 @@ fn split_storage_gets_a_directory_per_schema() {
 #[test]
 fn applying_creates_the_project_content_in_one_undoable_step() {
     let (mut s, p) = make(MANIFEST, SQL);
-    p.apply(&mut s).unwrap_or_else(|r| panic!("{:?}", r.diagnostics));
+    p.apply(&mut s)
+        .unwrap_or_else(|r| panic!("{:?}", r.diagnostics));
     let m = &s.project().manifest;
     assert_eq!(m.tables.len(), 3);
     let line = &m.tables["order_line"];
@@ -157,14 +181,34 @@ fn applying_creates_the_project_content_in_one_undoable_step() {
     assert_eq!(line.db_name.as_deref(), Some("Order Line"));
     let src = line.source.as_ref().unwrap();
     assert_eq!(
-        (src.source.as_deref(), src.dialect.as_deref(), src.schema.as_deref(), src.db_name.as_deref()),
-        (Some("main"), Some("postgresql"), Some("public"), Some("Order Line"))
+        (
+            src.source.as_deref(),
+            src.dialect.as_deref(),
+            src.schema.as_deref(),
+            src.db_name.as_deref()
+        ),
+        (
+            Some("main"),
+            Some("postgresql"),
+            Some("public"),
+            Some("Order Line")
+        )
     );
-    assert_eq!(line.foreign_keys.values().next().unwrap().references, "customer");
+    assert_eq!(
+        line.foreign_keys.values().next().unwrap().references,
+        "customer"
+    );
     assert!(m.groups.contains_key("billing"));
-    assert!(s.diagnostics().iter().all(|d| !d.is_error()), "{:?}", s.diagnostics());
+    assert!(
+        s.diagnostics().iter().all(|d| !d.is_error()),
+        "{:?}",
+        s.diagnostics()
+    );
     // the Baseline is part of the same step
-    assert!(s.file_text("sync/main.baseline.toml").unwrap().contains("order_line"));
+    assert!(s
+        .file_text("sync/main.baseline.toml")
+        .unwrap()
+        .contains("order_line"));
     assert!(s.undo().unwrap());
     assert!(s.project().manifest.tables.is_empty());
     assert!(s.file_text("sync/main.baseline.toml").is_none());

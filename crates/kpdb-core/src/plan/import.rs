@@ -66,10 +66,7 @@ fn warn(code: &'static str, message: String, id_path: Option<String>) -> Diagnos
 
 /// Ids in use: Objects and Groups share one namespace.
 fn taken_ids(project: &Project) -> BTreeSet<String> {
-    fn groups(
-        g: &indexmap::IndexMap<String, crate::model::Group>,
-        out: &mut BTreeSet<String>,
-    ) {
+    fn groups(g: &indexmap::IndexMap<String, crate::model::Group>, out: &mut BTreeSet<String>) {
         for (id, g) in g {
             out.insert(id.clone());
             groups(&g.groups, out);
@@ -260,7 +257,8 @@ pub fn plan(
         ids.insert(o.name.clone(), id);
     }
 
-    let kinds: BTreeMap<&QualName, &ObjectBody> = objects.iter().map(|o| (&o.name, &o.body)).collect();
+    let kinds: BTreeMap<&QualName, &ObjectBody> =
+        objects.iter().map(|o| (&o.name, &o.body)).collect();
     let mut cx = Cx {
         ids: &ids,
         kinds,
@@ -270,7 +268,7 @@ pub fn plan(
         let id = ids[&o.name].clone();
         let group = o.name.schema.as_ref().map(|s| group_of[s].clone());
         let body = cx.body(&id, o);
-        changes.push(Change::AddObject(NewObject {
+        changes.push(Change::AddObject(Box::new(NewObject {
             id: id.clone(),
             kind: o.body.kind_name().to_string(),
             group,
@@ -283,7 +281,7 @@ pub fn plan(
                 db_name: o.name.name.clone(),
             }),
             body,
-        }));
+        })));
         next.objects.insert(id, o.clone());
     }
 
@@ -361,7 +359,9 @@ impl Cx<'_> {
             fields.push(self.field(&fid, name, c));
         }
         let map = |cols: &[String]| -> Option<Vec<String>> {
-            cols.iter().map(|c| field_ids.get(c.as_str()).cloned()).collect()
+            cols.iter()
+                .map(|c| field_ids.get(c.as_str()).cloned())
+                .collect()
         };
         let mut out = NewTable {
             fields,
@@ -483,7 +483,11 @@ impl Cx<'_> {
         let mut native = c.native.clone();
         let mut enum_ref = None;
         if ty == "enum" {
-            match c.user_type.as_ref().and_then(|u| self.id_of(u, true, false)) {
+            match c
+                .user_type
+                .as_ref()
+                .and_then(|u| self.id_of(u, true, false))
+            {
                 Some(e) => enum_ref = Some(e),
                 None => {
                     // the enum is not imported: keep the type as text
@@ -501,11 +505,17 @@ impl Cx<'_> {
         NewField {
             id: fid.to_string(),
             db_name: db_name.to_string(),
-            bits: c.bits.filter(|_| matches!(ty.as_str(), "integer" | "float")),
-            length: c.length.filter(|_| matches!(ty.as_str(), "string" | "binary")),
+            bits: c
+                .bits
+                .filter(|_| matches!(ty.as_str(), "integer" | "float")),
+            length: c
+                .length
+                .filter(|_| matches!(ty.as_str(), "string" | "binary")),
             precision: c.precision.filter(|_| ty == "decimal"),
             scale: c.scale.filter(|_| ty == "decimal"),
-            timezone: c.timezone.filter(|_| matches!(ty.as_str(), "time" | "datetime")),
+            timezone: c
+                .timezone
+                .filter(|_| matches!(ty.as_str(), "time" | "datetime")),
             native: native.filter(|_| enum_ref.is_none()),
             enum_ref,
             nullable: c.nullable && !identity,

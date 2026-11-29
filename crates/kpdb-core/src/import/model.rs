@@ -168,14 +168,26 @@ impl SourceColumn {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SourceDefault {
-    Bool { value: bool },
-    Int { value: i64 },
-    Float { value: f64 },
-    Str { value: String },
+    Bool {
+        value: bool,
+    },
+    Int {
+        value: i64,
+    },
+    Float {
+        value: f64,
+    },
+    Str {
+        value: String,
+    },
     /// SQL text, kept verbatim.
-    Expression { text: String },
+    Expression {
+        text: String,
+    },
     /// `nextval('seq')` of a sequence.
-    Sequence { name: QualName },
+    Sequence {
+        name: QualName,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

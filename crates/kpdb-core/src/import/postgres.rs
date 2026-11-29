@@ -3,9 +3,9 @@
 //! each statement is parsed on its own with `sqlparser`: one failure is a
 //! Diagnostic, never the end of the import.
 
-
 use sqlparser::ast::{
-    AlterTableOperation, ColumnDef, SequenceOptions, UserDefinedTypeRepresentation, CommentObject, ColumnOption, Expr, Ident, ObjectName, Statement, TableConstraint, UnaryOperator,
+    AlterTableOperation, ColumnDef, ColumnOption, CommentObject, Expr, Ident, ObjectName,
+    SequenceOptions, Statement, TableConstraint, UnaryOperator, UserDefinedTypeRepresentation,
     Value,
 };
 use sqlparser::dialect::PostgreSqlDialect;
@@ -100,7 +100,10 @@ impl Reader {
             .map_or(s.line, |l| s.base + l - 1);
         let msg = err.strip_prefix("sql parser error: ").unwrap_or(err);
         // the position is relative to the statement; the Diagnostic has the real line
-        let msg = msg.rsplit_once(" at Line: ").map_or(msg, |(m, _)| m).to_string();
+        let msg = msg
+            .rsplit_once(" at Line: ")
+            .map_or(msg, |(m, _)| m)
+            .to_string();
         self.diagnostics.push(diag(
             Severity::Error,
             codes::PARSE_FAILED,
@@ -258,9 +261,7 @@ impl Reader {
                     .iter()
                     .any(|o| &o.name == u && matches!(o.body, ObjectBody::Enum { .. }))
             });
-            let column = self
-                .table_mut(&table)
-                .and_then(|t| t.columns.get_mut(&col));
+            let column = self.table_mut(&table).and_then(|t| t.columns.get_mut(&col));
             if is_enum {
                 if let Some(c) = column {
                     c.ty = "enum".into();
@@ -315,7 +316,11 @@ impl Reader {
                         let mut table = match self.table_mut(&name) {
                             Some(t) => std::mem::take(t),
                             None => {
-                                self.unknown_ref(file, line, &format!("table `{}`", name.display()));
+                                self.unknown_ref(
+                                    file,
+                                    line,
+                                    &format!("table `{}`", name.display()),
+                                );
                                 continue;
                             }
                         };
@@ -337,7 +342,11 @@ impl Reader {
                 };
                 match self.table_mut(&name) {
                     Some(t) => t.indexes.push(SourceIndex {
-                        name: ci.name.as_ref().and_then(|n| n.0.last()?.as_ident()).map(ident),
+                        name: ci
+                            .name
+                            .as_ref()
+                            .and_then(|n| n.0.last()?.as_ident())
+                            .map(ident),
                         columns,
                         unique: ci.unique,
                     }),
@@ -354,9 +363,20 @@ impl Reader {
         }
     }
 
-    fn comment(&mut self, file: &str, line: u32, kind: &CommentObject, name: &ObjectName, text: Option<String>) {
+    fn comment(
+        &mut self,
+        file: &str,
+        line: u32,
+        kind: &CommentObject,
+        name: &ObjectName,
+        text: Option<String>,
+    ) {
         match kind {
-            CommentObject::Table | CommentObject::View | CommentObject::MaterializedView | CommentObject::Sequence | CommentObject::Type => {
+            CommentObject::Table
+            | CommentObject::View
+            | CommentObject::MaterializedView
+            | CommentObject::Sequence
+            | CommentObject::Type => {
                 let q = self.qual(name);
                 match self.objects.iter_mut().find(|o| o.name == q) {
                     Some(o) => o.comment = text,
@@ -366,11 +386,15 @@ impl Reader {
             CommentObject::Column => {
                 // table.column, optionally schema-qualified
                 let mut parts = name.clone();
-                let Some(col) = parts.0.pop().and_then(|p| p.as_ident().map(ident)) else { return };
+                let Some(col) = parts.0.pop().and_then(|p| p.as_ident().map(ident)) else {
+                    return;
+                };
                 let q = self.qual(&parts);
                 match self.table_mut(&q).and_then(|t| t.columns.get_mut(&col)) {
                     Some(c) => c.comment = text,
-                    None => self.unknown_ref(file, line, &format!("column `{}.{col}`", q.display())),
+                    None => {
+                        self.unknown_ref(file, line, &format!("column `{}.{col}`", q.display()))
+                    }
                 }
             }
             _ => {}
@@ -388,7 +412,14 @@ impl Reader {
         ));
     }
 
-    fn column(&mut self, table: &mut SourceTable, tname: &QualName, c: &ColumnDef, file: &str, line: u32) {
+    fn column(
+        &mut self,
+        table: &mut SourceTable,
+        tname: &QualName,
+        c: &ColumnDef,
+        file: &str,
+        line: u32,
+    ) {
         let cname = ident(&c.name);
         let ty_text = c.data_type.to_string();
         let mut col = SourceColumn::new("string");
@@ -464,7 +495,11 @@ impl Reader {
         if text.to_lowercase().starts_with("nextval(") {
             if let Some(name) = text.split('\'').nth(1) {
                 let mut parts = name.rsplitn(2, '.');
-                let n = parts.next().unwrap_or_default().trim_matches('"').to_string();
+                let n = parts
+                    .next()
+                    .unwrap_or_default()
+                    .trim_matches('"')
+                    .to_string();
                 let sch = parts
                     .next()
                     .map_or_else(|| self.schema.clone(), |s| s.trim_matches('"').to_string());
@@ -491,12 +526,19 @@ impl Reader {
 
     /// Add a constraint to `table`. `column` is the column an inline
     /// constraint was written on (it names the columns when none are listed).
-    fn table_constraint(&mut self, table: &mut SourceTable, c: &TableConstraint, column: Option<&str>) {
+    fn table_constraint(
+        &mut self,
+        table: &mut SourceTable,
+        c: &TableConstraint,
+        column: Option<&str>,
+    ) {
         let cols = |list: &[sqlparser::ast::IndexColumn]| -> Vec<String> {
             if list.is_empty() {
                 column.map(String::from).into_iter().collect()
             } else {
-                list.iter().filter_map(|c| index_column(&c.column.expr)).collect()
+                list.iter()
+                    .filter_map(|c| index_column(&c.column.expr))
+                    .collect()
             }
         };
         match c {
@@ -624,7 +666,9 @@ fn number(n: &str) -> SourceDefault {
         Ok(value) => SourceDefault::Int { value },
         Err(_) => match n.parse::<f64>() {
             Ok(value) => SourceDefault::Float { value },
-            Err(_) => SourceDefault::Expression { text: n.to_string() },
+            Err(_) => SourceDefault::Expression {
+                text: n.to_string(),
+            },
         },
     }
 }
@@ -693,25 +737,59 @@ fn map_type(text: &str) -> Mapped {
     }
     match base {
         "boolean" | "bool" => m("boolean"),
-        "smallint" | "int2" => Mapped { bits: Some(16), ..m("integer") },
-        "smallserial" | "serial2" => Mapped { bits: Some(16), serial: true, ..m("integer") },
-        "int" | "integer" | "int4" => Mapped { bits: Some(32), ..m("integer") },
-        "serial" | "serial4" => Mapped { bits: Some(32), serial: true, ..m("integer") },
-        "bigint" | "int8" => Mapped { bits: Some(64), ..m("integer") },
-        "bigserial" | "serial8" => Mapped { bits: Some(64), serial: true, ..m("integer") },
+        "smallint" | "int2" => Mapped {
+            bits: Some(16),
+            ..m("integer")
+        },
+        "smallserial" | "serial2" => Mapped {
+            bits: Some(16),
+            serial: true,
+            ..m("integer")
+        },
+        "int" | "integer" | "int4" => Mapped {
+            bits: Some(32),
+            ..m("integer")
+        },
+        "serial" | "serial4" => Mapped {
+            bits: Some(32),
+            serial: true,
+            ..m("integer")
+        },
+        "bigint" | "int8" => Mapped {
+            bits: Some(64),
+            ..m("integer")
+        },
+        "bigserial" | "serial8" => Mapped {
+            bits: Some(64),
+            serial: true,
+            ..m("integer")
+        },
         "numeric" | "decimal" => Mapped {
             precision: args.first().copied(),
             scale: args.get(1).copied(),
             ..m("decimal")
         },
-        "real" | "float4" => Mapped { bits: Some(32), ..m("float") },
-        "double precision" | "float8" => Mapped { bits: Some(64), ..m("float") },
+        "real" | "float4" => Mapped {
+            bits: Some(32),
+            ..m("float")
+        },
+        "double precision" | "float8" => Mapped {
+            bits: Some(64),
+            ..m("float")
+        },
         "float" => Mapped {
-            bits: Some(if args.first().is_some_and(|p| *p <= 24) { 32 } else { 64 }),
+            bits: Some(if args.first().is_some_and(|p| *p <= 24) {
+                32
+            } else {
+                64
+            }),
             ..m("float")
         },
         "text" | "name" => m("string"),
-        "varchar" | "character varying" => Mapped { length: args.first().copied(), ..m("string") },
+        "varchar" | "character varying" => Mapped {
+            length: args.first().copied(),
+            ..m("string")
+        },
         "char" | "character" | "bpchar" => Mapped {
             length: Some(args.first().copied().unwrap_or(1)),
             native: Some(t.to_string()),
@@ -719,13 +797,28 @@ fn map_type(text: &str) -> Mapped {
         },
         "bytea" => m("binary"),
         "date" => m("date"),
-        "time" | "time without time zone" => Mapped { timezone: Some(false), ..m("time") },
-        "timetz" | "time with time zone" => Mapped { timezone: Some(true), ..m("time") },
-        "timestamp" | "timestamp without time zone" => Mapped { timezone: Some(false), ..m("datetime") },
-        "timestamptz" | "timestamp with time zone" => Mapped { timezone: Some(true), ..m("datetime") },
+        "time" | "time without time zone" => Mapped {
+            timezone: Some(false),
+            ..m("time")
+        },
+        "timetz" | "time with time zone" => Mapped {
+            timezone: Some(true),
+            ..m("time")
+        },
+        "timestamp" | "timestamp without time zone" => Mapped {
+            timezone: Some(false),
+            ..m("datetime")
+        },
+        "timestamptz" | "timestamp with time zone" => Mapped {
+            timezone: Some(true),
+            ..m("datetime")
+        },
         "uuid" => m("uuid"),
         "json" => m("json"),
-        "jsonb" => Mapped { native: Some("jsonb".into()), ..m("json") },
+        "jsonb" => Mapped {
+            native: Some("jsonb".into()),
+            ..m("json")
+        },
         _ => Mapped {
             native: Some(t.to_string()),
             unknown: true,
@@ -829,7 +922,12 @@ fn split_statements<'a>(file: &'a str, text: &str) -> Vec<Stmt<'a>> {
                 i += 1;
                 if let Some(l) = l {
                     let skip_copy = is_copy_stdin(&stmt);
-                    out.push(Stmt { file, base, line: l, text: stmt });
+                    out.push(Stmt {
+                        file,
+                        base,
+                        line: l,
+                        text: stmt,
+                    });
                     if skip_copy {
                         // rest of the COPY line, then data lines until `\.`
                         while i < chars.len() && chars[i] != '\n' {
@@ -927,7 +1025,12 @@ fn split_statements<'a>(file: &'a str, text: &str) -> Vec<Stmt<'a>> {
     }
     if significant {
         if let Some(l) = cur_line {
-            out.push(Stmt { file, base, line: l, text: cur });
+            out.push(Stmt {
+                file,
+                base,
+                line: l,
+                text: cur,
+            });
         }
     }
     out
@@ -937,4 +1040,3 @@ fn is_copy_stdin(stmt: &str) -> bool {
     let u = stmt.trim_start().to_uppercase();
     u.starts_with("COPY ") && u.contains("FROM STDIN")
 }
-
