@@ -28,5 +28,8 @@ pub fn run(out: &Path, common: &Common) -> ExitCode {
         };
         println!("  {status} {shown}/{rel}");
     }
+    for d in &export.diagnostics {
+        print!("{}", d.render());
+    }
     exit(EXIT_OK)
 }

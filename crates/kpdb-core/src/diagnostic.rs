@@ -63,6 +63,8 @@ pub mod code {
     pub const FK_TYPE_MISMATCH: &str = "KP0400";
     pub const UNKNOWN_ID: &str = "KP0200";
     pub const UNKNOWN_KEY: &str = "KP0900";
+    /// Django export (KP0730-KP0759).
+    pub const DJANGO_NO_PRIMARY_KEY: &str = "KP0733";
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
