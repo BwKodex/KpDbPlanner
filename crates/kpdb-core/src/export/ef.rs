@@ -350,12 +350,17 @@ fn plan_navs(cx: &Cx, m: &Manifest) -> Navs {
                     .or(fid.strip_prefix("fk-"))
                     .unwrap_or(fid),
             );
-            let ref_name = claim(
-                used.get_mut(tid.as_str()).expect("table"),
-                &[stem.clone(), format!("{stem}Navigation")],
-            );
+            // `used` has an entry for every table; `principal` above proved the
+            // referenced one exists. Skip rather than panic if that ever fails.
+            let Some(own) = used.get_mut(tid.as_str()) else {
+                continue;
+            };
+            let ref_name = claim(own, &[stem.clone(), format!("{stem}Navigation")]);
+            let Some(theirs) = used.get_mut(fk.references.as_str()) else {
+                continue;
+            };
             let coll_name = claim(
-                used.get_mut(fk.references.as_str()).expect("table"),
+                theirs,
                 &[
                     plural(&pascal(tid)),
                     format!("{}By{stem}", plural(&pascal(tid))),

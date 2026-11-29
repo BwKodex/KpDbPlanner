@@ -64,7 +64,9 @@ pub fn build(models: Vec<Model>, out: &mut DjangoRead) {
         t.primary_key = m.primary_key.clone();
         for (ci, target) in &resolved[mi] {
             let c = &m.cols[*ci];
-            let rel = c.fk.as_ref().expect("a relation column");
+            let Some(rel) = c.fk.as_ref() else {
+                continue;
+            };
             let Some(ti) = target else {
                 out.diagnostics.push(diag(
                     codes::UNRESOLVED_RELATION,
@@ -88,7 +90,9 @@ pub fn build(models: Vec<Model>, out: &mut DjangoRead) {
                 None => key_col(*ti),
             };
             if let Some(k) = key {
-                let col = t.columns.get_mut(&c.name).expect("column inserted");
+                let Some(col) = t.columns.get_mut(&c.name) else {
+                    continue;
+                };
                 let nullable = col.nullable;
                 *col = SourceColumn {
                     identity: false,
