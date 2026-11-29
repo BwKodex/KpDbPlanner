@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Scene } from "../generated/Scene";
 import type { SceneNode } from "../generated/SceneNode";
-import { planPrint, WARN_PAGES, type PrintOptions } from "./plan";
+import { planPrint, sceneTheme, WARN_PAGES, type PrintOptions } from "./plan";
 import { scopeScene } from "./scope";
 
 const node = (o: Partial<SceneNode>): SceneNode => ({
@@ -71,6 +71,14 @@ describe("print plan", () => {
     const scope = scopeScene(bigScene(1, 2), null);
     expect(planPrint(scope, { ...opts, theme: "dark" }).warnings.map((w) => w.code)).toContain("KP1712");
     expect(planPrint(scope, opts).warnings.map((w) => w.code)).not.toContain("KP1712");
+  });
+
+  it("has no ink warning for greyscale, and draws it from the light scene", () => {
+    const scope = scopeScene(bigScene(1, 2), null);
+    expect(planPrint(scope, { ...opts, theme: "greyscale" }).warnings.map((w) => w.code)).not.toContain("KP1712");
+    expect(sceneTheme("light")).toBe("light");
+    expect(sceneTheme("greyscale")).toBe("light");
+    expect(sceneTheme("dark")).toBe("dark");
   });
 
   it("plans a 5,000 Table Project in well under a second", () => {

@@ -1,5 +1,5 @@
 //! KpDbPlanner core: the Project model, validation and the TOML store.
-//! Depends on nothing of ours and does no network or UI work.
+//! Depends only on `kpdb-arrange` among our crates and does no network or UI work.
 
 pub mod auto_arrange;
 pub mod baseline;
@@ -15,11 +15,13 @@ pub mod lifecycle;
 pub mod merge;
 pub mod migrate;
 pub mod model;
+pub mod names;
 pub mod plan;
 pub mod project;
 pub mod schema;
 pub mod split;
 pub mod sync;
+pub mod tool;
 mod validate;
 pub mod view;
 

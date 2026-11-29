@@ -36,7 +36,7 @@ use crate::{exit, print_diagnostics, print_json, Common, EXIT_ERRORS, EXIT_OK};
 
 /// What `kpdb sync` needs of a Target's sync: the same shape for Django and
 /// EF, so one front end drives both.
-trait Engine {
+trait TargetSync {
     type Plan: Planned;
     fn plan(
         session: &Session,
@@ -67,7 +67,7 @@ macro_rules! target {
     ($name:ident, $krate:ident) => {
         pub struct $name;
 
-        impl Engine for $name {
+        impl TargetSync for $name {
             type Plan = $krate::sync::SyncPlan;
             fn plan(
                 session: &Session,
@@ -233,7 +233,7 @@ pub fn run_ef(args: SyncArgs) -> ExitCode {
     run::<Ef>(args)
 }
 
-fn run<E: Engine>(args: SyncArgs) -> ExitCode {
+fn run<E: TargetSync>(args: SyncArgs) -> ExitCode {
     let json = args.common.json;
     let mut session = match Session::open(&args.common.project) {
         Ok(s) => s,

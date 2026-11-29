@@ -22,6 +22,15 @@ pub fn is_valid_id(id: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
 }
 
+/// A Django app label: a Python-style identifier. It names the folder of the
+/// generated `models.py`, so it can never hold a separator or `..`.
+fn is_app_label(label: &str) -> bool {
+    let mut cs = label.chars();
+    cs.next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && cs.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 /// Turns a TOML key path into a located Diagnostic. The full-Project
 /// [`Locator`] does it at open; the incremental path uses a per-chunk one.
 pub(crate) trait Locate {
@@ -149,6 +158,41 @@ pub(crate) fn validate_root(m: &Manifest, loc: &dyn Locate) -> Vec<Diagnostic> {
     cx.unknown_keys(&m.targets.extra, &["targets"], "");
     if let Some(d) = &m.targets.django {
         cx.unknown_keys(&d.extra, &["targets", "django"], "");
+    }
+    if let Some(d) = &m.targets.django {
+        let labels = d
+            .default_app
+            .iter()
+            .map(|l| (l, vec!["targets", "django", "default_app"]))
+            .chain(
+                d.apps
+                    .iter()
+                    .map(|(g, l)| (l, vec!["targets", "django", "apps", g.as_str()])),
+            );
+        for (label, path) in labels {
+            if !is_app_label(label) {
+                cx.error(
+                    code::INVALID_APP_LABEL,
+                    format!(
+                        "Django app label `{label}` must be a plain identifier (letters, digits, `_`; not starting with a digit)"
+                    ),
+                    &path,
+                    "",
+                );
+            }
+        }
+    }
+    for name in m.sources.keys() {
+        if !crate::names::is_slug(name) {
+            cx.error(
+                code::INVALID_SOURCE_NAME,
+                format!(
+                    "source name `{name}` must use lowercase letters, digits, `_` and `-` (it names the Baseline file)"
+                ),
+                &["sources", name],
+                "",
+            );
+        }
     }
     for d in &m.dialects {
         if !DIALECTS.contains(&d.as_str()) {

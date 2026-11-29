@@ -35,7 +35,7 @@ use kpdb_core::Severity;
 use mysql::prelude::Queryable;
 use mysql::{AccessMode, Conn, Opts, OptsBuilder, Row, TxOpts};
 
-use crate::readonly::{check, Engine};
+use crate::readonly::{check, Dialect};
 use crate::{codes, diag, CatalogReader, Control, Filter, IntrospectError, Progress, ReadOptions};
 
 pub const DIALECT: &str = "mysql";
@@ -68,7 +68,7 @@ impl MysqlReader {
         let opts = OptsBuilder::from_opts(opts)
             .init(vec!["SET SESSION TRANSACTION READ ONLY".to_string()]);
         let mut conn = Conn::new(opts).map_err(|e| IntrospectError::Connect(e.to_string()))?;
-        check(Engine::Mysql, "SELECT VERSION()")?;
+        check(Dialect::Mysql, "SELECT VERSION()")?;
         let version: String = conn
             .query_first("SELECT VERSION()")
             .map_err(q)?
@@ -131,7 +131,7 @@ fn rows(
     sql: &str,
     params: Vec<mysql::Value>,
 ) -> Result<Vec<Row>, IntrospectError> {
-    check(Engine::Mysql, sql)?;
+    check(Dialect::Mysql, sql)?;
     tx.exec(sql, params).map_err(q)
 }
 

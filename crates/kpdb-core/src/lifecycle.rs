@@ -68,44 +68,33 @@ fn manifest_text(opts: &InitOptions) -> String {
     s
 }
 
-fn guide_text() -> String {
-    format!(
-        "# Working with this KpDbPlanner Project\n\
-\n\
-This folder is a KpDbPlanner Project: a database schema stored as TOML.\n\
-\n\
-Format: `format_version = {v}` (see `kpdb.toml`). A kpdb build that only\n\
-knows older versions refuses to open this Project; `kpdb migrate` upgrades\n\
-a Project written by an older kpdb.\n\
-\n\
-## Layout\n\
-\n\
-- `kpdb.toml` is the manifest. It holds `format_version`, `generator`, the\n\
-  Project `name`, the target `dialects`, and the Groups and Objects.\n\
-- Objects live in `[tables.<id>]`, `[views.<id>]`, `[procedures.<id>]`,\n\
-  `[triggers.<id>]`, `[sequences.<id>]` and `[enums.<id>]`. The `<id>` is an\n\
-  immutable slug: lowercase letters, digits and `_`. Never change an Id.\n\
-- Fields of a Table are `[tables.<id>.fields.<field_id>]` with a Logical\n\
-  `type` (boolean, integer, decimal, float, string, binary, date, time,\n\
-  datetime, uuid, json, enum). Fields are NOT NULL unless `nullable = true`.\n\
-- Groups are `[groups.<id>]` (nestable through `[groups.<id>.groups.<id>]`);\n\
-  an Object joins a Group with `group = \"<id>\"`.\n\
-- A split Project keeps one directory per Group, each with a `group.toml`.\n\
-  Directory location is Group membership.\n\
-- Keys starting with `x-` are yours and are left alone; other unknown keys\n\
-  produce warnings.\n\
-\n\
-## Commands\n\
-\n\
-- `kpdb validate` checks the Project and reports Diagnostics with file and line.\n\
-- `kpdb list` and `kpdb show <id>` read it.\n\
-- `kpdb schema` prints the JSON Schema of the file format.\n\
-- `kpdb migrate --check` shows pending format upgrades; `kpdb migrate` applies them.\n\
-\n\
-Edit the TOML directly and run `kpdb validate` afterwards. Keep comments and\n\
-key order; they are part of the Project.\n",
-        v = CURRENT_FORMAT_VERSION
-    )
+/// First line of a guide kpdb wrote. `kpdb migrate` refreshes a guide only
+/// when it starts with this line, so a `KPDB_GUIDE.md` of the user's own (or
+/// one whose marker line was deleted to keep edits) is never overwritten.
+pub const GUIDE_MARKER: &str =
+    "<!-- kpdb-agent-guide: written by `kpdb init`, refreshed by `kpdb migrate`; delete this line to keep your own edits -->";
+
+/// The agent guide text for a Project at `format_version`.
+pub fn guide_text(format_version: u32) -> String {
+    include_str!("guide.md")
+        .replace("{marker}", GUIDE_MARKER)
+        .replace("{version}", &format_version.to_string())
+}
+
+/// The refreshed guide for the Project in `dir`, as a change, when the
+/// folder holds a guide that starts with [`GUIDE_MARKER`] and its text is
+/// out of date. A missing guide is not created; an unmarked one is left alone.
+pub(crate) fn guide_refresh(dir: &Path, format_version: u32) -> Option<crate::migrate::FileChange> {
+    let before = fs::read_to_string(dir.join(GUIDE_FILE)).ok()?;
+    if !before.starts_with(GUIDE_MARKER) {
+        return None;
+    }
+    let after = guide_text(format_version);
+    (after != before).then(|| crate::migrate::FileChange {
+        file: GUIDE_FILE.into(),
+        before,
+        after,
+    })
 }
 
 /// Create a new Project in `dir` (created when missing). Refuses to touch a
@@ -133,7 +122,8 @@ pub fn init(dir: &Path, opts: &InitOptions) -> Result<InitReport, Diagnostic> {
         |what: &str, e: std::io::Error| lifecycle_diag(codes::INIT_REFUSED, format!("{what}: {e}"));
     fs::create_dir_all(dir).map_err(|e| io("create Project folder", e))?;
     fs::write(&manifest, manifest_text(opts)).map_err(|e| io("write manifest", e))?;
-    fs::write(dir.join(GUIDE_FILE), guide_text()).map_err(|e| io("write agent guide", e))?;
+    fs::write(dir.join(GUIDE_FILE), guide_text(CURRENT_FORMAT_VERSION))
+        .map_err(|e| io("write agent guide", e))?;
     Ok(InitReport {
         written: vec![MANIFEST_FILE.into(), GUIDE_FILE.into()],
     })

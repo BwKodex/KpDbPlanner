@@ -29,7 +29,7 @@ A dialect-specific type kept verbatim on a Field for one Dialect; wins over the 
 _Avoid_: Raw type, override type
 
 **Dialect**:
-One of the five supported SQL engines: mssql, postgresql, mysql, mariadb, sqlite.
+One of the five supported SQL databases: mssql, postgresql, mysql, mariadb, sqlite.
 _Avoid_: Engine, flavour, database type
 
 **Target**:
@@ -42,7 +42,11 @@ _Avoid_: Lockfile, checkpoint
 
 **Source**:
 A named place a Project imports from: a live database, a folder of SQL DDL, or Django/EF code. Each Source has its own Baseline.
-_Avoid_: Origin, input, connection
+_Avoid_: Origin, input. (A live database Source reads through a **Connection**; the Connection is only the endpoint, not the Source.)
+
+**Connection**:
+A saved endpoint for a live database (Dialect, host, port, database, user) together with a reference to its credential. Secrets live only in the OS keychain, never in a Project, a Baseline or the app settings. A Source of kind database refers to a Connection by name; a Connection is not a Source and has no Baseline.
+_Avoid_: Source, data source, login
 
 **Plan**:
 The reviewable list of changes that a sync or import would make, shown before anything is written.

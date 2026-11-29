@@ -24,13 +24,21 @@ pub const SYNC_DIR: &str = "sync";
 const SUFFIX: &str = ".baseline.toml";
 
 /// Path of the Baseline file of Source `source`, relative to the Project.
+///
+/// The name is a manifest key and untrusted: it goes through
+/// [`crate::names::file_component`], so the path stays inside `sync/`.
 pub fn path_for(source: &str) -> String {
-    format!("{SYNC_DIR}/{source}{SUFFIX}")
+    format!(
+        "{SYNC_DIR}/{}{SUFFIX}",
+        crate::names::file_component(source)
+    )
 }
 
 /// The Source name a Baseline path belongs to.
 pub fn source_of(path: &str) -> Option<&str> {
-    path.strip_prefix("sync/")?.strip_suffix(SUFFIX)
+    path.strip_prefix(SYNC_DIR)?
+        .strip_prefix('/')?
+        .strip_suffix(SUFFIX)
 }
 
 /// The snapshot of one Source.

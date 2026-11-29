@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use kpdb_core::command::Session;
+use kpdb_core::tool::ToolError;
 use kpdb_ef::tools::{plan_via_tools, ToolRunner, WARNING};
 
 static N: AtomicU32 = AtomicU32::new(0);
@@ -43,11 +44,11 @@ CREATE TABLE customers (
 
 struct Fake {
     calls: Cell<u32>,
-    result: Result<String, String>,
+    result: Result<String, ToolError>,
 }
 
 impl ToolRunner for Fake {
-    fn script(&self, _project_dir: &Path, _source_dir: &Path) -> Result<String, String> {
+    fn script(&self, _project_dir: &Path, _source_dir: &Path) -> Result<String, ToolError> {
         self.calls.set(self.calls.get() + 1);
         self.result.clone()
     }
@@ -89,7 +90,7 @@ fn a_failing_tool_is_reported_not_swallowed() {
     let s = Session::open(&project(MANIFEST)).unwrap();
     let fake = Fake {
         calls: Cell::new(0),
-        result: Err("dotnet ef: build failed".into()),
+        result: Err(ToolError::Output("dotnet ef: build failed".into())),
     };
     let err = plan_via_tools(&s, "shop", true, &fake).unwrap_err();
     assert_eq!(err[0].code, "KP1442");

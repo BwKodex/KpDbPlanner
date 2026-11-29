@@ -16,7 +16,11 @@ const EF_MANIFEST: &str = "format_version = 1\nname = \"Shop\"\n\n[sources.efc]\
 struct FakeTools(Arc<AtomicU32>);
 
 impl kpdb_ef::tools::ToolRunner for FakeTools {
-    fn script(&self, _p: &std::path::Path, _s: &std::path::Path) -> Result<String, String> {
+    fn script(
+        &self,
+        _p: &std::path::Path,
+        _s: &std::path::Path,
+    ) -> Result<String, kpdb_core::tool::ToolError> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Ok("CREATE TABLE public.thing (id int PRIMARY KEY);\n".into())
     }

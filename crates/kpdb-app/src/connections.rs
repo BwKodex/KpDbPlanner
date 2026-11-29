@@ -29,12 +29,30 @@ pub const SETTINGS_FAILED: &str = "KP1623";
 /// The settings key holding the saved connections.
 pub const LIST_KEY: &str = "connections.list";
 
+/// The secret store refused or failed (the OS keychain said no).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SecretError(pub String);
+
+impl std::fmt::Display for SecretError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for SecretError {}
+
+impl From<keyring::Error> for SecretError {
+    fn from(e: keyring::Error) -> Self {
+        SecretError(e.to_string())
+    }
+}
+
 /// Where secrets are kept. Accounts are connection names.
 pub trait SecretStore: Send + Sync {
-    fn set(&self, account: &str, secret: &str) -> Result<(), String>;
-    fn get(&self, account: &str) -> Result<Option<String>, String>;
+    fn set(&self, account: &str, secret: &str) -> Result<(), SecretError>;
+    fn get(&self, account: &str) -> Result<Option<String>, SecretError>;
     /// Deleting a secret that is not there is not an error.
-    fn delete(&self, account: &str) -> Result<(), String>;
+    fn delete(&self, account: &str) -> Result<(), SecretError>;
 }
 
 /// An in-memory store for tests.
@@ -42,14 +60,14 @@ pub trait SecretStore: Send + Sync {
 pub struct MemorySecrets(Mutex<HashMap<String, String>>);
 
 impl SecretStore for MemorySecrets {
-    fn set(&self, account: &str, secret: &str) -> Result<(), String> {
+    fn set(&self, account: &str, secret: &str) -> Result<(), SecretError> {
         self.0.lock().unwrap().insert(account.into(), secret.into());
         Ok(())
     }
-    fn get(&self, account: &str) -> Result<Option<String>, String> {
+    fn get(&self, account: &str) -> Result<Option<String>, SecretError> {
         Ok(self.0.lock().unwrap().get(account).cloned())
     }
-    fn delete(&self, account: &str) -> Result<(), String> {
+    fn delete(&self, account: &str) -> Result<(), SecretError> {
         self.0.lock().unwrap().remove(account);
         Ok(())
     }
@@ -69,28 +87,26 @@ impl KeychainSecrets {
         }
     }
 
-    fn entry(&self, account: &str) -> Result<keyring::Entry, String> {
-        keyring::Entry::new(&self.service, account).map_err(|e| e.to_string())
+    fn entry(&self, account: &str) -> Result<keyring::Entry, SecretError> {
+        Ok(keyring::Entry::new(&self.service, account)?)
     }
 }
 
 impl SecretStore for KeychainSecrets {
-    fn set(&self, account: &str, secret: &str) -> Result<(), String> {
-        self.entry(account)?
-            .set_password(secret)
-            .map_err(|e| e.to_string())
+    fn set(&self, account: &str, secret: &str) -> Result<(), SecretError> {
+        Ok(self.entry(account)?.set_password(secret)?)
     }
-    fn get(&self, account: &str) -> Result<Option<String>, String> {
+    fn get(&self, account: &str) -> Result<Option<String>, SecretError> {
         match self.entry(account)?.get_password() {
             Ok(p) => Ok(Some(p)),
             Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(e.to_string()),
+            Err(e) => Err(e.into()),
         }
     }
-    fn delete(&self, account: &str) -> Result<(), String> {
+    fn delete(&self, account: &str) -> Result<(), SecretError> {
         match self.entry(account)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(e.to_string()),
+            Err(e) => Err(e.into()),
         }
     }
 }
@@ -152,13 +168,6 @@ fn err(code: &str, message: String) -> crate::CommandError {
     crate::core::error(code, &message)
 }
 
-fn valid_name(name: &str) -> bool {
-    !name.is_empty()
-        && name
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
-}
-
 /// Percent-encode everything but unreserved characters, for URL userinfo.
 fn encode(text: &str) -> String {
     let mut out = String::new();
@@ -202,7 +211,7 @@ impl Connections {
     }
 
     pub fn save(&self, input: ConnectionInput) -> Result<ConnectionDto, crate::CommandError> {
-        if !valid_name(&input.name) {
+        if !kpdb_core::names::is_slug(&input.name) {
             return Err(err(
                 BAD_CONNECTION,
                 format!(

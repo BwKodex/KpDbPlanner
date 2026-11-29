@@ -170,6 +170,13 @@ impl SyncPlan {
             }
         }
 
+        let mut patched_paths = patched.keys().map(String::as_str);
+        if let Some(bad) = patched_paths.find(|p| !kpdb_core::names::is_contained(p)) {
+            return Err(fail(
+                codes::WRITE_FAILED,
+                format!("refusing to write `{bad}`: it is outside the Source path"),
+            ));
+        }
         let mut writes: Vec<Write> = Vec::new();
         let on_disk: BTreeMap<&str, &str> = self
             .files

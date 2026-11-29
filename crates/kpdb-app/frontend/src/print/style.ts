@@ -1,7 +1,9 @@
 // The look of a printed page. The diagram's own rules (`.group rect`,
 // `.table .name`, ...) live in style.css and read CSS variables; a print page
 // sets those variables itself, so a page is light on paper even when the app
-// is dark, and dark only when the user asks for it.
+// is dark, and dark only when the user asks for it. Greyscale is the light
+// page plus `filter: grayscale(1)`, which also greys the Group colour
+// overrides the scene draws as inline fills.
 import type { Orientation, Paper } from "./tiling";
 
 export const PRINT_CSS = `
@@ -21,6 +23,13 @@ export const PRINT_CSS = `
   --table-bg: #151b23; --table-border: #656c76;
   --group-bg: #1a212b; --group-border: #4b5563; --selected: #4493f8;
   --rule: #656c76; --band: rgba(68, 147, 248, 0.14); --mark: #f0f6fc; --cell: #ff7b72;
+}
+.print-page[data-print-theme="greyscale"] {
+  --bg: #ffffff; --text: #1a1a1a; --muted: #595959; --border: #d0d0d0;
+  --table-bg: #ffffff; --table-border: #6b6b6b;
+  --group-bg: #efefef; --group-border: #8c8c8c; --selected: #404040;
+  --rule: #8c8c8c; --band: rgba(64, 64, 64, 0.08); --mark: #1a1a1a; --cell: #333333;
+  filter: grayscale(1);
 }
 .print-root { display: none; }
 .print-root.show { display: block; }

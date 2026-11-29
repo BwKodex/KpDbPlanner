@@ -24,13 +24,6 @@ pub const BAD_TARGET_TOML: &str = "KP1632";
 /// Source kinds the importers know.
 pub const SOURCE_KINDS: &[&str] = &["ddl", "database", "django", "ef"];
 
-fn simple_name(name: &str) -> bool {
-    !name.is_empty()
-        && name
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
-}
-
 fn array(items: &[String]) -> toml_edit::Array {
     items.iter().map(String::as_str).collect()
 }
@@ -174,7 +167,7 @@ impl AppCore {
 
     /// Add or replace `[sources.<name>]`.
     pub fn set_source(&self, source: SourceInput) -> Result<ChangeEvent, CommandError> {
-        if !simple_name(&source.name) {
+        if !kpdb_core::names::is_slug(&source.name) {
             return Err(error(
                 BAD_SECTION,
                 &format!(
@@ -197,7 +190,7 @@ impl AppCore {
             return Err(error(BAD_SECTION, "a source needs a dialect"));
         }
         if let Some(c) = source.connection.as_deref().filter(|c| !c.is_empty()) {
-            if !simple_name(c) {
+            if !kpdb_core::names::is_slug(c) {
                 return Err(error(
                     SECRET_IN_SECTION,
                     "a source names a saved connection; a URL, host or password is never written into a Project",
@@ -221,7 +214,7 @@ impl AppCore {
 
     /// Add or replace `[targets.<name>]`; `toml` holds the section's keys.
     pub fn set_target(&self, name: &str, toml: &str) -> Result<ChangeEvent, CommandError> {
-        if !simple_name(name) {
+        if !kpdb_core::names::is_slug(name) {
             return Err(error(
                 BAD_SECTION,
                 &format!("target name `{name}` must use lowercase letters, digits, `_` and `-`"),

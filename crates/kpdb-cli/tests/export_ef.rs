@@ -121,3 +121,39 @@ fn split_project_exports_like_single() {
     assert!(stdout(&split).contains("10 files written"));
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn renamed_db_names_are_reported_on_the_next_export() {
+    let dir = scratch("export-ef-types", "renamed");
+    assert_eq!(kpdb(&dir, &["export", "ef"]).status.code(), Some(0));
+    let manifest = fs::read_to_string(dir.join("kpdb.toml")).unwrap();
+    fs::write(
+        dir.join("kpdb.toml"),
+        manifest
+            .replace("db_name = \"Customers\"", "db_name = \"Clients\"")
+            .replace("db_name = \"CustomerId\"", "db_name = \"ClientId\""),
+    )
+    .unwrap();
+    let out = stdout(&kpdb(&dir, &["export", "ef"]));
+    assert!(
+        out.contains("warning[KP0764]: table `customer` renamed from `Customers` to `Clients`"),
+        "{out}"
+    );
+    assert!(
+        out.contains("field `customer.id` renamed from `CustomerId` to `ClientId`"),
+        "{out}"
+    );
+
+    // unchanged names report nothing
+    let again = stdout(&kpdb(&dir, &["export", "ef"]));
+    assert!(!again.contains("renamed"), "{again}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_first_export_reports_no_renames() {
+    let dir = scratch("export-ef-types", "first");
+    let out = stdout(&kpdb(&dir, &["export", "ef"]));
+    assert!(!out.contains("renamed"), "{out}");
+    let _ = fs::remove_dir_all(&dir);
+}

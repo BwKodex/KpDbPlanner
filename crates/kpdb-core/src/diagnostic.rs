@@ -52,6 +52,11 @@ pub mod code {
     pub const GROUP_CYCLE: &str = "KP0123";
     pub const MIXED_STORAGE: &str = "KP0124";
     pub const GROUP_OBJECT_ID: &str = "KP0125";
+    /// A `[sources.<name>]` name is not a slug, so it cannot name a Baseline file.
+    pub const INVALID_SOURCE_NAME: &str = "KP0126";
+    /// A `[targets.django]` app label is not a plain identifier, so it cannot
+    /// name the folder of a generated `models.py`.
+    pub const INVALID_APP_LABEL: &str = "KP0127";
     /// Dialect-compatibility warnings; only for a Project's declared Dialects.
     pub const DIALECT_UNSIGNED: &str = "KP0300";
     pub const DIALECT_TIMEZONE: &str = "KP0301";

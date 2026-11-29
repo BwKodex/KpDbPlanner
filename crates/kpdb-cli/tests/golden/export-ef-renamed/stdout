@@ -1,0 +1,5 @@
+Exported EF Core model to ef: 1 files written, 2 unchanged
+warning[KP0764]: table `invoice` renamed from `invoice` to `tbl_invoice`; no migration is written
+  --> kpdb.toml (invoice)
+warning[KP0764]: field `invoice.amount` renamed from `amount` to `amt`; no migration is written
+  --> kpdb.toml (invoice.amount)

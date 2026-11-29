@@ -19,8 +19,8 @@
 //! Readers return a `ReadResult` like the DDL readers do: problems with
 //! single objects are Diagnostics (KP1250-KP1299), not errors.
 //!
-//! A new engine (MySQL, MariaDB, MSSQL) implements [`CatalogReader`], gets
-//! its statements checked by [`readonly::check`] (add an [`readonly::Engine`]
+//! A new dialect (MySQL, MariaDB, MSSQL) implements [`CatalogReader`], gets
+//! its statements checked by [`readonly::check`] (add an [`readonly::Dialect`]
 //! variant) and is wired in [`connect`].
 
 pub mod connect;

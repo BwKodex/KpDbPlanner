@@ -7,9 +7,9 @@
 
 use std::fmt;
 
-/// The SQL flavour being guarded.
+/// The SQL Dialect being guarded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Engine {
+pub enum Dialect {
     Postgres,
     Sqlite,
     /// MySQL and MariaDB.
@@ -48,23 +48,17 @@ const FORBIDDEN: &[&str] = &[
     "alter",
     "truncate",
     "into",
-    "copy",
     "call",
-    "do",
     "grant",
     "revoke",
     "vacuum",
     "attach",
     "detach",
-    "replace",
     "reindex",
-    "analyze",
-    "lock",
     "listen",
     "notify",
     "execute",
     "prepare",
-    "begin",
     "commit",
     "rollback",
     "savepoint",
@@ -79,13 +73,52 @@ const FORBIDDEN: &[&str] = &[
     "lo_unlink",
     "pg_advisory_lock",
     "load_extension",
+    "lo_get",
+    "lo_put",
+    "lo_create",
+    "lo_creat",
+    "lo_from_bytea",
+    "lo_truncate",
+    "lo_open",
+    "pg_stat_file",
+    "pg_rotate_logfile",
+    "query_to_xml",
+    "openjson",
+    "openquery",
+    "fn_get_audit_file",
+    "fn_xe_file_target_read_file",
+    "fn_trace_gettable",
+    "sp_configure",
+    "sp_makewebtask",
+    "sys_exec",
+    "sys_eval",
 ];
 
-/// Words that only matter for one engine (a second list on top of
+/// Function families refused by prefix: server-side file reads and listings,
+/// links to other servers, sleeping, extended procedures, OLE automation.
+const FORBIDDEN_PREFIXES: &[&str] = &[
+    "pg_read_", "pg_ls_", "pg_file_", "pg_sleep", "dblink", "xp_", "sp_oa",
+];
+
+/// Words that are keywords at statement level but also ordinary column,
+/// alias or function names. After a `select` they can only be a name, so
+/// they are refused only where they could be the keyword: a name is
+/// qualified (`t.lock`, `lock.x`), an alias (`AS lock`) or, for `replace`,
+/// the function call `replace(`. Quoted identifiers never get here (they
+/// are blanked first). Writes stay refused by the rest of the list, the
+/// leading-word rule, the one-statement rule and the read-only connection.
+const AMBIGUOUS: &[&str] = &["copy", "do", "replace", "analyze", "lock", "begin"];
+
+/// `_to_xml` families run a query or read a table from a string.
+fn forbidden_word(w: &str) -> bool {
+    FORBIDDEN_PREFIXES.iter().any(|p| w.starts_with(p)) || w.contains("_to_xml")
+}
+
+/// Words that only matter for one Dialect (a second list on top of
 /// [`FORBIDDEN`]).
-fn engine_forbidden(engine: Engine) -> &'static [&'static str] {
-    match engine {
-        Engine::Mysql => &[
+fn dialect_forbidden(dialect: Dialect) -> &'static [&'static str] {
+    match dialect {
+        Dialect::Mysql => &[
             "outfile",
             "dumpfile",
             "get_lock",
@@ -108,7 +141,7 @@ fn engine_forbidden(engine: Engine) -> &'static [&'static str] {
             "reset",
             "purge",
         ],
-        Engine::Mssql => &[
+        Dialect::Mssql => &[
             "exec",
             "sp_executesql",
             "xp_cmdshell",
@@ -132,7 +165,7 @@ fn engine_forbidden(engine: Engine) -> &'static [&'static str] {
             "reconfigure",
             "checkpoint",
         ],
-        Engine::Postgres | Engine::Sqlite => &[],
+        Dialect::Postgres | Dialect::Sqlite => &[],
     }
 }
 
@@ -152,8 +185,8 @@ const SQLITE_PRAGMAS: &[&str] = &[
 
 /// The statement with comments removed and every quoted string or
 /// identifier replaced by `''`, so word checks cannot be fooled by text.
-fn code_only(engine: Engine, sql: &str) -> Result<String, Refused> {
-    let mysql = engine == Engine::Mysql;
+fn code_only(dialect: Dialect, sql: &str) -> Result<String, Refused> {
+    let mysql = dialect == Dialect::Mysql;
     let cs: Vec<char> = sql.chars().collect();
     let mut out = String::new();
     let mut i = 0;
@@ -195,7 +228,7 @@ fn code_only(engine: Engine, sql: &str) -> Result<String, Refused> {
                 i += 2;
                 out.push(' ');
             }
-            '\'' | '"' | '`' | '[' if c != '[' || engine == Engine::Mssql => {
+            '\'' | '"' | '`' | '[' if c != '[' || dialect == Dialect::Mssql => {
                 let q = if c == '[' { ']' } else { c };
                 i += 1;
                 loop {
@@ -235,6 +268,51 @@ fn code_only(engine: Engine, sql: &str) -> Result<String, Refused> {
     Ok(out)
 }
 
+/// A word with what surrounds it: the previous word, and the nearest
+/// non-space characters on each side.
+struct Tok {
+    word: String,
+    prev_word: Option<String>,
+    before: Option<char>,
+    after: Option<char>,
+}
+
+fn tokens(code: &str) -> Vec<Tok> {
+    let cs: Vec<char> = code.chars().collect();
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut out: Vec<Tok> = Vec::new();
+    let mut i = 0;
+    while i < cs.len() {
+        if !is_word(cs[i]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < cs.len() && is_word(cs[i]) {
+            i += 1;
+        }
+        out.push(Tok {
+            word: cs[start..i].iter().collect::<String>().to_lowercase(),
+            prev_word: out.last().map(|t| t.word.clone()),
+            before: cs[..start]
+                .iter()
+                .rev()
+                .find(|c| !c.is_whitespace())
+                .copied(),
+            after: cs[i..].iter().find(|c| !c.is_whitespace()).copied(),
+        });
+    }
+    out
+}
+
+/// May this ambiguous word stand where it is (see [`AMBIGUOUS`])?
+fn used_as_name(t: &Tok) -> bool {
+    t.before == Some('.')
+        || t.after == Some('.')
+        || t.prev_word.as_deref() == Some("as")
+        || (t.word == "replace" && t.after == Some('('))
+}
+
 fn words(code: &str) -> Vec<String> {
     code.split(|c: char| !(c.is_alphanumeric() || c == '_'))
         .filter(|w| !w.is_empty())
@@ -243,8 +321,8 @@ fn words(code: &str) -> Vec<String> {
 }
 
 /// `Ok` when `sql` is a single read-only statement.
-pub fn check(engine: Engine, sql: &str) -> Result<(), Refused> {
-    let code = code_only(engine, sql)?;
+pub fn check(dialect: Dialect, sql: &str) -> Result<(), Refused> {
+    let code = code_only(dialect, sql)?;
     let code = code.trim();
     let code = code.strip_suffix(';').unwrap_or(code).trim_end();
     if code.contains(';') {
@@ -258,10 +336,10 @@ pub fn check(engine: Engine, sql: &str) -> Result<(), Refused> {
             reason: "empty statement".into(),
         });
     };
-    match (engine, first.as_str()) {
+    match (dialect, first.as_str()) {
         (_, "select" | "with") => {}
-        (Engine::Postgres | Engine::Mysql, "show") => {}
-        (Engine::Sqlite, "pragma") => {
+        (Dialect::Postgres | Dialect::Mysql, "show") => {}
+        (Dialect::Sqlite, "pragma") => {
             if code.contains('=') {
                 return Err(Refused {
                     reason: "PRAGMA with a value changes settings".into(),
@@ -287,10 +365,18 @@ pub fn check(engine: Engine, sql: &str) -> Result<(), Refused> {
     // A leading pragma is already vetted; skip the word list for it (its
     // argument may legitimately be any identifier).
     if first != "pragma" {
-        let extra = engine_forbidden(engine);
-        if let Some(w) = ws
+        let extra = dialect_forbidden(dialect);
+        let toks = tokens(code);
+        if let Some(w) = toks
             .iter()
-            .find(|w| FORBIDDEN.contains(&w.as_str()) || extra.contains(&w.as_str()))
+            .find(|t| {
+                let w = t.word.as_str();
+                FORBIDDEN.contains(&w)
+                    || extra.contains(&w)
+                    || forbidden_word(w)
+                    || (AMBIGUOUS.contains(&w) && !used_as_name(t))
+            })
+            .map(|t| &t.word)
         {
             return Err(Refused {
                 reason: format!("`{w}` is not allowed in a read"),

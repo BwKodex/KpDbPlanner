@@ -110,6 +110,13 @@ impl SyncPlan {
             }
         }
 
+        let mut patched_paths = patched.iter().map(|f| f.path.as_str());
+        if let Some(bad) = patched_paths.find(|p| !kpdb_core::names::is_contained(p)) {
+            return Err(fail(
+                codes::WRITE_FAILED,
+                format!("refusing to write `{bad}`: it is outside the Source path"),
+            ));
+        }
         let mut writes: Vec<Write> = Vec::new();
         for now in &patched[self.files.len()..] {
             writes.push(Write {

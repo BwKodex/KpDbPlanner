@@ -488,7 +488,7 @@ fn a_failed_apply_leaves_files_and_baseline_unchanged() {
         "[tables.customer]\n",
         "[groups.extra]\n\n[tables.customer]\n",
     );
-    let m = m + "\n[targets.django.apps]\nextra = \"blocked/inner\"\n";
+    let m = m + "\n[targets.django.apps]\nextra = \"blocked\"\n";
     fs::write(dir.join("kpdb.toml"), &m).unwrap();
     fs::write(dir.join("web/blocked"), "i am a file").unwrap();
     let before = (models(&dir), manifest(&dir));

@@ -117,6 +117,8 @@ describe("rendered pages", () => {
     expect(light).toContain('data-print-theme="light"');
     const dark = (await render({ ...opts, theme: "dark" })).pages[1].html;
     expect(dark).toContain('data-print-theme="dark"');
+    const grey = (await render({ ...opts, theme: "greyscale" })).pages[1].html;
+    expect(grey).toContain('data-print-theme="greyscale"');
   });
 
   it("titles every page with the scope name", async () => {

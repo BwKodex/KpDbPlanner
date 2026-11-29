@@ -1,3 +1,5 @@
 # The Project lives only in the Rust core; the frontend is a view
 
 The in-memory Project is owned solely by `kpdb-core`; the frontend sends typed commands over Tauri IPC and receives change events listing the Ids that changed, never editing its own copy of the model. We chose this so undo, validation, file writing, sync and the headless CLI all share one implementation and behave identically, and so a 5,000-Table Project is held once, not twice. The cost is IPC latency and payload size for large views, mitigated by a summary-plus-on-demand-details protocol and a binary channel if the canvas prototype shows JSON is too slow. Keeping model state in the frontend was rejected because it would duplicate the edit, validation and persistence logic in TypeScript.
+
+_Superseded in part by [ADR 0010](0010-delta-scenes-over-json-ipc-not-a-binary-channel.md): the "binary channel if the canvas prototype shows JSON is too slow" question was measured and answered there (delta scenes over JSON IPC; the binary channel was not adopted). The rest of this record stands._

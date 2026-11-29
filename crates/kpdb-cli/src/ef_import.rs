@@ -13,6 +13,7 @@ use kpdb_core::plan::{Decisions, Plan};
 use kpdb_core::{Diagnostic, Severity};
 
 use crate::import_cmd::ImportArgs;
+use kpdb_core::tool::ToolError;
 
 /// Asked and answered once per run: `import` plans again after each round of
 /// rename and conflict answers, and neither the question nor the tools
@@ -22,8 +23,8 @@ static CONFIRMED: AtomicBool = AtomicBool::new(false);
 struct RunOnce;
 
 impl kpdb_ef::tools::ToolRunner for RunOnce {
-    fn script(&self, project_dir: &Path, source_dir: &Path) -> Result<String, String> {
-        static SCRIPT: OnceLock<Result<String, String>> = OnceLock::new();
+    fn script(&self, project_dir: &Path, source_dir: &Path) -> Result<String, ToolError> {
+        static SCRIPT: OnceLock<Result<String, ToolError>> = OnceLock::new();
         SCRIPT
             .get_or_init(|| kpdb_ef::tools::DotnetEf.script(project_dir, source_dir))
             .clone()

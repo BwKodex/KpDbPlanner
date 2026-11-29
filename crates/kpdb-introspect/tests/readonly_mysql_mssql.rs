@@ -1,5 +1,5 @@
 //! The read-only guard for the MySQL/MariaDB and MSSQL readers.
-use kpdb_introspect::readonly::{check, Engine};
+use kpdb_introspect::readonly::{check, Dialect};
 
 #[test]
 fn mysql_reads_pass_and_writes_are_refused() {
@@ -13,7 +13,7 @@ fn mysql_reads_pass_and_writes_are_refused() {
         "SELECT 1 # DROP TABLE t",
         "SELECT 1 -- DROP TABLE t",
     ] {
-        assert!(check(Engine::Mysql, ok).is_ok(), "{ok}");
+        assert!(check(Dialect::Mysql, ok).is_ok(), "{ok}");
     }
     for bad in [
         "INSERT INTO t VALUES (1)",
@@ -33,7 +33,7 @@ fn mysql_reads_pass_and_writes_are_refused() {
         // an escaped backslash does end the string
         "SELECT 'a\\\\'; DROP TABLE t",
     ] {
-        assert!(check(Engine::Mysql, bad).is_err(), "{bad}");
+        assert!(check(Dialect::Mysql, bad).is_err(), "{bad}");
     }
 }
 
@@ -45,7 +45,7 @@ fn mssql_reads_pass_and_writes_are_refused() {
         "WITH x AS (SELECT 1 AS a) SELECT a FROM x",
         "SELECT [a]]b] FROM t",
     ] {
-        assert!(check(Engine::Mssql, ok).is_ok(), "{ok}");
+        assert!(check(Dialect::Mssql, ok).is_ok(), "{ok}");
     }
     for bad in [
         "EXEC sp_who",
@@ -62,6 +62,29 @@ fn mssql_reads_pass_and_writes_are_refused() {
         "BULK INSERT t FROM 'f'",
         "",
     ] {
-        assert!(check(Engine::Mssql, bad).is_err(), "{bad}");
+        assert!(check(Dialect::Mssql, bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn mssql_and_mysql_file_and_network_reads_are_refused() {
+    for bad in [
+        "SELECT * FROM OPENJSON('[1]')",
+        "SELECT * FROM OPENQUERY(srv, 'select 1')",
+        "SELECT * FROM OPENDATASOURCE('SQLNCLI', 'Data Source=x').db.dbo.t",
+        "SELECT * FROM sys.fn_get_audit_file('x', default, default)",
+        "SELECT xp_dirtree",
+        "SELECT * FROM fn_xe_file_target_read_file('x', null, null, null)",
+    ] {
+        assert!(check(Dialect::Mssql, bad).is_err(), "{bad}");
+    }
+    for bad in [
+        "SELECT LOAD_FILE('/etc/passwd')",
+        "SELECT SLEEP(10)",
+        "SELECT BENCHMARK(1000000, MD5('a'))",
+        "SELECT 1 INTO OUTFILE '/tmp/x'",
+        "SELECT 1 INTO DUMPFILE '/tmp/x'",
+    ] {
+        assert!(check(Dialect::Mysql, bad).is_err(), "{bad}");
     }
 }

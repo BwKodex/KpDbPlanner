@@ -331,7 +331,12 @@ fn write_export(
 ) -> Result<Vec<String>, String> {
     let mut shown = Vec::new();
     for f in files {
-        let path = out.join(&f.path);
+        let Some(path) = kpdb_core::names::join_contained(out, &f.path) else {
+            return Err(format!(
+                "refusing to write `{}`: outside the output folder",
+                f.path
+            ));
+        };
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)
                 .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
@@ -360,10 +365,29 @@ fn export_ef(out: &std::path::Path, common: &Common) -> ExitCode {
     let Some((project, _warnings)) = open_clean(common) else {
         return exit(EXIT_ERRORS);
     };
-    let output = kpdb_core::export::ef::generate(&project);
+    let mut output = kpdb_core::export::ef::generate(&project);
+    let previous: Vec<String> = output
+        .files
+        .iter()
+        .filter_map(|f| kpdb_core::names::join_contained(out, &f.path))
+        .filter_map(|p| std::fs::read_to_string(p).ok())
+        .collect();
+    let renames = kpdb_core::export::ef::renames(&previous, &output.files, &project);
+    output.report.extend(renames);
     let (mut written, mut unchanged) = (Vec::new(), 0);
     for f in &output.files {
-        let path = out.join(&f.path);
+        let Some(path) = kpdb_core::names::join_contained(out, &f.path) else {
+            let d = Diagnostic {
+                severity: Severity::Error,
+                code: code::EXPORT_IO,
+                message: format!("refusing to write `{}`: outside the output folder", f.path),
+                file: None,
+                line: None,
+                id_path: None,
+            };
+            print_diagnostics(&[d], common.json, false);
+            return exit(EXIT_ERRORS);
+        };
         if std::fs::read_to_string(&path).is_ok_and(|old| old == f.content) {
             unchanged += 1;
             continue;

@@ -45,6 +45,7 @@ use kpdb_core::import::ReadResult;
 use kpdb_core::merge::Resolution;
 use kpdb_core::plan::{Change, Decisions, Plan};
 use kpdb_core::sync::{Preferences, Side};
+use kpdb_core::tool::ToolError;
 use kpdb_core::Diagnostic;
 use kpdb_ef::tools::ToolRunner;
 use kpdb_introspect::{CancelToken, Control, IntrospectError, Progress};
@@ -69,6 +70,21 @@ pub const BAD_SIDE: &str = "KP1613";
 pub const KEYCHAIN_SERVICE: &str = "KpDbPlanner";
 
 type Runner = Arc<dyn ToolRunner + Send + Sync>;
+
+// A panic on one worker must not turn every later command into a panic: the
+// guarded state (settings handles, job tables) stays consistent between
+// statements, so a poisoned lock is taken over instead of unwrapped.
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn read<T>(l: &RwLock<T>) -> std::sync::RwLockReadGuard<'_, T> {
+    l.read().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn write<T>(l: &RwLock<T>) -> std::sync::RwLockWriteGuard<'_, T> {
+    l.write().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 /// State owned by this feature, held inside [`AppCore`].
 pub struct PlanHost {
@@ -132,7 +148,7 @@ struct StoredPlan {
 /// Runs the project's tools once per Plan, however often it is re-planned.
 struct CachedRunner {
     inner: Runner,
-    cache: Mutex<Option<Result<String, String>>>,
+    cache: Mutex<Option<Result<String, ToolError>>>,
 }
 
 impl ToolRunner for CachedRunner {
@@ -140,8 +156,8 @@ impl ToolRunner for CachedRunner {
         &self,
         project_dir: &std::path::Path,
         source_dir: &std::path::Path,
-    ) -> Result<String, String> {
-        let mut cache = self.cache.lock().unwrap();
+    ) -> Result<String, ToolError> {
+        let mut cache = lock(&self.cache);
         cache
             .get_or_insert_with(|| self.inner.script(project_dir, source_dir))
             .clone()
@@ -165,27 +181,24 @@ fn warning_text(kind: &str) -> Option<&'static str> {
 impl AppCore {
     /// Replace the secret store (tests use an in-memory one).
     pub fn set_secret_store(&self, store: Arc<dyn SecretStore>) {
-        *self.plans.secrets.write().unwrap() = store;
+        *write(&self.plans.secrets) = store;
     }
 
     /// The connection manager over the app settings and the keychain.
     pub fn connections(&self) -> Connections {
         Connections::new(
             self.extras.settings.clone(),
-            self.plans.secrets.read().unwrap().clone(),
+            read(&self.plans.secrets).clone(),
         )
     }
 
     /// Where restore points are kept (default: next to the app settings).
     pub fn set_data_dir(&self, dir: &std::path::Path) {
-        *self.plans.data_dir.write().unwrap() = Some(dir.to_path_buf());
+        *write(&self.plans.data_dir) = Some(dir.to_path_buf());
     }
 
     fn data_dir(&self) -> PathBuf {
-        self.plans
-            .data_dir
-            .read()
-            .unwrap()
+        read(&self.plans.data_dir)
             .clone()
             .or_else(|| crate::settings::default_path().and_then(|p| p.parent().map(PathBuf::from)))
             .unwrap_or_else(|| std::env::temp_dir().join("kpdb-app-data"))
@@ -193,7 +206,7 @@ impl AppCore {
 
     /// Replace how the EF tools are run (tests use a fake).
     pub fn set_tool_runner(&self, runner: Arc<dyn ToolRunner + Send + Sync>) {
-        *self.plans.runner.write().unwrap() = runner;
+        *write(&self.plans.runner) = runner;
     }
 
     /// The warning to show before an opt-in path that runs project code.
@@ -234,15 +247,12 @@ impl AppCore {
                 errors: Vec::new(),
             }),
         });
-        self.plans.jobs.lock().unwrap().insert(id, job);
+        lock(&self.plans.jobs).insert(id, job);
         Ok(id)
     }
 
     fn job(&self, id: u32) -> Result<Arc<Job>, CommandError> {
-        self.plans
-            .jobs
-            .lock()
-            .unwrap()
+        lock(&self.plans.jobs)
             .get(&id)
             .cloned()
             .ok_or_else(|| error(NO_JOB, &format!("no job {id}")))
@@ -284,14 +294,14 @@ impl AppCore {
             });
         };
         let finish = |state: &'static str, message: &str, errors: Vec<DiagnosticDto>| {
-            let mut i = job.inner.lock().unwrap();
+            let mut i = lock(&job.inner);
             i.state = state;
             i.message = message.into();
             i.errors = errors;
         };
         match self.run_job(&job, &|done, total, msg| {
             {
-                let mut i = job.inner.lock().unwrap();
+                let mut i = lock(&job.inner);
                 i.done = done;
                 i.total = total;
                 i.message = msg.into();
@@ -299,7 +309,7 @@ impl AppCore {
             emit(&job);
         }) {
             Ok(Some(plan_id)) => {
-                job.inner.lock().unwrap().plan_id = Some(plan_id);
+                lock(&job.inner).plan_id = Some(plan_id);
                 finish("done", "ready to review", vec![]);
             }
             Ok(None) => finish("cancelled", "cancelled; nothing was changed", vec![]),
@@ -317,7 +327,7 @@ impl AppCore {
     ) -> Result<Option<u32>, CommandError> {
         let req = &job.request;
         let runner = Arc::new(CachedRunner {
-            inner: self.plans.runner.read().unwrap().clone(),
+            inner: read(&self.plans.runner).clone(),
             cache: Mutex::new(None),
         });
         // a live Source is read with the Project unlocked
@@ -370,7 +380,7 @@ impl AppCore {
             return Ok(None);
         }
         let id = self.plans.next_plan.fetch_add(1, Ordering::SeqCst);
-        *self.plans.current.lock().unwrap() = Some(StoredPlan {
+        *lock(&self.plans.current) = Some(StoredPlan {
             id,
             request: req.clone(),
             decisions,
@@ -405,7 +415,7 @@ impl AppCore {
     /// The current Plan, for review.
     pub fn plan_view(&self) -> Result<PlanView, CommandError> {
         self.with(|s| {
-            let cur = self.plans.current.lock().unwrap();
+            let cur = lock(&self.plans.current);
             let cur = cur
                 .as_ref()
                 .ok_or_else(|| error(NO_PLAN, "there is no Plan to review"))?;
@@ -416,7 +426,7 @@ impl AppCore {
     /// Add answers to the current Plan and plan again.
     pub fn plan_decide(&self, decision: PlanDecision) -> Result<PlanView, CommandError> {
         self.with(|s| {
-            let mut guard = self.plans.current.lock().unwrap();
+            let mut guard = lock(&self.plans.current);
             let cur = guard
                 .as_mut()
                 .ok_or_else(|| error(NO_PLAN, "there is no Plan to decide on"))?;
@@ -461,7 +471,7 @@ impl AppCore {
                     "the Project has unsaved changes; save or discard them before applying a Plan",
                 ));
             }
-            let mut guard = self.plans.current.lock().unwrap();
+            let mut guard = lock(&self.plans.current);
             let cur = guard
                 .as_ref()
                 .ok_or_else(|| error(NO_PLAN, "there is no Plan to apply"))?;
@@ -550,7 +560,7 @@ fn restore_dto(rp: &crate::restore::RestorePoint) -> RestorePointDto {
 }
 
 fn status_of(id: u32, job: &Job) -> JobStatus {
-    let i = job.inner.lock().unwrap();
+    let i = lock(&job.inner);
     JobStatus {
         job: id,
         state: i.state.into(),
@@ -971,4 +981,27 @@ fn select(s: &Session, plan: &Plan, excluded: &HashSet<usize>) -> Plan {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod poison_tests {
+    use super::*;
+
+    #[test]
+    fn a_poisoned_lock_is_recovered_not_a_panic() {
+        let l = Arc::new(RwLock::new(1));
+        let m = Arc::new(Mutex::new(1));
+        let (l2, m2) = (l.clone(), m.clone());
+        let _ = std::thread::spawn(move || {
+            let _a = l2.write().unwrap();
+            let _b = m2.lock().unwrap();
+            panic!("poison both");
+        })
+        .join();
+        assert!(l.is_poisoned() && m.is_poisoned());
+        *write(&l) = 2;
+        assert_eq!(*read(&l), 2);
+        *lock(&m) = 3;
+        assert_eq!(*lock(&m), 3);
+    }
 }

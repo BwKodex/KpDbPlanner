@@ -39,3 +39,39 @@ fn sources_and_object_source_are_known_keys() {
         Some("public")
     );
 }
+
+#[test]
+fn a_source_name_that_could_leave_the_sync_folder_is_an_error() {
+    for bad in ["../evil", "a/b", "..", ".hidden", "C:x", "a\\\\b", "Up"] {
+        let manifest = format!(
+            "format_version = 1\n\n[sources.\"{bad}\"]\nkind = \"ddl\"\ndialect = \"postgresql\"\npath = \"sql\"\n"
+        );
+        let dir = common::project(&[("kpdb.toml", &manifest)]);
+        let opened = kpdb_core::open(&dir);
+        assert!(
+            opened
+                .diagnostics
+                .iter()
+                .any(|d| d.code == kpdb_core::diagnostic::code::INVALID_SOURCE_NAME),
+            "{bad}: {:?}",
+            opened.diagnostics
+        );
+    }
+}
+
+#[test]
+fn baseline_paths_never_leave_the_sync_folder() {
+    for bad in ["../evil", "a/b", "..", ".x", "/abs", "a\\b", "", "C:x"] {
+        let p = kpdb_core::baseline::path_for(bad);
+        let rest = p.strip_prefix("sync/").expect("under sync/");
+        assert!(
+            !rest.contains('/') && !rest.contains('\\') && !rest.starts_with('.'),
+            "{bad} -> {p}"
+        );
+        assert!(rest.ends_with(".baseline.toml"), "{p}");
+    }
+    assert_eq!(
+        kpdb_core::baseline::path_for("my-src_2"),
+        "sync/my-src_2.baseline.toml"
+    );
+}
