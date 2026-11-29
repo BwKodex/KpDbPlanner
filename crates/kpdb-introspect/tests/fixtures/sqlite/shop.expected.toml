@@ -1,0 +1,178 @@
+format_version = 1
+[sources.shop]
+kind = "database"
+dialect = "sqlite"
+connection = "shop"
+
+[tables.order]
+db_name = "Order"
+primary_key = ["id"]
+
+[tables.order.source]
+source = "shop"
+dialect = "sqlite"
+db_name = "Order"
+
+[tables.order.fields.id]
+type = "integer"
+bits = 64
+identity = true
+db_name = "id"
+
+[tables.order.fields.customer_id]
+type = "integer"
+bits = 64
+db_name = "customer_id"
+
+[tables.order.fields.status]
+type = "string"
+db_name = "status"
+
+[tables.order.fields.status.default]
+value = "new"
+
+[tables.order.fields.total]
+type = "decimal"
+precision = 12
+scale = 2
+db_name = "total"
+
+[tables.order.fields.total.default]
+value = 0
+
+[tables.order.fields.paid]
+type = "boolean"
+nullable = true
+db_name = "paid"
+
+[tables.order.fields.paid.default]
+value = false
+
+[tables.order.fields.meta]
+type = "binary"
+nullable = true
+db_name = "meta"
+
+[tables.order.indexes.order_customer_idx]
+fields = ["customer_id"]
+db_name = "order_customer_idx"
+
+[tables.order.indexes.order_status_total_uq]
+fields = ["status", "total"]
+unique = true
+db_name = "order_status_total_uq"
+
+[tables.order.checks.order_total_positive]
+expression = "total >= 0"
+db_name = "order_total_positive"
+
+[tables.order.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "customer"
+references_fields = ["id"]
+on_delete = "cascade"
+
+[tables.customer]
+db_name = "customer"
+primary_key = ["id"]
+
+[tables.customer.source]
+source = "shop"
+dialect = "sqlite"
+db_name = "customer"
+
+[tables.customer.fields.id]
+type = "integer"
+bits = 64
+identity = true
+db_name = "id"
+
+[tables.customer.fields.email]
+type = "string"
+length = 255
+db_name = "email"
+
+[tables.customer.fields.name]
+type = "string"
+nullable = true
+db_name = "name"
+
+[tables.customer.fields.created_at]
+type = "datetime"
+timezone = false
+db_name = "created_at"
+
+[tables.customer.fields.created_at.default]
+expression = "CURRENT_TIMESTAMP"
+
+[tables.customer.unique.uq_email]
+fields = ["email"]
+
+[tables.invoice]
+db_name = "invoice"
+primary_key = ["id"]
+
+[tables.invoice.source]
+source = "shop"
+dialect = "sqlite"
+db_name = "invoice"
+
+[tables.invoice.fields.id]
+type = "integer"
+bits = 64
+identity = true
+db_name = "id"
+
+[tables.invoice.fields.order_id]
+type = "integer"
+bits = 64
+db_name = "order_id"
+
+[tables.invoice.fields.issued]
+type = "date"
+db_name = "issued"
+
+[tables.invoice.foreign_keys.fk_order_id]
+fields = ["order_id"]
+references = "order"
+references_fields = ["id"]
+
+[tables.vat]
+db_name = "vat"
+primary_key = ["country", "code"]
+
+[tables.vat.source]
+source = "shop"
+dialect = "sqlite"
+db_name = "vat"
+
+[tables.vat.fields.country]
+type = "string"
+length = 2
+db_name = "country"
+
+[tables.vat.fields.country.native]
+sqlite = "char(2)"
+
+[tables.vat.fields.code]
+type = "string"
+length = 8
+db_name = "code"
+
+[tables.vat.fields.rate]
+type = "float"
+bits = 64
+db_name = "rate"
+
+[tables.vat.fields.rate.default]
+value = 0.25
+
+[views.open_orders]
+db_name = "open_orders"
+depends_on = ["order", "customer"]
+definition = """SELECT o.id, c.email FROM "Order" o JOIN customer c ON c.id = o.customer_id WHERE o.status <> 'shipped'"""
+
+[views.open_orders.source]
+source = "shop"
+dialect = "sqlite"
+db_name = "open_orders"

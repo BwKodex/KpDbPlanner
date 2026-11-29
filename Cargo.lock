@@ -805,6 +805,7 @@ dependencies = [
  "postgres",
  "postgres-native-tls",
  "rusqlite",
+ "serde_json",
  "sqlparser",
  "tempfile",
 ]
