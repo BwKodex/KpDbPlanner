@@ -277,3 +277,83 @@ fn a_table_added_to_the_project_is_generated_into_the_code() {
     let (out, _, _) = sync(&dir, &["--check"]);
     assert!(out.contains("Nothing to sync"), "{out}");
 }
+
+fn without_invoice(manifest: &str) -> String {
+    let at = manifest.find("[tables.invoice]").unwrap();
+    manifest[..at].trim_end().to_string() + "\n"
+}
+
+#[test]
+fn deleting_a_table_in_the_project_removes_its_model_only_with_allow_delete() {
+    let dir = synced();
+    let code = hand_edited(&dir);
+    sync(&dir, &["--yes"]);
+    let m = without_invoice(&manifest(&dir));
+    fs::write(dir.join("kpdb.toml"), &m).unwrap();
+    let (out, _, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}");
+    assert!(out.contains("KP1451") && out.contains("--allow-delete"), "{out}");
+    assert_eq!(models(&dir), code, "nothing is deleted without the flag");
+    let (out, _, status) = sync(&dir, &["--yes", "--allow-delete"]);
+    assert_eq!(status, 0, "{out}");
+    let after = models(&dir);
+    assert!(!after.contains("Invoice"), "{after}");
+    assert!(after.contains("def helper(customer):"), "{after}");
+    assert!(after.starts_with(code.split("\n\nclass Invoice").next().unwrap()), "{after}");
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "{out}");
+}
+
+#[test]
+fn deleting_a_model_in_the_code_removes_its_table_only_with_allow_delete() {
+    let dir = synced();
+    let code = models(&dir);
+    let at = code.find("\n\nclass Invoice").unwrap();
+    fs::write(dir.join("web/core/models.py"), &code[..at]).unwrap();
+    let (out, _, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}");
+    assert!(out.contains("KP1451"), "{out}");
+    assert!(manifest(&dir).contains("[tables.invoice]"));
+    let (out, err, status) = sync(&dir, &["--yes", "--allow-delete"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(!manifest(&dir).contains("invoice"), "{}", manifest(&dir));
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "{out}");
+}
+
+#[test]
+fn fields_added_and_deleted_on_either_side_carry_over() {
+    let dir = synced();
+    let code = hand_edited(&dir);
+    sync(&dir, &["--yes"]);
+    // the Project drops `email` and adds `phone`; the code adds `vip` and drops `total`
+    let m = manifest(&dir)
+        .replace(
+            "[tables.customer.fields.email]\ntype = \"string\"\nlength = 80\nnullable = true\n",
+            "[tables.customer.fields.phone]\ntype = \"string\"\nlength = 15\nnullable = true\n",
+        );
+    fs::write(dir.join("kpdb.toml"), &m).unwrap();
+    let edited = code
+        .replace(
+            "    # Display helper",
+            "    vip = models.BooleanField(default=False)\n\n    # Display helper",
+        )
+        .replace(
+            "    total = models.DecimalField(max_digits=10, decimal_places=2, db_column=\"total\")  # kpdb:invoice.total\n",
+            "",
+        );
+    assert_ne!(edited, code);
+    fs::write(dir.join("web/core/models.py"), &edited).unwrap();
+    let (out, err, status) = sync(&dir, &["--yes", "--allow-delete"]);
+    assert_eq!(status, 0, "{out}{err}");
+    let after = models(&dir);
+    assert!(after.contains("phone = models.CharField(max_length=15, null=True, db_column=\"phone\")  # kpdb:customer.phone"), "{after}");
+    assert!(!after.contains("email = "), "{after}");
+    assert!(after.contains("vip = models.BooleanField(default=False)  # kpdb:customer.vip"), "{after}");
+    let p = manifest(&dir);
+    assert!(p.contains("[tables.customer.fields.vip]") && !p.contains("invoice.fields.total"), "{p}");
+    assert!(p.contains("[tables.customer.fields.phone]") && !p.contains("fields.email"), "{p}");
+    assert!(after.contains("def __str__") && after.contains("log = logging"), "{after}");
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "{out}");
+}

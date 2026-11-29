@@ -275,7 +275,13 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
                 patcher.object_edits(id, &edits);
             }
             Action::Add => patcher.add_object(id),
-            Action::Remove => {}
+            Action::Remove => {
+                if opts.allow_delete {
+                    patcher.remove_object(id);
+                } else {
+                    diagnostics.push(skipped_deletion(id, "Project", "code"));
+                }
+            }
         }
         match m.to_project.action {
             Action::Add => {
@@ -303,6 +309,13 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
                         "code",
                         "Project",
                     ));
+                }
+                for e in &edits {
+                    if let Edit::AddElement { element, .. } = e {
+                        if let Some(fid) = element.strip_prefix("field:") {
+                            patcher.mark_field(id, fid);
+                        }
+                    }
                 }
                 if !edits.is_empty() {
                     changes.push(Change::UpdateObject {

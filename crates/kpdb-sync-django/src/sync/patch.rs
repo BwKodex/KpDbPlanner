@@ -154,6 +154,25 @@ impl<'a> Patcher<'a> {
         self.edits[fi].extend(edits);
     }
 
+    /// Mark a field new in the code (just imported into an existing model).
+    pub fn mark_field(&mut self, id: &str, fid: &str) {
+        let Some((fi, ci, k)) = self.field_of(id, fid) else { return };
+        let f = &self.code_idx[fi][ci].fields[k];
+        if f.marker.is_some() {
+            return;
+        }
+        let at = pyedit::line_end(&self.files[fi].text, f.lines.end.saturating_sub(1).max(f.lines.start));
+        self.edits[fi].push(TextEdit {
+            range: at..at,
+            text: format!("  # kpdb:{id}.{fid}"),
+        });
+        self.changes.push(CodeChange {
+            id: id.to_string(),
+            file: self.files[fi].path.clone(),
+            description: format!("mark field `{}` with `# kpdb:{id}.{fid}`", f.attr),
+        });
+    }
+
     /// Generate the model of Object `id` (new in the Project) into the code.
     pub fn add_object(&mut self, id: &str) {
         let Some((gfi, gci)) = self.gen_class(id) else {
@@ -187,6 +206,52 @@ impl<'a> Patcher<'a> {
         });
     }
 
+    /// Delete the model of Object `id` (gone from the Project).
+    pub fn remove_object(&mut self, id: &str) {
+        let Some((fi, ci)) = self.code_class(id) else { return };
+        let text = &self.files[fi].text;
+        let class = &self.code_idx[fi][ci];
+        let mut range = class.lines.clone();
+        // take the blank lines that separated it, from after it, or from
+        // before it when nothing follows
+        let blank = |from: usize| {
+            let mut end = from;
+            while text[end..].starts_with('\n') || text[end..].starts_with("\r\n") {
+                end = pyedit::line_end_incl(text, end);
+            }
+            end
+        };
+        range.end = blank(range.end);
+        if range.end == text.len() {
+            while range.start > 0 {
+                let prev = pyedit::line_start(text, range.start - 1);
+                if text[prev..range.start].trim().is_empty() {
+                    range.start = prev;
+                } else {
+                    break;
+                }
+            }
+        }
+        self.changes.push(CodeChange {
+            id: id.to_string(),
+            file: self.files[fi].path.clone(),
+            description: format!("remove model `{}`", class.name),
+        });
+        self.edits[fi].push(TextEdit { range, text: String::new() });
+    }
+
+    fn field_of(&self, id: &str, fid: &str) -> Option<(usize, usize, usize)> {
+        let (fi, ci) = self.code_class(id)?;
+        let obj = self.code.objects.get(id)?;
+        let col = match &obj.new.body {
+            kpdb_core::plan::NewBody::Table(t) => t.fields.iter().find(|f| f.id == fid)?.db_name.clone(),
+            _ => return None,
+        };
+        let attr = &obj.class.as_ref()?.columns.iter().find(|(_, c)| *c == col)?.0;
+        let k = self.code_idx[fi][ci].fields.iter().position(|f| &f.attr == attr)?;
+        Some((fi, ci, k))
+    }
+
     /// The edits the Project made to Object `id`, to be carried into its
     /// class in the code.
     pub fn object_edits(&mut self, id: &str, edits: &[Edit]) {
@@ -211,6 +276,36 @@ impl<'a> Patcher<'a> {
                             self.note(id, fi, e);
                         }
                         None => self.not_patched(id, format!("{} has no counterpart in a model", e.describe())),
+                    }
+                }
+                Edit::AddElement { element, .. } if element.starts_with("field:") => {
+                    let fid = &element["field:".len()..];
+                    let marker = format!("{id}.{fid}");
+                    let gen = self.gen_class(id).and_then(|(gfi, gci)| {
+                        self.gen_idx[gfi][gci]
+                            .fields
+                            .iter()
+                            .find(|f| f.marker.as_deref() == Some(marker.as_str()))
+                            .map(|f| self.gen[gfi].text[f.lines.clone()].to_string())
+                    });
+                    match gen {
+                        Some(line) => {
+                            let at = self.code_idx[fi][ci].insert_field_at;
+                            self.edits[fi].push(TextEdit { range: at..at, text: line });
+                            self.note(id, fi, e);
+                        }
+                        None => self.not_patched(id, format!("{} has no generated field", e.describe())),
+                    }
+                }
+                Edit::RemoveElement { element } if element.starts_with("field:") => {
+                    let fid = &element["field:".len()..];
+                    match self.field_of(id, fid) {
+                        Some((fi, ci, k)) => {
+                            let range = self.code_idx[fi][ci].fields[k].lines.clone();
+                            self.edits[fi].push(TextEdit { range, text: String::new() });
+                            self.note(id, fi, e);
+                        }
+                        None => self.not_patched(id, format!("{}: field not found in the code", e.describe())),
                     }
                 }
                 other => self.not_patched(id, format!("{} is not supported yet", other.describe())),
