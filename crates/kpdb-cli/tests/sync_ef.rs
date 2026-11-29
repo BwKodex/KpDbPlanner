@@ -160,3 +160,68 @@ fn a_change_made_in_an_owned_file_reaches_the_project() {
     let (out, _, _) = sync(&dir, &["--check"]);
     assert!(out.contains("Nothing to sync"), "{out}");
 }
+
+#[test]
+fn different_attributes_merge_and_the_same_attribute_is_a_conflict() {
+    let dir = synced();
+    // code: name 40 -> 60; Project: name 40 -> 70 (conflict) and email 80 -> 90
+    edit_code(
+        &dir,
+        "CustomerConfiguration.g.cs",
+        "HasMaxLength(40)",
+        "HasMaxLength(60)",
+    );
+    edit_project(&dir, "length = 40", "length = 70");
+    edit_project(&dir, "length = 80", "length = 90");
+    let (out, _, status) = sync(&dir, &["--check"]);
+    assert_eq!(status, 1, "{out}");
+    assert!(out.contains("conflict [customer/field:name/length]"), "{out}");
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 1, "unresolved conflict: {out}{err}");
+    // the unconflicted change went to the code; the conflicted one stayed
+    let cfg = read(&dir, "CustomerConfiguration.g.cs");
+    assert!(cfg.contains("HasMaxLength(60)"), "{cfg}");
+    assert!(cfg.contains("HasMaxLength(90)"), "{cfg}");
+    assert!(manifest(&dir).contains("length = 70"));
+    // settle it for the code
+    let (out, err, status) = sync(&dir, &["--yes", "--resolve", "customer/field:name/length=code"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(manifest(&dir).contains("length = 60"));
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "{out}");
+}
+
+#[test]
+fn prefer_project_settles_every_conflict_in_favour_of_the_project() {
+    let dir = synced();
+    edit_code(
+        &dir,
+        "CustomerConfiguration.g.cs",
+        "HasMaxLength(40)",
+        "HasMaxLength(60)",
+    );
+    edit_project(&dir, "length = 40", "length = 70");
+    let (out, err, status) = sync(&dir, &["--yes", "--prefer", "project"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(read(&dir, "CustomerConfiguration.g.cs").contains("HasMaxLength(70)"));
+    assert!(manifest(&dir).contains("length = 70"));
+}
+
+const HAND_WRITTEN: &str = "namespace Shop;\n\npublic partial class Customer\n{\n    // hand-written, not for kpdb\n    public string Label => Name + \" <\" + Email + \">\";\n}\n";
+
+#[test]
+fn a_change_made_in_the_project_regenerates_the_owned_files_and_spares_hand_written_ones() {
+    let dir = synced();
+    fs::write(dir.join("ef/Customer.cs"), HAND_WRITTEN).unwrap();
+    edit_project(&dir, "length = 40", "length = 50");
+    let (out, err, status) = sync(&dir, &["--check"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(out.contains("length: 40 -> 50"), "{out}");
+    assert!(read(&dir, "CustomerConfiguration.g.cs").contains("HasMaxLength(40)"));
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(read(&dir, "CustomerConfiguration.g.cs").contains("HasMaxLength(50)"));
+    assert_eq!(read(&dir, "Customer.cs"), HAND_WRITTEN);
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "{out}");
+}

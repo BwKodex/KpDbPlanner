@@ -41,6 +41,35 @@ pub struct SyncApplied {
 }
 
 impl SyncPlan {
+    /// The files the merged Project generates, except that what is
+    /// deferred (an unresolved conflict, a deletion not carried over) keeps
+    /// the code's value: generated from the Project with the code's values
+    /// put back for exactly those.
+    fn desired_files(
+        &self,
+        session: &Session,
+    ) -> Result<Vec<kpdb_core::export::ef::GeneratedFile>, Vec<Diagnostic>> {
+        if self.shadow.changes.is_empty() {
+            return Ok(kpdb_core::export::ef::generate(session.project()).files);
+        }
+        let rejected = |r: kpdb_core::command::Rejected| {
+            let mut d = r.diagnostics;
+            d.push(diag(
+                Severity::Error,
+                codes::PROJECT_REJECTED,
+                "the Project rejected the changes; nothing was written".into(),
+                None,
+            ));
+            d
+        };
+        let mut shadow = Session::open(session.dir())?;
+        if !self.project_plan.changes.is_empty() {
+            self.project_plan.apply(&mut shadow).map_err(rejected)?;
+        }
+        self.shadow.apply(&mut shadow).map_err(rejected)?;
+        Ok(kpdb_core::export::ef::generate(shadow.project()).files)
+    }
+
     /// Apply the sync: the Project's changes in `session` (in memory), the
     /// regenerated owned files and the new Baseline, all committed
     /// together. On any failure no file and no Baseline has changed.
@@ -70,12 +99,11 @@ impl SyncPlan {
             .map(|f| (f.path.clone(), Some(f.text.clone())))
             .collect();
         if !self.code_changes.is_empty() {
-            let desired = kpdb_core::export::ef::generate(session.project()).files;
+            let desired = self.desired_files(session)?;
             let blocked = |text: &str, path: &str| {
                 self.left_alone.contains(path)
-                    || owner_of(text).is_some_and(|o| {
-                        self.deferred.contains(&o) || self.unmapped_ids.contains(&o)
-                    })
+                    || owner_of(text)
+                        .is_some_and(|o| self.blocked.contains(&o) || self.unmapped_ids.contains(&o))
             };
             let wanted: BTreeSet<&str> = desired.iter().map(|g| g.path.as_str()).collect();
             for g in &desired {

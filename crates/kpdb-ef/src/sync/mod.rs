@@ -152,6 +152,13 @@ pub struct SyncPlan {
     /// Ids with an unresolved conflict, a deletion not carried over, or
     /// code sync cannot write; their files are never touched.
     pub(crate) deferred: BTreeSet<String>,
+    /// Ids whose generated files are never written or deleted: unmapped,
+    /// declared by hand, or wholly kept (an Object deleted on one side or
+    /// edited and deleted).
+    pub(crate) blocked: BTreeSet<String>,
+    /// What the Project must look like for the files to keep what the code
+    /// has for deferred attributes and elements.
+    pub(crate) shadow: Plan,
     /// Ids of Objects the code has but the import cannot map: they keep
     /// their old Baseline entry.
     pub(crate) unmapped_ids: BTreeSet<String>,
@@ -369,6 +376,10 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
     let mut code_changes: Vec<CodeChange> = Vec::new();
     let mut conflicts: Vec<Conflict> = Vec::new();
     let mut deferred: BTreeSet<String> = BTreeSet::new();
+    // Objects whose files are never written, and the Project edits that
+    // make the generated files keep what the code has for what is deferred.
+    let mut blocked: BTreeSet<String> = BTreeSet::new();
+    let mut shadow: Vec<Change> = Vec::new();
     let file_of = |id: &str| -> String {
         let marker = format!("// kpdb:{id}\n");
         export
@@ -383,6 +394,7 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
     for id in ids {
         if unmapped_ids.contains(id) {
             deferred.insert(id.clone());
+            blocked.insert(id.clone());
             diagnostics.push(diag(
                 Severity::Warning,
                 codes::UNMAPPED_KEPT,
@@ -398,7 +410,33 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
             continue;
         }
         let m = merge_both(id, b, p, c, &opts.prefs);
-        deferred.extend(m.conflicts.iter().map(|c| c.id.clone()));
+        let code_state = c;
+        for k in &m.conflicts {
+            deferred.insert(k.id.clone());
+            if k.element.is_empty() && k.attr.is_none() {
+                blocked.insert(k.id.clone());
+                continue;
+            }
+            let edit = match (&k.attr, code_state.and_then(|s| s.elements.get(&k.element))) {
+                (Some(a), attrs) => Edit::Set {
+                    element: k.element.clone(),
+                    attr: a.clone(),
+                    from: None,
+                    to: attrs.and_then(|e| e.get(a)).cloned(),
+                },
+                (None, Some(attrs)) => Edit::AddElement {
+                    element: k.element.clone(),
+                    attrs: attrs.clone(),
+                },
+                (None, None) => Edit::RemoveElement {
+                    element: k.element.clone(),
+                },
+            };
+            shadow.push(Change::UpdateObject {
+                id: k.id.clone(),
+                edits: vec![edit],
+            });
+        }
         conflicts.extend(m.conflicts);
         let hand = hand_ids.contains(id);
 
@@ -409,6 +447,17 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
                 let (edits, skipped) = split_deletions(m.to_code.edits, opts.allow_delete);
                 for e in skipped {
                     deferred.insert(id.clone());
+                    if let Edit::RemoveElement { element } = &e {
+                        if let Some(attrs) = code_state.and_then(|s| s.elements.get(element)) {
+                            shadow.push(Change::UpdateObject {
+                                id: id.clone(),
+                                edits: vec![Edit::AddElement {
+                                    element: element.clone(),
+                                    attrs: attrs.clone(),
+                                }],
+                            });
+                        }
+                    }
                     diagnostics.push(skipped_deletion(
                         &format!("{id}: {}", e.describe()),
                         "Project",
@@ -423,12 +472,14 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
                     to_code.push("remove".into());
                 } else {
                     deferred.insert(id.clone());
+                    blocked.insert(id.clone());
                     diagnostics.push(skipped_deletion(id, "Project", "code"));
                 }
             }
         }
         if hand && !to_code.is_empty() {
             deferred.insert(id.clone());
+            blocked.insert(id.clone());
             diagnostics.push(diag(
                 Severity::Warning,
                 codes::NOT_GENERATED,
@@ -463,6 +514,7 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
                     changes.push(Change::RemoveObject { id: id.clone() });
                 } else {
                     deferred.insert(id.clone());
+                    blocked.insert(id.clone());
                     diagnostics.push(skipped_deletion(id, "code", "Project"));
                 }
             }
@@ -470,6 +522,14 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
                 let (edits, skipped) = split_deletions(m.to_project.edits, opts.allow_delete);
                 for e in skipped {
                     deferred.insert(id.clone());
+                    if let Edit::RemoveElement { element } = &e {
+                        shadow.push(Change::UpdateObject {
+                            id: id.clone(),
+                            edits: vec![Edit::RemoveElement {
+                                element: element.clone(),
+                            }],
+                        });
+                    }
                     diagnostics.push(skipped_deletion(
                         &format!("{id}: {}", e.describe()),
                         "code",
@@ -492,6 +552,12 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
     plan.changes = changes.clone();
     plan.write_baseline = false;
 
+    let mut shadow_plan = Plan::empty();
+    shadow_plan.source = crate::KIND.into();
+    shadow_plan.dialect = lens::dialect_of(project);
+    shadow_plan.changes = shadow;
+    shadow_plan.write_baseline = false;
+
     let mut next = apply::next_baseline(
         &old_baseline,
         &project_side.lens.states(),
@@ -510,6 +576,8 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
         old_baseline,
         project_plan: plan,
         deferred,
+        blocked,
+        shadow: shadow_plan,
         unmapped_ids,
         left_alone,
     })
