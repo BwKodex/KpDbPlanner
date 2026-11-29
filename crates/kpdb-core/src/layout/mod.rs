@@ -25,7 +25,7 @@
 //! [`Resolved`] arrangement. It never fails: a Layout that does not parse
 //! degrades to full auto-placement plus a Diagnostic.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -591,12 +591,15 @@ pub fn resolve_parsed(
     let m = &project.manifest;
     let mut kids = BTreeMap::new();
     collect_groups(&m.groups, None, &mut kids);
+    // asked once per Object: a set, not a scan of every Group (5,000 x 250)
+    let group_ids: std::collections::HashSet<String> = kids
+        .values()
+        .flatten()
+        .filter(|(_, k)| *k == NodeKind::Group)
+        .map(|(gid, _)| gid.clone())
+        .collect();
     for (id, kind) in m.objects() {
-        let parent = object_group(m, id, kind).filter(|g| {
-            kids.values()
-                .flatten()
-                .any(|(gid, k)| gid == g && *k == NodeKind::Group)
-        });
+        let parent = object_group(m, id, kind).filter(|g| group_ids.contains(g));
         kids.entry(parent)
             .or_insert_with(Vec::new)
             .push((id.to_string(), NodeKind::Object(kind)));
@@ -707,27 +710,27 @@ impl IdReservations for LayoutReservations<'_> {
 
 /// The same reservations as [`LayoutReservations`], kept between commands
 /// and updated one Layout file at a time, so a command does not parse every
-/// Layout to ask whether an Id is still in use.
+/// Layout to ask whether an Id is still in use. A changed file is only
+/// remembered (its text) until the first question about an Id: a drag
+/// rewrites the Layout on every step and never asks, and parsing a
+/// 5,000-entry Layout costs about 7 ms.
 #[derive(Default)]
 pub struct LayoutIndex {
+    state: RefCell<IndexState>,
+}
+
+#[derive(Default)]
+struct IndexState {
     by_file: BTreeMap<String, Vec<String>>,
     /// Id to (file path, description), in file path order.
     by_id: BTreeMap<String, Vec<(String, String)>>,
+    /// Files changed since they were last indexed: the new text, or `None`
+    /// when removed.
+    pending: BTreeMap<String, Option<String>>,
 }
 
-impl LayoutIndex {
-    pub fn build(texts: &BTreeMap<String, String>) -> LayoutIndex {
-        let mut ix = LayoutIndex::default();
-        for (path, text) in texts {
-            ix.update_file(path, Some(text));
-        }
-        ix
-    }
-
-    /// A file changed (`Some` text), appeared or was removed (`None`). Files
-    /// that are not Layouts are ignored; a Layout that does not parse
-    /// reserves nothing.
-    pub fn update_file(&mut self, path: &str, text: Option<&str>) {
+impl IndexState {
+    fn index_file(&mut self, path: &str, text: Option<&str>) {
         let Some(name) = name_of(path) else { return };
         if let Some(old) = self.by_file.remove(path) {
             for id in old {
@@ -754,11 +757,42 @@ impl LayoutIndex {
         }
         self.by_file.insert(path.to_string(), ids);
     }
+
+    fn flush(&mut self) {
+        for (path, text) in std::mem::take(&mut self.pending) {
+            self.index_file(&path, text.as_deref());
+        }
+    }
+}
+
+impl LayoutIndex {
+    pub fn build(texts: &BTreeMap<String, String>) -> LayoutIndex {
+        let mut ix = LayoutIndex::default();
+        for (path, text) in texts {
+            ix.update_file(path, Some(text));
+        }
+        ix
+    }
+
+    /// A file changed (`Some` text), appeared or was removed (`None`). Files
+    /// that are not Layouts are ignored; a Layout that does not parse
+    /// reserves nothing.
+    pub fn update_file(&mut self, path: &str, text: Option<&str>) {
+        if name_of(path).is_none() {
+            return;
+        }
+        self.state
+            .get_mut()
+            .pending
+            .insert(path.to_string(), text.map(String::from));
+    }
 }
 
 impl IdReservations for LayoutIndex {
     fn references(&self, id: &str) -> Vec<String> {
-        self.by_id
+        let mut st = self.state.borrow_mut();
+        st.flush();
+        st.by_id
             .get(id)
             .map(|l| l.iter().map(|(_, d)| d.clone()).collect())
             .unwrap_or_default()
