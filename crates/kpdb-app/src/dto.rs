@@ -39,6 +39,9 @@ pub fn typescript_files() -> Vec<(String, String)> {
         TerminalExit,
         TerminalPreset,
         DiskChange,
+        crate::arrange_ui::ArrangeRequest,
+        crate::arrange_ui::ArrangeProgress,
+        crate::arrange_ui::ArrangeOutcome,
     ]);
     out
 }

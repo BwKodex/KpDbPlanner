@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::arrange_ui::{ArrangeOutcome, ArrangeRequest};
 use crate::canvas_dto::TableFields;
 use crate::dto::*;
 use crate::dto_edit::*;
@@ -247,6 +248,31 @@ fn delete_terminal_preset(core: State<AppCore>, name: String) -> Reply<()> {
     core.delete_terminal_preset(&name)
 }
 
+/// Event `arrange-progress`: payload is [`ArrangeProgress`].
+pub const ARRANGE_PROGRESS: &str = "arrange-progress";
+
+/// Runs on the async command pool, never the UI thread, and holds the
+/// Session lock only while planning and applying (see `arrange_ui.rs`).
+#[tauri::command(async)]
+fn arrange(
+    app: AppHandle,
+    core: State<AppCore>,
+    request: ArrangeRequest,
+) -> Reply<ArrangeOutcome> {
+    let out = core.arrange(&request, &|p| {
+        let _ = app.emit(ARRANGE_PROGRESS, p);
+    })?;
+    if let Some(e) = &out.event {
+        let _ = app.emit(PROJECT_CHANGED, e);
+    }
+    Ok(out)
+}
+
+#[tauri::command(async)]
+fn cancel_arrange(core: State<AppCore>) {
+    core.cancel_arrange();
+}
+
 /// Smoke test hook: with `KPDB_SMOKE` set, the frontend reports what it drew
 /// once a Project is on screen, and the app prints it and exits. Proves the
 /// webview, IPC and rendering work together without needing a display capture.
@@ -308,6 +334,8 @@ pub fn run() {
             terminal_presets,
             save_terminal_preset,
             delete_terminal_preset,
+            arrange,
+            cancel_arrange,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the KpDbPlanner app");

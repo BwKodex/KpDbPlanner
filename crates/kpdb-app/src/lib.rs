@@ -30,6 +30,15 @@
 //!   `delete_terminal_preset`), never Project files. The shell watches the
 //!   Project folder; real changes on disk emit `files-changed` ([`DiskChange`])
 //!   and, if the Project was reloaded, `project-changed` with `reset`.
+//! * Auto-arrange (KP1690-KP1709, see `arrange_ui.rs`): `arrange` takes an
+//!   [`ArrangeRequest`] (whole Project or one Group's subtree, keep-existing
+//!   or not) and resolves when done with an [`ArrangeOutcome`] (`applied`,
+//!   `cancelled` or `stale`); meanwhile the event `arrange-progress`
+//!   ([`ArrangeProgress`]) reports Groups done. `cancel_arrange` stops it.
+//!   It runs off the Session lock, applies as one undo step, and discards its
+//!   result when any Project file changed meanwhile. `KP1690` another run is
+//!   active; `KP1691` the stale notice. Arranging a subtree keeps the
+//!   Group's top-left but it can grow over siblings: the outcome lists them.
 //! * Positions in `move_node` are relative to the parent Group (ADR 0006).
 //!
 //! The TypeScript types for every payload are generated from [`dto`]; see
