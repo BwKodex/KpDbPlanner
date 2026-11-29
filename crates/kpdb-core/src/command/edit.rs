@@ -73,7 +73,13 @@ pub(crate) fn insert_table(
     anchors: &[&[&str]],
 ) -> Result<(), Diagnostic> {
     let order = positioned(doc);
-    let first = order.is_empty();
+    let rendered = doc.to_string();
+    let first = rendered.trim().is_empty();
+    if !first && !rendered.ends_with('\n') {
+        // a file without a final newline would run into the new header
+        let trailing = doc.trailing().as_str().unwrap_or_default().to_string();
+        doc.set_trailing(format!("{trailing}\n"));
+    }
     // Walk/create the parents.
     let mut t = doc.as_table_mut();
     for seg in parent_path {

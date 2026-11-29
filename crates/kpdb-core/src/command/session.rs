@@ -13,7 +13,7 @@ use super::{codes, slugify, Command};
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::model::Group;
 use crate::project::{self, Project, MANIFEST_FILE};
-use crate::split::GROUP_FILE;
+use crate::split::{FileSource, GROUP_FILE};
 
 /// The new content of one file; `None` means the file does not exist.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -169,7 +169,41 @@ fn read_files(dir: &Path, manifest: &str) -> Result<BTreeMap<String, String>, Di
 
 /// Open the Project held by `texts`.
 fn open_texts(texts: &BTreeMap<String, String>, manifest: &str) -> project::Opened {
-    project::open_source(manifest, &texts[manifest])
+    let mem = MemSource(texts);
+    if mem.group_dirs(&[]).is_empty() {
+        project::open_source(manifest, &texts[manifest])
+    } else {
+        crate::split::open_split_from(&mem, manifest, &texts[manifest])
+    }
+}
+
+/// The Session's working files as a [`FileSource`].
+struct MemSource<'a>(&'a BTreeMap<String, String>);
+
+impl FileSource for MemSource<'_> {
+    fn read(&self, rel: &str) -> std::io::Result<String> {
+        self.0
+            .get(rel)
+            .cloned()
+            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))
+    }
+
+    fn group_dirs(&self, parent: &[String]) -> Vec<String> {
+        let prefix = if parent.is_empty() {
+            String::new()
+        } else {
+            format!("{}/", parent.join("/"))
+        };
+        let mut names: Vec<String> = self
+            .0
+            .keys()
+            .filter_map(|k| k.strip_prefix(&prefix)?.strip_suffix(&format!("/{GROUP_FILE}")))
+            .filter(|n| !n.contains('/'))
+            .map(String::from)
+            .collect();
+        names.sort();
+        names
+    }
 }
 
 /// Errors as comparable keys (file and line move when text is edited).

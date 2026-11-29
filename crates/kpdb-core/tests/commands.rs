@@ -163,6 +163,93 @@ fn undo_works_across_a_save_and_an_external_reload_clears_it() {
     assert!(!s.is_dirty());
 }
 
+const SPLIT_MANIFEST: &str = r#"format_version = 1
+name = "shop"
+
+[order]
+tables = ["customer", "audit_log"]
+
+# Lives at the root.
+[tables.audit_log]
+comment = "root"
+"#;
+
+const SALES: &str = r#"display_name = "Sales"
+
+[tables.customer]
+primary_key = ["id"]
+
+[tables.customer.fields.id]
+type = "integer"
+"#;
+
+const BILLING: &str = r#"display_name = "Billing" # money
+"#;
+
+fn split_project() -> PathBuf {
+    project(&[
+        ("kpdb.toml", SPLIT_MANIFEST),
+        ("sales/group.toml", SALES),
+        ("billing/group.toml", BILLING),
+    ])
+}
+
+fn mtime(dir: &Path, name: &str) -> std::time::SystemTime {
+    fs::metadata(dir.join(name)).unwrap().modified().unwrap()
+}
+
+#[test]
+fn in_a_split_project_a_new_table_goes_into_its_groups_file_only() {
+    let dir = split_project();
+    let mut s = Session::open(&dir).unwrap();
+    s.apply(&AddTable {
+        id: Some("invoice".into()),
+        group: Some("billing".into()),
+        db_name: Some("Invoice".into()),
+        display_name: None,
+    })
+    .unwrap();
+    assert_eq!(
+        s.file_text("billing/group.toml").unwrap(),
+        format!("{BILLING}\n[tables.invoice]\ndb_name = \"Invoice\"\n")
+    );
+    // file location is membership: no `group` key, and the model knows
+    assert_eq!(
+        s.project().manifest.tables["invoice"].group.as_deref(),
+        Some("billing")
+    );
+    // the manifest's [order] list is kept in step
+    assert!(s
+        .file_text("kpdb.toml")
+        .unwrap()
+        .contains(r#"tables = ["customer", "audit_log", "invoice"]"#));
+
+    let (m, sales, billing) = (
+        mtime(&dir, "kpdb.toml"),
+        mtime(&dir, "sales/group.toml"),
+        mtime(&dir, "billing/group.toml"),
+    );
+    let mut written = s.save().unwrap();
+    written.sort();
+    assert_eq!(written, vec!["billing/group.toml", "kpdb.toml"]);
+    assert_ne!(mtime(&dir, "billing/group.toml"), billing);
+    assert_ne!(mtime(&dir, "kpdb.toml"), m);
+    assert_eq!(mtime(&dir, "sales/group.toml"), sales, "untouched file");
+    // reopening from disk sees the same Project
+    let reopened = kpdb_core::open(&dir);
+    assert!(!reopened.has_errors(), "{:?}", reopened.diagnostics);
+    assert!(reopened.project.unwrap().manifest.tables.contains_key("invoice"));
+
+    // unknown Group: rejected
+    assert!(s
+        .apply(&AddTable {
+            id: Some("x".into()),
+            group: Some("nope".into()),
+            ..Default::default()
+        })
+        .is_err());
+}
+
 fn add(id: &str) -> AddTable {
     AddTable {
         id: Some(id.into()),
