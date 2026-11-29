@@ -1,0 +1,70 @@
+format_version = 1
+source = "shop"
+dialect = "mariadb"
+
+[groups]
+
+[objects.invoice_seq]
+kind = "sequence"
+start = 1000
+increment = 1
+min_value = 1
+max_value = 99999
+cycle = true
+
+[objects.invoice_seq.name]
+name = "invoice_seq"
+
+[objects.account]
+kind = "table"
+primary_key = ["id"]
+
+[objects.account.name]
+name = "account"
+
+[objects.account.columns.id]
+type = "integer"
+bits = 64
+identity = true
+
+[objects.account.columns.public_id]
+type = "uuid"
+native = "uuid"
+
+[objects.account.columns.last_ip]
+type = "string"
+native = "inet6"
+nullable = true
+
+[objects.account.columns.invoice_no]
+type = "integer"
+bits = 64
+
+[objects.account.columns.invoice_no.default]
+kind = "sequence"
+
+[objects.account.columns.invoice_no.default.name]
+name = "invoice_seq"
+
+[objects.account.columns.note]
+type = "string"
+native = "longtext COLLATE utf8mb4_bin"
+nullable = true
+
+[[objects.account.unique]]
+name = "uq_account_public"
+columns = ["public_id"]
+
+[[objects.account.checks]]
+expression = "json_valid(`note`)"
+
+[objects.plain]
+kind = "table"
+primary_key = ["id"]
+
+[objects.plain.name]
+name = "plain"
+
+[objects.plain.columns.id]
+type = "integer"
+bits = 32

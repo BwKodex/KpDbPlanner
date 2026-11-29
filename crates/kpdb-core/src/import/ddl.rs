@@ -650,19 +650,11 @@ impl Reader<'_> {
         if let Some(t) = &ci.using {
             let t = t.to_string();
             if !t.eq_ignore_ascii_case("btree") {
-                self.unmodelled(
-                    file,
-                    line,
-                    &format!("the {t} index type of index{label}"),
-                );
+                self.unmodelled(file, line, &format!("the {t} index type of index{label}"));
             }
         }
         if !ci.include.is_empty() {
-            self.unmodelled(
-                file,
-                line,
-                &format!("the INCLUDE columns of index{label}"),
-            );
+            self.unmodelled(file, line, &format!("the INCLUDE columns of index{label}"));
         }
         match self.table_mut(&name) {
             Some(t) => t.indexes.push(SourceIndex {
@@ -759,7 +751,12 @@ impl Reader<'_> {
                     table.primary_key = vec![cname.clone()];
                 }
                 ColumnOption::Default(Expr::Value(v)) if matches!(v.value, Value::Null) => {}
-                ColumnOption::Default(e) => col.default = Some(column_default(e)),
+                ColumnOption::Default(e) => {
+                    col.default = Some(
+                        self.sequence_default(e)
+                            .unwrap_or_else(|| column_default(e)),
+                    )
+                }
                 ColumnOption::Comment(t) => col.comment = Some(t.clone()),
                 ColumnOption::Collation(n) => extra.push_str(&format!(" COLLATE {n}")),
                 ColumnOption::OnUpdate(e) => extra.push_str(&format!(" ON UPDATE {e}")),
@@ -832,6 +829,38 @@ impl Reader<'_> {
             col.nullable = false;
         }
         table.columns.insert(cname, col);
+    }
+
+    /// `nextval(seq)` and `NEXT VALUE FOR seq` defaults.
+    fn sequence_default(&self, e: &Expr) -> Option<SourceDefault> {
+        let mut cur = e;
+        while let Expr::Nested(inner) = cur {
+            cur = inner;
+        }
+        let text = cur.to_string();
+        let lower = text.to_lowercase();
+        let name = if lower.starts_with("nextval(") {
+            text["nextval(".len()..].trim_end_matches(')').to_string()
+        } else if lower.starts_with("next value for ") {
+            text["next value for ".len()..].to_string()
+        } else {
+            return None;
+        };
+        let name = name.trim().trim_matches('\'');
+        let parts: Vec<&str> = name
+            .split('.')
+            .map(|p| p.trim().trim_matches(['`', '[', ']', '"']))
+            .collect();
+        Some(SourceDefault::Sequence {
+            name: match parts.as_slice() {
+                [n] => QualName {
+                    schema: self.schema.clone(),
+                    name: (*n).to_string(),
+                },
+                [.., s, n] => QualName::new(Some(s), n),
+                [] => return None,
+            },
+        })
     }
 
     /// Add a constraint to `table`. `column` is the column an inline
@@ -920,10 +949,7 @@ impl Reader<'_> {
                 self.unmodelled(
                     file,
                     line,
-                    &format!(
-                        "{kind} index{label} of `{}`",
-                        tname.name
-                    ),
+                    &format!("{kind} index{label} of `{}`", tname.name),
                 );
             }
             TableConstraint::ForeignKey(f) => {

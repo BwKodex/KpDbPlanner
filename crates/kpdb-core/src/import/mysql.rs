@@ -5,9 +5,11 @@
 //!
 //! Known `sqlparser` gaps (statements that fail with KP1100 unless noted):
 //!
-//! * MariaDB-only table options such as `TRANSACTIONAL=1`, `PAGE_CHECKSUM=1`
-//!   and `WITH SYSTEM VERSIONING`; `PERIOD FOR` clauses.
-//! * MariaDB-only column types (`UUID`, `INET6`) read as unknown types.
+//! * MariaDB-only table options: `TRANSACTIONAL=`, `PAGE_CHECKSUM=`,
+//!   `PAGE_COMPRESSED=`; `WITH SYSTEM VERSIONING`; `PERIOD FOR` clauses.
+//! * `PERSISTENT` generated columns; `NOCYCLE` in `CREATE SEQUENCE`;
+//!   `DEFAULT NEXT VALUE FOR seq` (`nextval(seq)` reads).
+//! * MariaDB-only column types: `UUID` maps to uuid, `INET6` reads as unknown.
 //! * `CREATE TABLE ... PARTITION BY` is cut off before parsing and reported
 //!   (KP1201 + KP1200), so the table itself imports.
 
@@ -209,6 +211,11 @@ fn map_type(text: &str) -> Mapped {
             ..Mapped::of("integer")
         },
         "json" => Mapped::of("json"),
+        // MariaDB 10.7+
+        "uuid" => Mapped {
+            native: Some("uuid".into()),
+            ..Mapped::of("uuid")
+        },
         "enum" => Mapped::of("enum"),
         _ => Mapped {
             native: Some(verbatim),

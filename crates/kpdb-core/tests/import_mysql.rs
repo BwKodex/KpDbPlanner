@@ -206,6 +206,34 @@ fn delimiter_blocks_use_and_conditional_comments() {
 }
 
 #[test]
+fn mariadb_sequence_defaults_point_at_the_sequence() {
+    let r = read(
+        "CREATE SEQUENCE s START WITH 1;
+        CREATE TABLE t (n bigint NOT NULL DEFAULT nextval(`s`));
+        -- known gap: MariaDB's `NEXT VALUE FOR s` form does not parse
+        CREATE TABLE u (m bigint DEFAULT NEXT VALUE FOR s);",
+    );
+    assert_eq!(r.diagnostics.len(), 1, "{:?}", r.diagnostics);
+    assert_eq!(r.diagnostics[0].code, "KP1100");
+    assert_eq!(
+        table(&r, "t").columns["n"].default,
+        Some(SourceDefault::Sequence {
+            name: QualName::new(None, "s"),
+        })
+    );
+}
+
+#[test]
+fn mariadb_uuid_is_the_uuid_logical_type_and_inet6_is_reported() {
+    let r = read("CREATE TABLE t (u uuid NOT NULL, ip inet6);");
+    let t = table(&r, "t");
+    assert_eq!(t.columns["u"].ty, "uuid");
+    assert_eq!(t.columns["u"].native.as_deref(), Some("uuid"));
+    assert_eq!(r.diagnostics.len(), 1, "{:?}", r.diagnostics);
+    assert_eq!(r.diagnostics[0].code, "KP1102");
+}
+
+#[test]
 fn mariadb_only_syntax_that_sqlparser_cannot_read_is_a_parse_diagnostic() {
     // Known sqlparser gap: MariaDB table options. The statement is
     // skipped and reported; the rest of the file still imports.

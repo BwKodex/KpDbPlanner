@@ -100,8 +100,7 @@ pub fn plan_source(session: &Session, name: &str) -> Result<Plan, Vec<Diagnostic
     let Some(read) = reader_for(&cfg.dialect) else {
         return Err(bad(format!(
             "source `{name}`: no DDL reader for dialect `{}` yet (available: {})",
-            cfg.dialect,
-            "postgresql, mssql, mysql, mariadb, sqlite"
+            cfg.dialect, "postgresql, mssql, mysql, mariadb, sqlite"
         )));
     };
     let Some(rel) = &cfg.path else {
