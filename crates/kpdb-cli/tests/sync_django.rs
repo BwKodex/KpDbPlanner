@@ -184,3 +184,47 @@ fn a_change_made_in_the_project_patches_only_the_schema_in_code() {
     let (out, _, _) = sync(&dir, &["--check"]);
     assert!(out.contains("Nothing to sync"), "{out}");
 }
+
+#[test]
+fn different_attributes_merge_and_the_same_attribute_is_a_conflict() {
+    let dir = synced();
+    // code changes the length of `name`; the Project makes `email` required
+    let code = models(&dir).replace("max_length=40", "max_length=60");
+    fs::write(dir.join("web/core/models.py"), &code).unwrap();
+    let m = manifest(&dir).replace(
+        "length = 80\nnullable = true",
+        "length = 80",
+    );
+    fs::write(dir.join("kpdb.toml"), &m).unwrap();
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(manifest(&dir).contains("length = 60"));
+    assert!(!models(&dir).contains("null=True, db_column=\"email\""), "{}", models(&dir));
+    let (out, _, _) = sync(&dir, &["--check"]);
+    assert!(out.contains("Nothing to sync"), "{out}");
+
+    // both change the length of `name`, differently
+    let code = models(&dir).replace("max_length=60", "max_length=70");
+    fs::write(dir.join("web/core/models.py"), &code).unwrap();
+    let m = manifest(&dir).replace("length = 60", "length = 90");
+    fs::write(dir.join("kpdb.toml"), &m).unwrap();
+    let (out, _, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 1, "{out}");
+    assert!(out.contains("conflict [customer/field:name/length]"), "{out}");
+    assert!(out.contains("Project `90`") && out.contains("code `70`"), "{out}");
+    assert_eq!((manifest(&dir), models(&dir)), (m.clone(), code.clone()), "left alone");
+
+    let (out, _, status) = sync(&dir, &["--yes", "--prefer", "project"]);
+    assert_eq!(status, 0, "{out}");
+    assert_eq!(models(&dir), code.replace("max_length=70", "max_length=90"));
+    assert_eq!(manifest(&dir), m);
+    // and the other way round
+    let code = models(&dir).replace("max_length=90", "max_length=11");
+    fs::write(dir.join("web/core/models.py"), &code).unwrap();
+    let m = manifest(&dir).replace("length = 90", "length = 12");
+    fs::write(dir.join("kpdb.toml"), &m).unwrap();
+    let (out, _, status) = sync(&dir, &["--yes", "--resolve", "customer/field:name/length=code"]);
+    assert_eq!(status, 0, "{out}");
+    assert!(manifest(&dir).contains("length = 11"));
+    assert_eq!(models(&dir), code);
+}
