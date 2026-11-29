@@ -232,7 +232,13 @@ pub(crate) fn check_group(
     let Some(color) = color else { return };
     toml_path.push("color");
     match parse(color) {
-        Err(msg) => report(Severity::Error, codes::INVALID_GROUP_COLOR, msg, toml_path, id),
+        Err(msg) => report(
+            Severity::Error,
+            codes::INVALID_GROUP_COLOR,
+            msg,
+            toml_path,
+            id,
+        ),
         Ok(c) => {
             for t in Theme::ALL.into_iter().filter(|t| is_low_contrast(c, *t)) {
                 let msg = low_contrast_message(&format!("the colour of Group `{id}`"), c, t);

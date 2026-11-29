@@ -859,13 +859,18 @@ fn walk_groups<'a>(
             );
         }
         cx.unknown_keys(&g.extra, toml_path, gid);
-        crate::color::check_group(g.color.as_deref(), gid, toml_path, &mut |sev, c, m, p, i| {
-            if sev == Severity::Error {
-                cx.error(c, m, p, i)
-            } else {
-                cx.warn(c, m, p, i)
-            }
-        });
+        crate::color::check_group(
+            g.color.as_deref(),
+            gid,
+            toml_path,
+            &mut |sev, c, m, p, i| {
+                if sev == Severity::Error {
+                    cx.error(c, m, p, i)
+                } else {
+                    cx.warn(c, m, p, i)
+                }
+            },
+        );
         toml_path.push("groups");
         walk_groups(cx, &g.groups, toml_path, seen);
         toml_path.pop();

@@ -73,7 +73,11 @@ fn an_invalid_group_colour_is_an_error_pointing_at_the_key() {
     let text = NESTED.replace("#102030", "bluish");
     let dir = project(&[("kpdb.toml", &text)]);
     let s = Session::open(&dir).unwrap();
-    let d: Vec<_> = s.diagnostics().iter().filter(|d| d.code == "KP0950").collect();
+    let d: Vec<_> = s
+        .diagnostics()
+        .iter()
+        .filter(|d| d.code == "KP0950")
+        .collect();
     assert_eq!(d.len(), 1, "{:?}", s.diagnostics());
     assert_eq!(d[0].severity, kpdb_core::Severity::Error);
     assert_eq!(d[0].id_path.as_deref(), Some("top"));
@@ -88,7 +92,11 @@ fn an_invalid_layout_colour_is_a_warning_and_is_ignored() {
     let layout = "format_version = 1\n\n[entries.top]\ncolor = \"nope\"\n";
     let dir = project(&[("kpdb.toml", NESTED), ("layouts/alt.toml", layout)]);
     let l = Session::open(&dir).unwrap().resolve_layout(Some("alt"));
-    let d: Vec<_> = l.diagnostics.iter().filter(|d| d.code == "KP0951").collect();
+    let d: Vec<_> = l
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "KP0951")
+        .collect();
     assert_eq!(d.len(), 1, "{:?}", l.diagnostics);
     assert_eq!(d[0].severity, kpdb_core::Severity::Warning);
     assert_eq!(d[0].file.as_deref(), Some("layouts/alt.toml"));
