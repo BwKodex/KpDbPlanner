@@ -5,7 +5,7 @@
 //! that never block. Unknown keys are warnings; `x-` keys are reserved and
 //! never reported.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::diagnostic::{code, Diagnostic, Severity};
 use crate::model::{
@@ -107,6 +107,7 @@ pub(crate) fn validate(m: &Manifest, loc: &Locator) -> Vec<Diagnostic> {
     let mut toml_path = vec!["groups"];
     walk_groups(&mut cx, &m.groups, &mut toml_path, &mut group_ids);
 
+    check_object_ids_unique(&mut cx, m);
     check_other_objects(&mut cx, m, &group_ids);
 
     for (tid, table) in &m.tables {
@@ -149,6 +150,27 @@ fn check_object_head(
             &[kind.section(), id, "group"],
             id,
         );
+    }
+}
+
+/// Object Ids share one namespace across kinds; the later definition (in kind
+/// order, then file order) is the one reported.
+fn check_object_ids_unique(cx: &mut Ctx, m: &Manifest) {
+    let mut first: HashMap<&str, ObjectKind> = HashMap::new();
+    for (id, kind) in m.objects() {
+        if let Some(earlier) = first.get(id) {
+            cx.error(
+                code::DUPLICATE_OBJECT_ID,
+                format!(
+                    "Id `{id}` is already used by a {}; Object Ids are unique across the whole Project",
+                    earlier.as_str()
+                ),
+                &[kind.section(), id],
+                id,
+            );
+        } else {
+            first.insert(id, kind);
+        }
     }
 }
 

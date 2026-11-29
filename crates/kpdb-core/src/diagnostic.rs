@@ -42,6 +42,11 @@ pub mod code {
     pub const INVALID_ACTION: &str = "KP0114";
     pub const FK_ARITY: &str = "KP0115";
     pub const EMPTY_CHECK: &str = "KP0116";
+    pub const DUPLICATE_OBJECT_ID: &str = "KP0117";
+    pub const UNKNOWN_VIEW_DEPENDENCY: &str = "KP0118";
+    pub const UNKNOWN_TRIGGER_TABLE: &str = "KP0119";
+    pub const UNKNOWN_ENUM: &str = "KP0120";
+    pub const UNKNOWN_SEQUENCE: &str = "KP0121";
     /// Dialect-compatibility warnings; only for a Project's declared Dialects.
     pub const DIALECT_UNSIGNED: &str = "KP0300";
     pub const DIALECT_TIMEZONE: &str = "KP0301";

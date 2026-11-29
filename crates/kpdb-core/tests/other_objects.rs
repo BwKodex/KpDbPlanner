@@ -80,3 +80,36 @@ comment = "No longer active."
     );
     assert_eq!(summary(&src), Vec::<String>::new());
 }
+
+#[test]
+fn an_id_is_unique_across_object_kinds() {
+    let src = with(
+        r#"
+[views.customer]
+depends_on = ["sales"]
+"#,
+    );
+    let d = diags(&src);
+    let dup: Vec<_> = d.iter().filter(|d| d.code == "KP0117").collect();
+    assert_eq!(dup.len(), 1, "{d:?}");
+    assert_eq!(dup[0].severity, Severity::Error);
+    assert_eq!(dup[0].id_path.as_deref(), Some("customer"));
+    // Reported at the later definition, and names the earlier kind.
+    assert_eq!(dup[0].line, Some(14));
+    assert!(dup[0].message.contains("table"), "{}", dup[0].message);
+}
+
+#[test]
+fn the_same_id_in_three_kinds_reports_each_later_one() {
+    let src = with(
+        r#"
+[sequences.thing]
+[enums.thing]
+[enums.thing.values.a]
+[procedures.thing]
+"#,
+    );
+    // Kind order is table, view, procedure, trigger, sequence, enum.
+    let codes: Vec<_> = diags(&src).iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["KP0117", "KP0117"]);
+}
