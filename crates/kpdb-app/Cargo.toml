@@ -23,11 +23,11 @@ kpdb-core = { path = "../kpdb-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ts-rs = "12"
-tauri = { version = "2", optional = true }
+tauri = { version = "2", optional = true , features = [] }
 tauri-plugin-dialog = { version = "2", optional = true }
 
 [build-dependencies]
-tauri-build = { version = "2", optional = true }
+tauri-build = { version = "2", optional = true , features = [] }
 
 [dev-dependencies]
 kpdb-bench = { path = "../kpdb-bench" }

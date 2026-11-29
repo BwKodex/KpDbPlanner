@@ -65,7 +65,10 @@ fn move_node(
     y: f64,
     drag: bool,
 ) -> Reply<ChangeEvent> {
-    broadcast(&app, core.move_node(&id, x.round() as i64, y.round() as i64, drag))
+    broadcast(
+        &app,
+        core.move_node(&id, x.round() as i64, y.round() as i64, drag),
+    )
 }
 
 #[tauri::command(async)]
@@ -98,6 +101,17 @@ fn reload(app: AppHandle, core: State<AppCore>) -> Reply<ChangeEvent> {
     broadcast(&app, core.reload())
 }
 
+/// Smoke test hook: with `KPDB_SMOKE` set, the frontend reports what it drew
+/// once a Project is on screen, and the app prints it and exits. Proves the
+/// webview, IPC and rendering work together without needing a display capture.
+#[tauri::command]
+fn smoke_report(drawn_nodes: u32, theme: String) {
+    if std::env::var_os("KPDB_SMOKE").is_some() {
+        println!("KPDB_SMOKE drawn_nodes={drawn_nodes} theme={theme}");
+        std::process::exit(0);
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -115,6 +129,7 @@ pub fn run() {
             redo,
             save,
             reload,
+            smoke_report,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the KpDbPlanner app");
