@@ -30,6 +30,11 @@
 //!   `delete_terminal_preset`), never Project files. The shell watches the
 //!   Project folder; real changes on disk emit `files-changed` ([`DiskChange`])
 //!   and, if the Project was reloaded, `project-changed` with `reset`.
+//! * Drill-down (KP1650-KP1669, see `drilldown.rs`): `drill_down(group)`
+//!   returns one Group's children in canvas reading order plus breadcrumbs;
+//!   `view_mode` / `set_view_mode` (`canvas` | `drilldown`) are an app
+//!   setting per Project folder: not an edit, no event, no undo, no file.
+//!   `KP1650` unknown Group, `KP1652` the setting could not be saved.
 //! * Positions in `move_node` are relative to the parent Group (ADR 0006).
 //!
 //! The TypeScript types for every payload are generated from [`dto`]; see
@@ -39,6 +44,8 @@ mod app_terminal;
 mod canvas;
 pub mod canvas_dto;
 mod core;
+mod drilldown;
+pub mod drilldown_dto;
 pub mod dto;
 pub mod dto_edit;
 mod edit;
@@ -51,5 +58,6 @@ pub mod shell;
 
 pub use crate::core::AppCore;
 pub use canvas_dto::*;
+pub use drilldown_dto::*;
 pub use dto::*;
 pub use dto_edit::*;
