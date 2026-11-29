@@ -1,5 +1,5 @@
 //! KpDbPlanner core: the Project model, validation and the TOML store.
-//! Depends on nothing of ours and does no network or UI work.
+//! Depends only on `kpdb-arrange` among our crates and does no network or UI work.
 
 pub mod auto_arrange;
 pub mod baseline;
