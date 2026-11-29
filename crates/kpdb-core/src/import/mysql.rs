@@ -61,6 +61,7 @@ fn pre(s: &Stmt) -> Pre {
                     "sqlparser cannot read table partitioning; the clause was cut off so the table imports"
                         .to_string(),
                 ],
+                computed: Vec::new(),
                 lost: vec![format!(
                     "partitioning (`{}`)",
                     tail.split_whitespace().take(3).collect::<Vec<_>>().join(" ")

@@ -42,6 +42,10 @@ pub(super) enum Pre {
         notes: Vec<String>,
         /// Features the rewrite drops, reported as not imported.
         lost: Vec<String>,
+        /// Columns the rewrite replaced by a placeholder: (column, the
+        /// definition to keep as its native type). The column imports as a
+        /// string.
+        computed: Vec<(String, String)>,
     },
     /// Nothing to import and nothing to report (session settings, ...).
     Skip,
@@ -168,6 +172,7 @@ pub(super) fn read(spec: &Spec, files: &[SqlFile]) -> ReadResult {
         objects: Vec::new(),
         diagnostics: Vec::new(),
         descriptions: Vec::new(),
+        computed: Vec::new(),
     };
     let mut parsed: Vec<(String, u32, Option<String>, Statement)> = Vec::new();
     for f in files {
@@ -177,6 +182,7 @@ pub(super) fn read(spec: &Spec, files: &[SqlFile]) -> ReadResult {
                 Some(what) => Pre::Unmodelled(what),
                 None => (spec.pre)(&s),
             };
+            let mut computed_cols: Vec<(String, String)> = Vec::new();
             let sql = match decision {
                 Pre::Skip => continue,
                 Pre::Use(schema) => {
@@ -204,7 +210,13 @@ pub(super) fn read(spec: &Spec, files: &[SqlFile]) -> ReadResult {
                     continue;
                 }
                 Pre::Parse(sql) => sql,
-                Pre::Rewritten { sql, notes, lost } => {
+                Pre::Rewritten {
+                    sql,
+                    notes,
+                    lost,
+                    computed,
+                } => {
+                    computed_cols = computed;
                     for l in lost {
                         cx.unmodelled(&s.file, s.line, &l);
                     }
@@ -223,6 +235,15 @@ pub(super) fn read(spec: &Spec, files: &[SqlFile]) -> ReadResult {
             };
             match Parser::parse_sql(spec.dialect, &sql) {
                 Ok(stmts) => {
+                    for st in &stmts {
+                        if let (Statement::CreateTable(ct), false) = (st, computed_cols.is_empty())
+                        {
+                            let name = cx.qual(&ct.name);
+                            for (c, native) in std::mem::take(&mut computed_cols) {
+                                cx.computed.push((name.clone(), c, native));
+                            }
+                        }
+                    }
                     for st in stmts {
                         parsed.push((s.file.clone(), s.line, cx.schema.clone(), st));
                     }
@@ -252,6 +273,8 @@ struct Reader<'s> {
     objects: Vec<SourceObject>,
     diagnostics: Vec<Diagnostic>,
     descriptions: Vec<Description>,
+    /// Placeholder columns of rewritten statements: (table, column, native).
+    computed: Vec<(QualName, String, String)>,
 }
 
 fn diag(
@@ -304,7 +327,7 @@ impl Reader<'_> {
         self.diagnostics.push(diag(
             Severity::Warning,
             codes_x::UNMODELLED,
-            format!("{what} is not imported (the model cannot express it)"),
+            format!("{what}: not imported (the model cannot express it)"),
             file,
             line,
             None,
@@ -332,6 +355,16 @@ impl Reader<'_> {
         for (file, line, schema, st) in &parsed {
             self.schema = schema.clone();
             self.amend(file, *line, st);
+        }
+        for (table, col, native) in std::mem::take(&mut self.computed) {
+            if let Some(c) = self.table_mut(&table).and_then(|t| t.columns.get_mut(&col)) {
+                *c = SourceColumn {
+                    native: Some(native),
+                    nullable: c.nullable,
+                    comment: c.comment.clone(),
+                    ..SourceColumn::new("string")
+                };
+            }
         }
         for d in std::mem::take(&mut self.descriptions) {
             self.describe(d);
@@ -637,7 +670,8 @@ impl Reader<'_> {
         let label = ci
             .name
             .as_ref()
-            .map_or_else(String::new, |n| format!(" `{n}`"));
+            .and_then(|n| n.0.last()?.as_ident())
+            .map_or_else(String::new, |n| format!(" `{}`", n.value));
         let columns: Option<Vec<String>> = ci
             .columns
             .iter()
@@ -1118,7 +1152,7 @@ fn routine_note(text: &str) -> Option<String> {
     }
     let kind = kind?;
     let name = name.map_or(String::new(), |n| {
-        format!(" `{}`", n.trim_matches(['`', '[', ']', '"']))
+        format!(" `{}`", n.replace(['`', '[', ']', '"'], ""))
     });
     Some(format!("{kind}{name}"))
 }
