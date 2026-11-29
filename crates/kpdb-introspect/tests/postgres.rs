@@ -147,3 +147,38 @@ fn enums_sequences_and_view_dependencies_come_from_the_catalog() {
         .all(|o| !o.name.name.starts_with("pg")));
     assert!(r.diagnostics.is_empty(), "{:?}", r.diagnostics);
 }
+
+#[test]
+#[ignore = "needs KPDB_TEST_PG_URL"]
+fn the_session_is_read_only_and_a_read_changes_nothing() {
+    let db = shop_db();
+    let mut reader = PostgresReader::connect(&db.url).unwrap();
+    assert!(reader.session_is_read_only().unwrap());
+    let before = db_fingerprint(&db);
+    read_all(&mut reader);
+    assert_eq!(db_fingerprint(&db), before);
+    // the server refuses a write on that session even if a guard were bypassed
+    assert!(reader.try_write_for_test().is_err());
+}
+
+/// Row counts and write counters of every user table.
+fn db_fingerprint(db: &TestDb) -> String {
+    let mut c = postgres::Client::connect(&db.url, postgres::NoTls).unwrap();
+    c.query(
+        "SELECT relname::text, n_tup_ins, n_tup_upd, n_tup_del FROM pg_stat_user_tables ORDER BY 1",
+        &[],
+    )
+    .unwrap()
+    .iter()
+    .map(|r| {
+        format!(
+            "{}:{}:{}:{}",
+            r.get::<_, String>(0),
+            r.get::<_, i64>(1),
+            r.get::<_, i64>(2),
+            r.get::<_, i64>(3)
+        )
+    })
+    .collect::<Vec<_>>()
+    .join(",")
+}

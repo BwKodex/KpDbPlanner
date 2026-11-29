@@ -60,6 +60,27 @@ impl PostgresReader {
     }
 }
 
+impl PostgresReader {
+    /// Whether the server reports the session as read-only.
+    pub fn session_is_read_only(&mut self) -> Result<bool, IntrospectError> {
+        check(Engine::Postgres, "SHOW transaction_read_only")?;
+        let row = self
+            .client
+            .query_one("SHOW transaction_read_only", &[])
+            .map_err(q)?;
+        Ok(row.get::<_, String>(0) == "on")
+    }
+
+    /// Test hook: try a write straight on the connection, past the guard,
+    /// to prove the server refuses.
+    #[doc(hidden)]
+    pub fn try_write_for_test(&mut self) -> Result<(), IntrospectError> {
+        self.client
+            .batch_execute("CREATE TABLE kpdb_probe (x int)")
+            .map_err(q)
+    }
+}
+
 /// Run a read-only statement.
 fn rows(
     tx: &mut Transaction<'_>,

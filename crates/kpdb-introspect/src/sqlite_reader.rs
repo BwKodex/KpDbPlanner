@@ -48,6 +48,15 @@ impl SqliteReader {
         Ok(SqliteReader { conn })
     }
 
+    /// Test hook: try a write straight on the handle, past the guard, to
+    /// prove the connection itself refuses.
+    #[doc(hidden)]
+    pub fn try_write_for_test(&self) -> Result<(), IntrospectError> {
+        self.conn
+            .execute_batch("CREATE TABLE kpdb_probe (x)")
+            .map_err(q)
+    }
+
     /// Run a read-only statement and map its rows.
     fn rows<T>(
         &self,

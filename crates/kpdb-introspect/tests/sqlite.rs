@@ -108,3 +108,17 @@ fn views_record_what_they_read_from() {
         b => panic!("{b:?}"),
     }
 }
+
+#[test]
+fn reading_leaves_the_database_file_byte_for_byte_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = sqlite_db(dir.path(), &fixture("sqlite/shop.sql"));
+    let before = std::fs::read(&db).unwrap();
+    let mut reader = SqliteReader::open(&db).unwrap();
+    read_all(&mut reader);
+    drop(reader);
+    assert_eq!(std::fs::read(&db).unwrap(), before);
+    // and the handle itself cannot write, even past the guard
+    let reader = SqliteReader::open(&db).unwrap();
+    assert!(reader.try_write_for_test().is_err());
+}
