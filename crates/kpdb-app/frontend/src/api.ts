@@ -6,6 +6,9 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { Api } from "./controller";
 import type { ChangeEvent } from "./generated/ChangeEvent";
 import type { DiagnosticDto } from "./generated/DiagnosticDto";
+import type { EditRequest } from "./generated/EditRequest";
+import type { Impact } from "./generated/Impact";
+import type { Inspector } from "./generated/Inspector";
 import type { ObjectDetails } from "./generated/ObjectDetails";
 import type { ProjectSummary } from "./generated/ProjectSummary";
 import type { Scene } from "./generated/Scene";
@@ -25,6 +28,13 @@ export const api: Api & {
   redo(): Promise<ChangeEvent>;
   save(): Promise<ChangeEvent>;
   reload(): Promise<ChangeEvent>;
+  edit(request: EditRequest): Promise<ChangeEvent>;
+  inspector(id: string): Promise<Inspector>;
+  impact(id: string): Promise<Impact>;
+  changedOnDisk(): Promise<string[]>;
+  saveOverwriting(): Promise<ChangeEvent>;
+  getSetting(key: string): Promise<unknown>;
+  setSetting(key: string, value: unknown): Promise<void>;
   onChange(fn: (ev: ChangeEvent) => void): Promise<UnlistenFn>;
 } = {
   openProject: (path) => invoke<ProjectSummary>("open_project", { path }),
@@ -40,5 +50,12 @@ export const api: Api & {
   redo: () => invoke<ChangeEvent>("redo"),
   save: () => invoke<ChangeEvent>("save"),
   reload: () => invoke<ChangeEvent>("reload"),
+  edit: (request) => invoke<ChangeEvent>("edit", { request }),
+  inspector: (id) => invoke<Inspector>("inspector", { id }),
+  impact: (id) => invoke<Impact>("impact", { id }),
+  changedOnDisk: () => invoke<string[]>("changed_on_disk"),
+  saveOverwriting: () => invoke<ChangeEvent>("save_overwriting"),
+  getSetting: (key) => invoke<unknown>("get_setting", { key }),
+  setSetting: (key, value) => invoke<void>("set_setting", { key, value }),
   onChange: (fn) => listen<ChangeEvent>(PROJECT_CHANGED, (e) => fn(e.payload)),
 };
