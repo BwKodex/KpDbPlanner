@@ -23,14 +23,11 @@ use kpdb_introspect::ReadOptions;
 use serde_json::{Map, Value};
 
 fn scrub(m: &mut Map<String, Value>) {
-    if m.get("kind") == Some(&Value::String("sequence".into()))
-        && matches!(
-            m.get("min_value"),
-            Some(Value::Null) | Some(Value::Number(_))
-        )
-        && m.get("min_value")
-            .is_none_or(|v| v.is_null() || *v == Value::from(1))
-    {
+    let default_min = match m.get("min_value") {
+        None | Some(Value::Null) => true,
+        Some(v) => v.as_i64() == Some(1),
+    };
+    if m.get("kind") == Some(&Value::String("sequence".into())) && default_min {
         m.remove("min_value");
     }
 }

@@ -3,7 +3,6 @@ mod common;
 
 use common::mysql::{Server, TestDb};
 use common::*;
-use kpdb_core::import::model::*;
 use kpdb_introspect::mysql_reader::MysqlReader;
 use kpdb_introspect::CatalogReader;
 
