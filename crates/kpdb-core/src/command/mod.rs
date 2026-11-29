@@ -9,17 +9,36 @@
 //! ([`Session::save`]).
 
 mod arrange;
+mod bulk;
+mod color;
+mod constraint;
+mod delete;
 mod edit;
 mod field;
+mod foreign_key;
+mod group;
 mod layout;
+mod move_object;
+mod object;
 mod session;
 mod table;
+mod tree;
 
 pub use arrange::{ArrangeLayout, ArrangedEntry};
+pub use bulk::{BulkEditFields, BulkEditObjects};
+pub use color::{SetGroupColor, SetLayoutColor};
+pub use constraint::{
+    AddCheck, AddIndex, AddUnique, ConstraintKind, DeleteConstraint, SetPrimaryKey,
+};
+pub use delete::{BulkDeleteObjects, DeleteObject, Reference, ReferenceKind};
 pub use field::{AddField, DeleteField, EditField, FieldEdit};
+pub use foreign_key::{AddForeignKey, EditForeignKey};
+pub use group::{AddGroup, DeleteGroup, EditGroup, GroupContents, GroupEdit};
 pub use layout::{
     rebase_layouts, MoveIntoGroup, MoveNode, SetCollapsed, SetDefaultLayout, SetHidden,
 };
+pub use move_object::{BulkMoveObjects, MoveObject};
+pub use object::{AddObject, DeleteEnumValue, EditObject, ObjectAttr, SetEnumValue};
 pub use session::{
     Applied, FilePatch, IdReservations, NoReservations, Patch, Rejected, SaveError, Session, Tx,
 };
@@ -39,6 +58,15 @@ pub mod codes {
     pub const IO: &str = "KP0604";
     /// The TOML is written in a form the editor does not handle.
     pub const UNSUPPORTED_SHAPE: &str = "KP0605";
+    /// A delete was refused because references remain and removing them was
+    /// not requested (KP0800-KP0849: constraints, Objects, Groups, bulk).
+    pub const DELETE_BLOCKED: &str = "KP0800";
+    /// The foreign-key helper cannot tell which Field a new column copies.
+    pub const FK_HELPER_NO_TARGET: &str = "KP0801";
+    /// The Id exists but names a different kind of Object than the command needs.
+    pub const WRONG_KIND: &str = "KP0802";
+    /// A Group cannot be moved or deleted this way.
+    pub const GROUP_OPERATION: &str = "KP0803";
 }
 
 /// One edit. `apply` edits documents through the [`Tx`] and returns the Ids

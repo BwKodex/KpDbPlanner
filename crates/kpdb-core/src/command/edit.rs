@@ -88,7 +88,16 @@ pub(crate) fn insert_table(
     if t.is_dotted() {
         return Err(unsupported(&format!("`{}`", parent_path.join("."))));
     }
-    new.decor_mut().set_prefix(if first { "" } else { "\n" });
+    // A table moved here keeps the comment lines that sat above its header.
+    let kept = new
+        .decor()
+        .prefix()
+        .and_then(|p| p.as_str())
+        .filter(|p| p.contains('#'))
+        .map(|p| p.trim_start_matches('\n').to_string());
+    let lead = if first { "" } else { "\n" };
+    new.decor_mut()
+        .set_prefix(format!("{lead}{}", kept.unwrap_or_default()));
     t.insert(key, Item::Table(new));
 
     let mut full: Vec<String> = parent_path.iter().map(|s| s.to_string()).collect();

@@ -22,7 +22,7 @@ pub enum FieldEdit {
 }
 
 impl FieldEdit {
-    fn key_and_value(&self) -> (&'static str, Option<Value>) {
+    pub(super) fn key_and_value(&self) -> (&'static str, Option<Value>) {
         let s = |v: &Option<String>| v.as_deref().map(Value::from);
         let n = |v: &Option<u32>| v.map(|n| Value::from(i64::from(n)));
         match self {
@@ -47,11 +47,11 @@ pub(super) fn set_or_remove(t: &mut Table, key: &str, v: Option<Value>) {
     }
 }
 
-fn field_path<'a>(table: &'a str, field: &'a str) -> [&'a str; 4] {
+pub(super) fn field_path<'a>(table: &'a str, field: &'a str) -> [&'a str; 4] {
     ["tables", table, "fields", field]
 }
 
-fn no_field(table: &str, field: &str) -> Diagnostic {
+pub(super) fn no_field(table: &str, field: &str) -> Diagnostic {
     diag(
         codes::NOT_FOUND,
         format!("Table `{table}` has no Field `{field}`"),
