@@ -129,6 +129,63 @@ fn moving_something_that_does_not_exist_or_into_a_bad_layout_name_is_rejected() 
     assert!(!s.is_dirty());
 }
 
+use kpdb_core::command::{SetCollapsed, SetHidden};
+
+#[test]
+fn hide_and_collapse_write_entries_only_when_commanded_and_clean_up_after() {
+    let dir = project(&[("kpdb.toml", TWO_TABLES)]);
+    let mut s = Session::open(&dir).unwrap();
+    s.set_active_layout(Some("main"));
+    assert!(!s.is_dirty());
+    let applied = s
+        .apply(&SetHidden::new("main", &["customer", "invoice"], true))
+        .unwrap();
+    assert_eq!(applied.changed_ids, vec!["customer", "invoice"]);
+    s.apply(&SetCollapsed::new("main", &["invoice"], true))
+        .unwrap();
+    let l = s.layout();
+    assert!(l.nodes["customer"].hidden && !l.nodes["customer"].visible);
+    assert!(l.nodes["invoice"].collapsed);
+    // hiding does not invent a position for an auto-placed Object
+    assert!(!l.nodes["customer"].stored);
+    s.save().unwrap();
+    let text = read(&dir, "layouts/main.toml");
+    assert!(text.contains("hidden = true") && text.contains("collapsed = true"));
+    assert!(!text.contains("x ="));
+    // undoing both steps, one at a time
+    assert!(s.undo().unwrap());
+    assert!(!s.layout().nodes["invoice"].collapsed);
+    // showing again removes the key and the then-empty entry
+    s.apply(&SetHidden::new("main", &["customer", "invoice"], false))
+        .unwrap();
+    s.save().unwrap();
+    assert_eq!(read(&dir, "layouts/main.toml"), "format_version = 1\n");
+}
+
+#[test]
+fn a_group_entry_always_stores_its_anchor() {
+    let dir = project(&[
+        (
+            "kpdb.toml",
+            "format_version = 1\n[groups.sales]\n[tables.customer]\ngroup = \"sales\"\n[tables.customer.fields.id]\ntype = \"integer\"\n",
+        ),
+    ]);
+    let mut s = Session::open(&dir).unwrap();
+    s.apply(&SetCollapsed::new("main", &["sales"], true)).unwrap();
+    s.set_active_layout(Some("main"));
+    let g = &s.layout().nodes["sales"];
+    assert!(g.stored && g.collapsed);
+    // The anchor that auto-placement chose (the box's top-left was (0, 0)
+    // while expanded, and the anchor sits inside the padding) is now stored.
+    assert_eq!((g.x, g.y), (24, 56));
+    assert!(read_after_save(&mut s, &dir).contains("x = 24\ny = 56"));
+}
+
+fn read_after_save(s: &mut Session, dir: &Path) -> String {
+    s.save().unwrap();
+    read(dir, "layouts/main.toml")
+}
+
 fn fixture() -> PathBuf {
     fn copy(from: &Path, to: &Path) {
         fs::create_dir_all(to).unwrap();

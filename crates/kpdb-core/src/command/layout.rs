@@ -123,6 +123,98 @@ fn write_position(t: &mut Table, parent: Option<&str>, x: i64, y: i64) {
     set_value(t, "y", Value::from(layout::snap(y)));
 }
 
+/// Set (or, for `false`, clear) a boolean entry key on every id. A Group's
+/// anchor is always stored, so its entry gets the current position; an entry
+/// left with no keys is removed.
+fn set_flag(
+    tx: &mut Tx<'_>,
+    layout_name: &str,
+    ids: &[String],
+    key: &str,
+    on: bool,
+) -> Result<Vec<String>, Diagnostic> {
+    let mut kinds = Vec::new();
+    for id in ids {
+        kinds.push(locate(tx, id)?);
+    }
+    let doc = layout_doc(tx, layout_name)?;
+    // Where auto-placement puts each Group now, resolved before any change.
+    let text = doc.to_string();
+    let now = layout::resolve(tx.project(), Some(layout_name), Some(&text));
+    let doc = layout_doc(tx, layout_name)?;
+    for (id, (kind, parent)) in ids.iter().zip(kinds) {
+        if !on && doc.get("entries").and_then(|e| e.get(id)).is_none() {
+            continue;
+        }
+        let t = entry_mut(doc, id)?;
+        if on {
+            set_value(t, key, Value::from(true));
+            if kind == NodeKind::Group && !(t.contains_key("x") && t.contains_key("y")) {
+                let n = &now.nodes[id];
+                write_position(t, parent.as_deref(), n.x, n.y);
+            }
+        } else {
+            t.remove(key);
+            if t.is_empty() {
+                if let Some(entries) = table_at_mut(doc, &["entries"]) {
+                    entries.remove(id);
+                }
+            }
+        }
+    }
+    Ok(ids.to_vec())
+}
+
+/// Hide or show Groups and Objects in a Layout. Hiding a Group hides what
+/// it contains.
+#[derive(Debug, Clone)]
+pub struct SetHidden {
+    pub layout: String,
+    pub ids: Vec<String>,
+    pub hidden: bool,
+}
+
+impl SetHidden {
+    pub fn new(layout: &str, ids: &[&str], hidden: bool) -> Self {
+        SetHidden {
+            layout: layout.into(),
+            ids: ids.iter().map(|s| s.to_string()).collect(),
+            hidden,
+        }
+    }
+}
+
+impl Command for SetHidden {
+    fn apply(&self, tx: &mut Tx<'_>) -> Result<Vec<String>, Diagnostic> {
+        set_flag(tx, &self.layout, &self.ids, "hidden", self.hidden)
+    }
+}
+
+/// Collapse or expand Groups (to a tile) and Tables (to their header) in a
+/// Layout.
+#[derive(Debug, Clone)]
+pub struct SetCollapsed {
+    pub layout: String,
+    pub ids: Vec<String>,
+    pub collapsed: bool,
+}
+
+impl SetCollapsed {
+    pub fn new(layout: &str, ids: &[&str], collapsed: bool) -> Self {
+        SetCollapsed {
+            layout: layout.into(),
+            ids: ids.iter().map(|s| s.to_string()).collect(),
+            collapsed,
+        }
+    }
+}
+
+impl Command for SetCollapsed {
+    fn apply(&self, tx: &mut Tx<'_>) -> Result<Vec<String>, Diagnostic> {
+        set_flag(tx, &self.layout, &self.ids, "collapsed", self.collapsed)
+    }
+}
+
 /// Move a Group or Object in a Layout: `x` and `y` are relative to its
 /// parent Group (a Group's own is its anchor) and are snapped to the grid.
 /// Only this Layout's file changes. For a drag, apply with
