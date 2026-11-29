@@ -185,6 +185,10 @@ pub struct Decisions {
     /// Accepted renames: Object Id to its new name in the Source.
     pub renames: std::collections::BTreeMap<String, QualName>,
     pub resolutions: Resolutions,
+    /// Ids to give new Objects, by their name in the Source (when the
+    /// Source itself names them, like `kpdb:<id>` markers in code). Used
+    /// when the Id is free.
+    pub id_hints: std::collections::BTreeMap<QualName, String>,
 }
 
 impl Change {

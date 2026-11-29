@@ -295,7 +295,14 @@ pub fn plan_with(
                 .as_deref()
                 .map(|s| format!("{}_{base_id}", slugify(s)))
         };
-        let id = if plain[&base_id] > 1 || taken.contains(&base_id) {
+        let hint = decisions
+            .id_hints
+            .get(&o.name)
+            .filter(|h| !taken.contains(*h))
+            .cloned();
+        let id = if let Some(h) = hint {
+            h
+        } else if plain[&base_id] > 1 || taken.contains(&base_id) {
             unique(&taken, &prefixed().unwrap_or_else(|| base_id.clone()))
         } else {
             base_id
