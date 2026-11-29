@@ -1,0 +1,140 @@
+//! The payloads that cross the IPC boundary. Rust is the single source: the
+//! TypeScript types in `frontend/src/generated` are generated from these
+//! (see `tests/generated_types.rs`). Numbers are `f64`/`u32` so they become
+//! TypeScript `number`, not `bigint`.
+
+use serde::Serialize;
+use ts_rs::TS;
+
+/// Which palette the canvas colours are computed for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, Serialize, TS)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeName {
+    Light,
+    Dark,
+}
+
+/// A Group and its sub-Groups (Objects are listed separately).
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct GroupNode {
+    pub id: String,
+    pub display_name: String,
+    pub children: Vec<GroupNode>,
+}
+
+/// What the Group tree needs to know about an Object: enough to list it,
+/// not to edit it (details load on demand).
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct ObjectHeader {
+    pub id: String,
+    /// `table`, `view`, `procedure`, `trigger`, `sequence` or `enum`.
+    pub kind: String,
+    pub group: Option<String>,
+    pub db_name: String,
+    pub display_name: String,
+    /// Tables only.
+    pub field_count: Option<u32>,
+}
+
+/// The small, always-current state of the Session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Status {
+    pub dirty: bool,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub errors: u32,
+    pub warnings: u32,
+}
+
+/// What opening a Project sends: the Group tree and a header per Object.
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct ProjectSummary {
+    /// The Project folder.
+    pub path: String,
+    pub name: String,
+    pub groups: Vec<GroupNode>,
+    pub objects: Vec<ObjectHeader>,
+    /// The Layout the canvas shows (`None`: automatic placement).
+    pub layout: Option<String>,
+    pub layouts: Vec<String>,
+    pub status: Status,
+}
+
+/// One drawable Group or Object, in canvas coordinates.
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct SceneNode {
+    pub id: String,
+    /// `group` or an Object kind.
+    pub kind: String,
+    pub parent: Option<String>,
+    pub label: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub collapsed: bool,
+    /// Groups: how many Tables sit anywhere inside (for the badge and tile).
+    pub table_count: Option<u32>,
+    /// `#rrggbb`, already mixed for the requested theme.
+    pub fill: Option<String>,
+}
+
+/// Everything the canvas draws for one Layout and theme. A render cache the
+/// frontend throws away on every change event, never a second model.
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct Scene {
+    pub layout: Option<String>,
+    /// Visible nodes only, parents before their children.
+    pub nodes: Vec<SceneNode>,
+    /// The label colour for the theme, `#rrggbb`.
+    pub label_color: String,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct FieldRow {
+    pub id: String,
+    pub type_label: String,
+    pub nullable: bool,
+    pub identity: bool,
+    pub primary_key: bool,
+}
+
+/// An Object's details, loaded when the user looks at it.
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct ObjectDetails {
+    pub header: ObjectHeader,
+    pub comment: Option<String>,
+    /// Tables only.
+    pub fields: Vec<FieldRow>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct DiagnosticDto {
+    /// `error` or `warning`.
+    pub severity: String,
+    pub code: String,
+    pub message: String,
+    pub file: Option<String>,
+    pub line: Option<u32>,
+    pub id_path: Option<String>,
+}
+
+/// Sent to every window after the Project changed. The frontend re-reads
+/// what it shows (scene, open details) and keeps no model of its own.
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct ChangeEvent {
+    /// Increases with every change; lets the frontend drop stale replies.
+    pub revision: u32,
+    /// Ids of the Objects or Groups whose content changed. Empty when
+    /// `reset` is set.
+    pub changed_ids: Vec<String>,
+    /// Everything may have changed (undo, redo, reload): refetch it all.
+    pub reset: bool,
+    pub status: Status,
+}
+
+/// Why a command was refused; the Project is unchanged.
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct CommandError {
+    pub diagnostics: Vec<DiagnosticDto>,
+}
