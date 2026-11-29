@@ -1,0 +1,62 @@
+format_version = 1
+dialects = ["mssql", "sqlite", "mysql"]
+x-project-note = "left alone"
+typo_key = true
+
+[tables.p]
+primary_key = ["id"]
+x-table-note = "left alone"
+oops = 1
+
+[tables.p.fields.id]
+type = "integer"
+bits = 64
+
+[tables.p.fields.code]
+type = "string"
+
+[tables.t]
+primary_key = ["id", "n"]
+
+[tables.t.fields.id]
+type = "integer"
+bits = 32
+unsigned = true
+
+[tables.t.fields.n]
+type = "integer"
+identity = true
+x-flag = true
+stray = "kept"
+
+[tables.t.fields.at]
+type = "datetime"
+timezone = true
+
+[tables.t.fields.kind]
+type = "enum"
+
+[tables.t.fields.kind_native]
+type = "enum"
+native = { mssql = "varchar(10)", sqlite = "text" }
+
+[tables.t.fields.seq]
+type = "integer"
+default = { sequence = "t-seq", x-hint = 1, hint = 2 }
+
+[tables.t.fields.p_id]
+type = "integer"
+bits = 32
+
+[tables.t.fields.p_code]
+type = "integer"
+
+[tables.t.foreign_keys.fk_p]
+fields = ["p_id"]
+references = "p"
+on_delete = "set_default"
+
+[tables.t.foreign_keys.fk_code]
+fields = ["p_code"]
+references = "p"
+references_fields = ["code"]

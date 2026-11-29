@@ -1,12 +1,16 @@
 //! Semantic validation of a parsed Manifest.
 //!
-//! Structural problems are errors; unknown keys are warnings (`x-` keys are
-//! reserved and never reported).
+//! Structural problems are errors. Dialect incompatibilities (only for the
+//! Project's declared Dialects) and foreign key type mismatches are warnings
+//! that never block. Unknown keys are warnings; `x-` keys are reserved and
+//! never reported.
 
 use std::collections::HashSet;
 
 use crate::diagnostic::{code, Diagnostic, Severity};
-use crate::model::{Extra, Group, Manifest, LOGICAL_TYPES};
+use crate::model::{
+    Extra, Field, Group, Literal, Manifest, Table, DIALECTS, LOGICAL_TYPES, REFERENTIAL_ACTIONS,
+};
 use crate::project::Locator;
 
 /// Ids are slugs: lowercase letters, digits, `_` and `-`, starting with a
@@ -19,14 +23,22 @@ pub fn is_valid_id(id: &str) -> bool {
 
 struct Ctx<'a> {
     loc: &'a Locator<'a>,
+    /// The Project's declared Dialects (valid names only). Empty: no
+    /// dialect-compatibility check runs.
+    dialects: Vec<&'a str>,
     out: Vec<Diagnostic>,
 }
 
 impl Ctx<'_> {
     fn error(&mut self, code: &'static str, msg: String, toml: &[&str], id: &str) {
+        let d = self.loc.diag(Severity::Error, code, msg, toml, id_path(id));
+        self.out.push(d);
+    }
+
+    fn warn(&mut self, code: &'static str, msg: String, toml: &[&str], id: &str) {
         let d = self
             .loc
-            .diag(Severity::Error, code, msg, toml, Some(id.to_string()));
+            .diag(Severity::Warning, code, msg, toml, id_path(id));
         self.out.push(d);
     }
 
@@ -52,19 +64,43 @@ impl Ctx<'_> {
                 code::UNKNOWN_KEY,
                 format!("unknown key `{key}`"),
                 &path,
-                Some(id.to_string()),
+                id_path(id),
             );
             self.out.push(d);
         }
     }
 }
 
+/// The Id path for a Diagnostic; none for the Project root.
+fn id_path(id: &str) -> Option<String> {
+    (!id.is_empty()).then(|| id.to_string())
+}
+
+fn path_with<'a>(base: &[&'a str], key: &'a str) -> Vec<&'a str> {
+    let mut p = base.to_vec();
+    p.push(key);
+    p
+}
+
 pub(crate) fn validate(m: &Manifest, loc: &Locator) -> Vec<Diagnostic> {
     let mut cx = Ctx {
         loc,
+        dialects: Vec::new(),
         out: Vec::new(),
     };
     cx.unknown_keys(&m.extra, &[], "");
+    for d in &m.dialects {
+        if DIALECTS.contains(&d.as_str()) {
+            cx.dialects.push(d);
+        } else {
+            cx.error(
+                code::INVALID_DIALECT,
+                format!("`{d}` is not a Dialect (one of {})", DIALECTS.join(", ")),
+                &["dialects"],
+                "",
+            );
+        }
+    }
 
     let mut group_ids = HashSet::new();
     let mut toml_path = vec!["groups"];
@@ -83,83 +119,507 @@ pub(crate) fn validate(m: &Manifest, loc: &Locator) -> Vec<Diagnostic> {
                 );
             }
         }
-        for pk in &table.primary_key {
-            if !table.fields.contains_key(pk) {
-                cx.error(
-                    code::UNKNOWN_KEY_FIELD,
-                    format!("primary key names field `{pk}`, which `{tid}` does not have"),
-                    &["tables", tid, "primary_key"],
-                    tid,
-                );
-            }
-        }
+        check_field_list(
+            &mut cx,
+            table,
+            &table.primary_key,
+            "primary key",
+            &["tables", tid, "primary_key"],
+            tid,
+        );
         cx.unknown_keys(&table.extra, &t, tid);
 
         for (fid, field) in &table.fields {
-            let path = format!("{tid}.{fid}");
-            cx.check_id(fid, &["tables", tid, "fields", fid]);
-            if !LOGICAL_TYPES.contains(&field.ty.as_str()) {
+            check_field(&mut cx, tid, table, fid, field);
+        }
+        check_constraints(&mut cx, m, tid, table);
+    }
+    cx.out
+}
+
+/// Each Field Id in `list` must exist on `table` and appear once.
+fn check_field_list(
+    cx: &mut Ctx,
+    table: &Table,
+    list: &[String],
+    what: &str,
+    toml: &[&str],
+    id: &str,
+) {
+    let mut seen = HashSet::new();
+    for f in list {
+        if !table.fields.contains_key(f) {
+            cx.error(
+                code::UNKNOWN_KEY_FIELD,
+                format!(
+                    "{what} names field `{f}`, which `{}` does not have",
+                    toml[1]
+                ),
+                toml,
+                id,
+            );
+        } else if !seen.insert(f) {
+            cx.error(
+                code::DUPLICATE_KEY_FIELD,
+                format!("{what} names field `{f}` more than once"),
+                toml,
+                id,
+            );
+        }
+    }
+}
+
+/// Like [`check_field_list`] for a list that must also be non-empty.
+fn check_key_fields(
+    cx: &mut Ctx,
+    table: &Table,
+    list: &[String],
+    what: &str,
+    toml: &[&str],
+    id: &str,
+) {
+    if list.is_empty() {
+        cx.error(
+            code::EMPTY_FIELD_LIST,
+            format!("{what} names no fields"),
+            toml,
+            id,
+        );
+    }
+    check_field_list(cx, table, list, what, toml, id);
+}
+
+fn check_field(cx: &mut Ctx, tid: &str, table: &Table, fid: &str, f: &Field) {
+    let path = format!("{tid}.{fid}");
+    let base = ["tables", tid, "fields", fid];
+    cx.check_id(fid, &base);
+    let known = LOGICAL_TYPES.contains(&f.ty.as_str());
+    if !known {
+        cx.error(
+            code::UNKNOWN_TYPE,
+            format!("unknown logical type `{}`", f.ty),
+            &path_with(&base, "type"),
+            &path,
+        );
+    } else {
+        let ty = f.ty.as_str();
+        let rules: [(&str, bool, &[&str]); 6] = [
+            ("bits", f.bits.is_some(), &["integer", "float"]),
+            ("unsigned", f.unsigned.is_some(), &["integer"]),
+            ("length", f.length.is_some(), &["string", "binary"]),
+            ("precision", f.precision.is_some(), &["decimal"]),
+            ("scale", f.scale.is_some(), &["decimal"]),
+            ("timezone", f.timezone.is_some(), &["time", "datetime"]),
+        ];
+        for (key, present, types) in rules {
+            if present && !types.contains(&ty) {
                 cx.error(
-                    code::UNKNOWN_TYPE,
-                    format!("unknown logical type `{}`", field.ty),
-                    &["tables", tid, "fields", fid, "type"],
+                    code::INAPPLICABLE_ATTRIBUTE,
+                    format!(
+                        "`{key}` does not apply to type `{ty}` (it applies to {})",
+                        types.join(", ")
+                    ),
+                    &path_with(&base, key),
                     &path,
                 );
             }
-            cx.unknown_keys(&field.extra, &["tables", tid, "fields", fid], &path);
         }
+    }
+    if let Some(b) = f.bits {
+        let allowed: &[u32] = if f.ty == "float" {
+            &[32, 64]
+        } else {
+            &[8, 16, 32, 64]
+        };
+        if !allowed.contains(&b) {
+            cx.error(
+                code::INVALID_ATTRIBUTE,
+                format!(
+                    "`bits` must be one of {} for `{}`, not {b}",
+                    allowed
+                        .iter()
+                        .map(u32::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    f.ty
+                ),
+                &path_with(&base, "bits"),
+                &path,
+            );
+        }
+    }
+    for (key, v) in [("length", f.length), ("precision", f.precision)] {
+        if v == Some(0) {
+            cx.error(
+                code::INVALID_ATTRIBUTE,
+                format!("`{key}` must be at least 1"),
+                &path_with(&base, key),
+                &path,
+            );
+        }
+    }
+    if let (Some(p), Some(s)) = (f.precision, f.scale) {
+        if s > p {
+            cx.error(
+                code::INVALID_ATTRIBUTE,
+                format!("`scale` ({s}) cannot exceed `precision` ({p})"),
+                &path_with(&base, "scale"),
+                &path,
+            );
+        }
+    }
 
-        for (kid, fk) in &table.foreign_keys {
-            let path = format!("{tid}.{kid}");
-            let base = ["tables", tid.as_str(), "foreign_keys", kid.as_str()];
-            for f in &fk.fields {
-                if !table.fields.contains_key(f) {
-                    let mut p = base.to_vec();
-                    p.push("fields");
-                    cx.error(
-                        code::UNKNOWN_KEY_FIELD,
-                        format!(
-                            "foreign key `{kid}` names field `{f}`, which `{tid}` does not have"
-                        ),
-                        &p,
-                        &path,
+    for (d, native) in &f.native {
+        let p = [base[0], base[1], base[2], base[3], "native", d.as_str()];
+        if !DIALECTS.contains(&d.as_str()) {
+            cx.error(
+                code::INVALID_DIALECT,
+                format!("`{d}` is not a Dialect (one of {})", DIALECTS.join(", ")),
+                &p,
+                &path,
+            );
+        } else if native.trim().is_empty() {
+            cx.error(
+                code::INVALID_ATTRIBUTE,
+                format!("native type for `{d}` is empty"),
+                &p,
+                &path,
+            );
+        }
+    }
+
+    if f.identity {
+        let ip = path_with(&base, "identity");
+        if known && f.ty != "integer" {
+            cx.error(
+                code::INVALID_IDENTITY,
+                format!("identity requires an integer Field, not `{}`", f.ty),
+                &ip,
+                &path,
+            );
+        }
+        if f.nullable {
+            cx.error(
+                code::INVALID_IDENTITY,
+                "an identity Field cannot be nullable".into(),
+                &ip,
+                &path,
+            );
+        }
+        if f.default.is_some() {
+            cx.error(
+                code::INVALID_IDENTITY,
+                "an identity Field cannot also have a default".into(),
+                &path_with(&base, "default"),
+                &path,
+            );
+        }
+    }
+
+    if let Some(d) = &f.default {
+        let dp = path_with(&base, "default");
+        let set = [
+            d.value.is_some(),
+            d.expression.is_some(),
+            d.sequence.is_some(),
+        ]
+        .iter()
+        .filter(|b| **b)
+        .count();
+        if set != 1 {
+            cx.error(
+                code::INVALID_DEFAULT,
+                "a default needs exactly one of `value`, `expression` or `sequence`".into(),
+                &dp,
+                &path,
+            );
+        }
+        if d.expression.as_ref().is_some_and(|e| e.trim().is_empty()) {
+            cx.error(
+                code::INVALID_DEFAULT,
+                "default expression is empty".into(),
+                &dp,
+                &path,
+            );
+        }
+        if let Some(s) = d.sequence.as_ref().filter(|s| !is_valid_id(s)) {
+            cx.error(
+                code::INVALID_DEFAULT,
+                format!("default sequence `{s}` is not a valid Id"),
+                &dp,
+                &path,
+            );
+        }
+        if let Some(v) = &d.value {
+            if known && !literal_fits(&f.ty, v) {
+                cx.error(
+                    code::INVALID_DEFAULT,
+                    format!("default value does not fit type `{}`", f.ty),
+                    &dp,
+                    &path,
+                );
+            }
+        }
+        cx.unknown_keys(&d.extra, &dp, &path);
+    }
+    cx.unknown_keys(&f.extra, &base, &path);
+
+    // Dialect compatibility (warnings). A native type for the Dialect wins
+    // over the Logical type, so type-driven checks skip that Dialect.
+    for d in cx.dialects.clone() {
+        let typed = !f.native.contains_key(d);
+        if typed && f.unsigned == Some(true) && ["mssql", "postgresql", "sqlite"].contains(&d) {
+            cx.warn(
+                code::DIALECT_UNSIGNED,
+                format!("{d} has no unsigned integers"),
+                &path_with(&base, "unsigned"),
+                &path,
+            );
+        }
+        if typed && f.timezone == Some(true) && ["mysql", "mariadb", "sqlite"].contains(&d) {
+            cx.warn(
+                code::DIALECT_TIMEZONE,
+                format!("{d} has no time-zone-aware time types"),
+                &path_with(&base, "timezone"),
+                &path,
+            );
+        }
+        if typed && f.ty == "enum" && ["mssql", "sqlite"].contains(&d) {
+            cx.warn(
+                code::DIALECT_ENUM,
+                format!("{d} has no enum type"),
+                &path_with(&base, "type"),
+                &path,
+            );
+        }
+        if typed && f.ty == "integer" && f.bits == Some(8) && d == "postgresql" {
+            cx.warn(
+                code::DIALECT_SMALL_INT,
+                "postgresql has no 8-bit integer type".into(),
+                &path_with(&base, "bits"),
+                &path,
+            );
+        }
+        if f.default.as_ref().is_some_and(|x| x.sequence.is_some())
+            && ["mysql", "sqlite"].contains(&d)
+        {
+            cx.warn(
+                code::DIALECT_SEQUENCE,
+                format!("{d} has no sequences"),
+                &path_with(&base, "default"),
+                &path,
+            );
+        }
+        if f.identity && d == "sqlite" && table.primary_key != [fid] {
+            cx.warn(
+                code::DIALECT_IDENTITY,
+                "sqlite autoincrement needs the Field to be the whole primary key".into(),
+                &path_with(&base, "identity"),
+                &path,
+            );
+        }
+    }
+}
+
+fn literal_fits(ty: &str, v: &Literal) -> bool {
+    matches!(
+        (ty, v),
+        ("boolean", Literal::Bool(_))
+            | ("integer", Literal::Int(_))
+            | ("float", Literal::Float(_) | Literal::Int(_))
+            | (
+                "decimal",
+                Literal::Float(_) | Literal::Int(_) | Literal::Str(_)
+            )
+            | (
+                "string" | "binary" | "date" | "time" | "datetime" | "uuid" | "json" | "enum",
+                Literal::Str(_)
+            )
+    )
+}
+
+fn check_constraints(cx: &mut Ctx, m: &Manifest, tid: &str, table: &Table) {
+    // Constraint Ids share one namespace per Table, across all kinds.
+    let mut ids: HashSet<String> = HashSet::new();
+    let mut claim = |cx: &mut Ctx, kid: &str, toml: &[&str]| {
+        cx.check_id(kid, toml);
+        if !ids.insert(kid.to_string()) {
+            cx.error(
+                code::DUPLICATE_CONSTRAINT_ID,
+                format!("constraint Id `{kid}` is used more than once in `{tid}`"),
+                toml,
+                &format!("{tid}.{kid}"),
+            );
+        }
+    };
+
+    for (kid, u) in &table.unique {
+        let base = ["tables", tid, "unique", kid.as_str()];
+        let path = format!("{tid}.{kid}");
+        claim(cx, kid, &base);
+        check_key_fields(cx, table, &u.fields, "unique constraint", &base, &path);
+        cx.unknown_keys(&u.extra, &base, &path);
+    }
+    for (kid, ix) in &table.indexes {
+        let base = ["tables", tid, "indexes", kid.as_str()];
+        let path = format!("{tid}.{kid}");
+        claim(cx, kid, &base);
+        check_key_fields(cx, table, &ix.fields, "index", &base, &path);
+        cx.unknown_keys(&ix.extra, &base, &path);
+    }
+    for (kid, c) in &table.checks {
+        let base = ["tables", tid, "checks", kid.as_str()];
+        let path = format!("{tid}.{kid}");
+        claim(cx, kid, &base);
+        if c.expression.trim().is_empty() {
+            cx.error(
+                code::EMPTY_CHECK,
+                format!("check constraint `{kid}` has an empty expression"),
+                &base,
+                &path,
+            );
+        }
+        cx.unknown_keys(&c.extra, &base, &path);
+    }
+    for (kid, fk) in &table.foreign_keys {
+        let path = format!("{tid}.{kid}");
+        let base = ["tables", tid, "foreign_keys", kid.as_str()];
+        claim(cx, kid, &base);
+        let fields_at = path_with(&base, "fields");
+        let what = format!("foreign key `{kid}`");
+        check_key_fields(cx, table, &fk.fields, &what, &fields_at, &path);
+        check_actions(cx, fk, &base, &path);
+        match m.tables.get(&fk.references) {
+            None => cx.error(
+                code::UNKNOWN_FK_TARGET,
+                format!(
+                    "foreign key `{kid}` references table `{}`, which does not exist",
+                    fk.references
+                ),
+                &path_with(&base, "references"),
+                &path,
+            ),
+            Some(target) => {
+                for f in &fk.references_fields {
+                    if !target.fields.contains_key(f) {
+                        cx.error(
+                            code::UNKNOWN_KEY_FIELD,
+                            format!(
+                                "foreign key `{kid}` references field `{f}`, which `{}` does not have",
+                                fk.references
+                            ),
+                            &path_with(&base, "references_fields"),
+                            &path,
+                        );
+                    }
+                }
+                check_fk_columns(cx, table, fk, target, kid, &base, &path);
+            }
+        }
+        cx.unknown_keys(&fk.extra, &base, &path);
+    }
+}
+
+fn check_actions(cx: &mut Ctx, fk: &crate::model::ForeignKey, base: &[&str], path: &str) {
+    for (key, action) in [("on_delete", &fk.on_delete), ("on_update", &fk.on_update)] {
+        let Some(a) = action else { continue };
+        if !REFERENTIAL_ACTIONS.contains(&a.as_str()) {
+            cx.error(
+                code::INVALID_ACTION,
+                format!(
+                    "`{a}` is not a referential action (one of {})",
+                    REFERENTIAL_ACTIONS.join(", ")
+                ),
+                &path_with(base, key),
+                path,
+            );
+        } else if a == "set_default" {
+            for d in cx.dialects.clone() {
+                if ["mysql", "mariadb"].contains(&d) {
+                    cx.warn(
+                        code::DIALECT_SET_DEFAULT,
+                        format!("{d} does not support `set_default` referential actions"),
+                        &path_with(base, key),
+                        path,
                     );
                 }
             }
-            let mut p = base.to_vec();
-            p.push("references");
-            match m.tables.get(&fk.references) {
-                None => cx.error(
-                    code::UNKNOWN_FK_TARGET,
-                    format!(
-                        "foreign key `{kid}` references table `{}`, which does not exist",
-                        fk.references
-                    ),
-                    &p,
-                    &path,
-                ),
-                Some(target) => {
-                    for f in &fk.references_fields {
-                        if !target.fields.contains_key(f) {
-                            p.pop();
-                            p.push("references_fields");
-                            cx.error(
-                                code::UNKNOWN_KEY_FIELD,
-                                format!(
-                                    "foreign key `{kid}` references field `{f}`, which `{}` does not have",
-                                    fk.references
-                                ),
-                                &p,
-                                &path,
-                            );
-                        }
-                    }
-                }
-            }
-            cx.unknown_keys(&fk.extra, &base, &path);
         }
     }
-    cx.out
+}
+
+/// Column count must match the referenced key (explicit `references_fields`,
+/// else the target's primary key); differing types are a warning.
+fn check_fk_columns(
+    cx: &mut Ctx,
+    table: &Table,
+    fk: &crate::model::ForeignKey,
+    target: &Table,
+    kid: &str,
+    base: &[&str],
+    path: &str,
+) {
+    let refs: &[String] = if fk.references_fields.is_empty() {
+        &target.primary_key
+    } else {
+        &fk.references_fields
+    };
+    let fields_at = path_with(base, "fields");
+    if refs.len() != fk.fields.len() {
+        cx.error(
+            code::FK_ARITY,
+            format!(
+                "foreign key `{kid}` has {} field(s) but the referenced key has {}",
+                fk.fields.len(),
+                refs.len()
+            ),
+            &fields_at,
+            path,
+        );
+        return;
+    }
+    for (a, b) in fk.fields.iter().zip(refs) {
+        if let (Some(fa), Some(fb)) = (table.fields.get(a), target.fields.get(b)) {
+            if let Some(why) = type_mismatch(fa, fb) {
+                cx.warn(
+                    code::FK_TYPE_MISMATCH,
+                    format!(
+                        "foreign key `{kid}`: `{a}` differs from `{}.{b}` ({why})",
+                        fk.references
+                    ),
+                    &fields_at,
+                    path,
+                );
+            }
+        }
+    }
+}
+
+/// How two Fields' types differ, if they do. Length differences are not
+/// reported (string widths routinely differ); unspecified options are not
+/// compared.
+fn type_mismatch(a: &Field, b: &Field) -> Option<String> {
+    if a.ty != b.ty {
+        return Some(format!("{} vs {}", a.ty, b.ty));
+    }
+    if a.ty == "integer" {
+        if let (Some(x), Some(y)) = (a.bits, b.bits) {
+            if x != y {
+                return Some(format!("{x}-bit vs {y}-bit"));
+            }
+        }
+        if a.unsigned.unwrap_or(false) != b.unsigned.unwrap_or(false) {
+            return Some("signed vs unsigned".into());
+        }
+    }
+    if a.ty == "decimal"
+        && a.precision.is_some()
+        && b.precision.is_some()
+        && (a.precision, a.scale) != (b.precision, b.scale)
+    {
+        return Some("precision or scale".into());
+    }
+    None
 }
 
 fn walk_groups<'a>(

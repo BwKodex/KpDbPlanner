@@ -1,0 +1,24 @@
+error[KP0106]: `oracle` is not a Dialect (one of mssql, postgresql, mysql, mariadb, sqlite)
+  --> kpdb.toml:2
+error[KP0110]: `bits` does not apply to type `string` (it applies to integer, float)
+  --> kpdb.toml:8 (t.bits_on_string)
+error[KP0111]: `bits` must be one of 8, 16, 32, 64 for `integer`, not 7
+  --> kpdb.toml:12 (t.bad_bits)
+error[KP0111]: `scale` (3) cannot exceed `precision` (2)
+  --> kpdb.toml:17 (t.scale_over)
+error[KP0106]: `oracle` is not a Dialect (one of mssql, postgresql, mysql, mariadb, sqlite)
+  --> kpdb.toml:21 (t.bad_native)
+error[KP0112]: a default needs exactly one of `value`, `expression` or `sequence`
+  --> kpdb.toml:25 (t.empty_default)
+error[KP0112]: a default needs exactly one of `value`, `expression` or `sequence`
+  --> kpdb.toml:29 (t.two_defaults)
+error[KP0112]: default value does not fit type `boolean`
+  --> kpdb.toml:33 (t.wrong_literal)
+error[KP0112]: default sequence `Not A Slug` is not a valid Id
+  --> kpdb.toml:37 (t.bad_sequence)
+error[KP0113]: identity requires an integer Field, not `string`
+  --> kpdb.toml:41 (t.string_identity)
+error[KP0113]: an identity Field cannot be nullable
+  --> kpdb.toml:45 (t.nullable_identity)
+error[KP0113]: an identity Field cannot also have a default
+  --> kpdb.toml:51 (t.identity_default)

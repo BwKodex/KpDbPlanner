@@ -31,6 +31,26 @@ pub mod code {
     pub const DUPLICATE_GROUP_ID: &str = "KP0103";
     pub const UNKNOWN_KEY_FIELD: &str = "KP0104";
     pub const UNKNOWN_FK_TARGET: &str = "KP0105";
+    pub const INVALID_DIALECT: &str = "KP0106";
+    pub const DUPLICATE_CONSTRAINT_ID: &str = "KP0107";
+    pub const EMPTY_FIELD_LIST: &str = "KP0108";
+    pub const DUPLICATE_KEY_FIELD: &str = "KP0109";
+    pub const INAPPLICABLE_ATTRIBUTE: &str = "KP0110";
+    pub const INVALID_ATTRIBUTE: &str = "KP0111";
+    pub const INVALID_DEFAULT: &str = "KP0112";
+    pub const INVALID_IDENTITY: &str = "KP0113";
+    pub const INVALID_ACTION: &str = "KP0114";
+    pub const FK_ARITY: &str = "KP0115";
+    pub const EMPTY_CHECK: &str = "KP0116";
+    /// Dialect-compatibility warnings; only for a Project's declared Dialects.
+    pub const DIALECT_UNSIGNED: &str = "KP0300";
+    pub const DIALECT_TIMEZONE: &str = "KP0301";
+    pub const DIALECT_ENUM: &str = "KP0302";
+    pub const DIALECT_SEQUENCE: &str = "KP0303";
+    pub const DIALECT_SET_DEFAULT: &str = "KP0304";
+    pub const DIALECT_IDENTITY: &str = "KP0305";
+    pub const DIALECT_SMALL_INT: &str = "KP0306";
+    pub const FK_TYPE_MISMATCH: &str = "KP0400";
     pub const UNKNOWN_ID: &str = "KP0200";
     pub const UNKNOWN_KEY: &str = "KP0900";
 }
