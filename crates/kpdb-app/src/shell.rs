@@ -128,10 +128,23 @@ fn reload(app: AppHandle, core: State<AppCore>) -> Reply<ChangeEvent> {
 /// webview, IPC and rendering work together without needing a display capture.
 #[tauri::command]
 fn smoke_report(drawn_nodes: u32, theme: String) {
-    if std::env::var_os("KPDB_SMOKE").is_some() {
+    if std::env::var_os("KPDB_SMOKE").is_some_and(|v| v != "perf") {
         println!("KPDB_SMOKE drawn_nodes={drawn_nodes} theme={theme}");
         std::process::exit(0);
     }
+}
+
+/// `KPDB_SMOKE=perf`: the frontend runs its canvas measurements in the real
+/// webview, prints them through [`smoke_text`] and the app exits.
+#[tauri::command]
+fn smoke_mode() -> Option<String> {
+    std::env::var("KPDB_SMOKE").ok()
+}
+
+#[tauri::command]
+fn smoke_text(text: String) {
+    println!("{text}");
+    std::process::exit(0);
 }
 
 pub fn run() {
@@ -155,6 +168,8 @@ pub fn run() {
             save,
             reload,
             smoke_report,
+            smoke_mode,
+            smoke_text,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the KpDbPlanner app");

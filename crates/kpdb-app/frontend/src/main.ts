@@ -2,6 +2,7 @@ import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
 import { Controller } from "./controller";
 import type { CommandError } from "./generated/CommandError";
+import { runPerf } from "./canvas/smokePerf";
 import { CanvasView } from "./canvas/view";
 import {
   effectiveTheme,
@@ -43,6 +44,7 @@ const canvas = new CanvasView(wrap, {
 });
 window.addEventListener("resize", () => canvas.redraw());
 
+let perfStarted = false;
 function drawScene() {
   const scene = controller.state.scene;
   empty.hidden = !!controller.state.summary;
@@ -50,6 +52,12 @@ function drawScene() {
     fitOnNextScene = false;
     canvas.fit();
   } else canvas.sceneChanged();
+  if (scene && scene.nodes.length > 0 && !perfStarted) {
+    perfStarted = true;
+    api.smokeMode().then((m) => {
+      if (m === "perf") void runPerf(canvas, scene, api, { w: wrap.clientWidth, h: wrap.clientHeight });
+    });
+  }
   if (scene && scene.nodes.length > 0) {
     // no-op unless the app runs under KPDB_SMOKE (see shell.rs)
     api.smokeReport(wrap.querySelectorAll(".node").length, document.documentElement.dataset.theme ?? "");

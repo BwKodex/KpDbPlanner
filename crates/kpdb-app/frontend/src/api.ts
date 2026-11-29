@@ -18,6 +18,8 @@ export const PROJECT_OPENED = "project-opened";
 
 export const api: Api & {
   startupPath(): Promise<string | null>;
+  smokeMode(): Promise<string | null>;
+  smokeText(text: string): Promise<void>;
   smokeReport(drawnNodes: number, theme: string): Promise<void>;
   diagnostics(): Promise<DiagnosticDto[]>;
   moveNode(id: string, x: number, y: number, drag: boolean): Promise<ChangeEvent>;
@@ -33,6 +35,8 @@ export const api: Api & {
 } = {
   openProject: (path) => invoke<ProjectSummary>("open_project", { path }),
   startupPath: () => invoke<string | null>("startup_path"),
+  smokeMode: () => invoke<string | null>("smoke_mode"),
+  smokeText: (text) => invoke<void>("smoke_text", { text }),
   smokeReport: (drawnNodes, theme) => invoke<void>("smoke_report", { drawnNodes, theme }),
   summary: () => invoke<ProjectSummary>("summary"),
   scene: (theme: ThemeName) => invoke<Scene>("scene", { theme }),
