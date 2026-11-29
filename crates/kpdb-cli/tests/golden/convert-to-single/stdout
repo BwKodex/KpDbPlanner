@@ -1,0 +1,4 @@
+Converted to single storage
+  wrote kpdb.toml
+  removed sales/invoicing/group.toml
+  removed sales/group.toml

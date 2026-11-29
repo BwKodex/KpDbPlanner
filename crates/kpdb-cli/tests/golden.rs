@@ -7,7 +7,11 @@
 //! <case>/project/  the Project folder; the CLI runs with this as its cwd
 //! <case>/stdout    expected standard output
 //! <case>/exit      expected exit code
+//! <case>/expected/ optional: the Project folder as it must look afterwards
 //! ```
+//!
+//! The CLI runs in a scratch copy of `project/`, so commands that write
+//! (`convert`) never touch the fixture.
 //!
 //! Run with `BLESS=1 cargo test` to (re)write `stdout` and `exit` from the
 //! actual output; review the diff before committing.
@@ -15,6 +19,40 @@
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+
+fn copy_tree(src: &Path, dst: &Path) {
+    fs::create_dir_all(dst).unwrap();
+    for e in fs::read_dir(src).unwrap() {
+        let e = e.unwrap();
+        let to = dst.join(e.file_name());
+        if e.file_type().unwrap().is_dir() {
+            copy_tree(&e.path(), &to);
+        } else {
+            fs::copy(e.path(), to).unwrap();
+        }
+    }
+}
+
+/// Every file under `dir` as (relative path, content), sorted.
+fn read_tree(dir: &Path) -> Vec<(String, String)> {
+    fn walk(base: &Path, dir: &Path, out: &mut Vec<(String, String)>) {
+        for e in fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                let rel = p.strip_prefix(base).unwrap().to_string_lossy().into_owned();
+                out.push((format!("{rel}/"), String::new()));
+                walk(base, &p, out);
+            } else {
+                let rel = p.strip_prefix(base).unwrap().to_string_lossy().into_owned();
+                out.push((rel, normalize(&fs::read(&p).unwrap())));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(dir, dir, &mut out);
+    out.sort();
+    out
+}
 
 fn normalize(s: &[u8]) -> String {
     String::from_utf8_lossy(s).replace("\r\n", "\n")
@@ -36,19 +74,36 @@ fn golden_cases() {
     for case in &cases {
         let name = case.file_name().unwrap().to_string_lossy().into_owned();
         let args = fs::read_to_string(case.join("args")).expect("args file");
+        let work = std::env::temp_dir().join(format!("kpdb-golden-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&work);
+        copy_tree(&case.join("project"), &work);
         let out = Command::new(env!("CARGO_BIN_EXE_kpdb"))
             .args(args.split_whitespace())
-            .current_dir(case.join("project"))
+            .current_dir(&work)
             .output()
             .expect("run kpdb");
         let stdout = normalize(&out.stdout);
         let exit = out.status.code().expect("exit code").to_string();
 
+        let expected_dir = case.join("expected");
         if bless {
+            if expected_dir.exists() {
+                fs::remove_dir_all(&expected_dir).unwrap();
+                copy_tree(&work, &expected_dir);
+            }
             fs::write(case.join("stdout"), &stdout).unwrap();
             fs::write(case.join("exit"), format!("{exit}\n")).unwrap();
+            let _ = fs::remove_dir_all(&work);
             continue;
         }
+        if expected_dir.exists() && read_tree(&work) != read_tree(&expected_dir) {
+            failures.push(format!(
+                "{name}: resulting Project folder differs from expected/\n--- expected\n{:?}\n--- actual\n{:?}",
+                read_tree(&expected_dir),
+                read_tree(&work)
+            ));
+        }
+        let _ = fs::remove_dir_all(&work);
         let want_stdout = normalize(&fs::read(case.join("stdout")).expect("stdout file"));
         let want_exit = fs::read_to_string(case.join("exit")).expect("exit file");
         if stdout != want_stdout {

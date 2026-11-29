@@ -25,6 +25,7 @@ pub mod code {
     pub const NO_PROJECT: &str = "KP0002";
     pub const FORMAT_VERSION: &str = "KP0003";
     pub const SHAPE: &str = "KP0004";
+    pub const CONVERT: &str = "KP0005";
     pub const INVALID_ID: &str = "KP0100";
     pub const UNKNOWN_TYPE: &str = "KP0101";
     pub const UNKNOWN_GROUP: &str = "KP0102";
@@ -47,6 +48,10 @@ pub mod code {
     pub const UNKNOWN_TRIGGER_TABLE: &str = "KP0119";
     pub const UNKNOWN_ENUM: &str = "KP0120";
     pub const UNKNOWN_SEQUENCE: &str = "KP0121";
+    pub const OBJECT_IN_TWO_GROUPS: &str = "KP0122";
+    pub const GROUP_CYCLE: &str = "KP0123";
+    pub const MIXED_STORAGE: &str = "KP0124";
+    pub const GROUP_OBJECT_ID: &str = "KP0125";
     /// Dialect-compatibility warnings; only for a Project's declared Dialects.
     pub const DIALECT_UNSIGNED: &str = "KP0300";
     pub const DIALECT_TIMEZONE: &str = "KP0301";

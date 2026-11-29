@@ -23,7 +23,7 @@ pub fn is_valid_id(id: &str) -> bool {
 }
 
 struct Ctx<'a> {
-    loc: &'a Locator<'a>,
+    loc: &'a Locator,
     /// The Project's declared Dialects (valid names only). Empty: no
     /// dialect-compatibility check runs.
     dialects: Vec<&'a str>,
@@ -108,6 +108,7 @@ pub(crate) fn validate(m: &Manifest, loc: &Locator) -> Vec<Diagnostic> {
     walk_groups(&mut cx, &m.groups, &mut toml_path, &mut group_ids);
 
     check_object_ids_unique(&mut cx, m);
+    check_group_object_ids(&mut cx, m, &group_ids);
     check_other_objects(&mut cx, m, &group_ids);
 
     for (tid, table) in &m.tables {
@@ -176,6 +177,24 @@ fn check_object_ids_unique(cx: &mut Ctx, m: &Manifest) {
             );
         } else {
             first.insert(id, kind);
+        }
+    }
+}
+
+/// `show <id>` and Layouts address Groups and Objects by one Id namespace, so
+/// a Group and an Object may not share an Id.
+fn check_group_object_ids(cx: &mut Ctx, m: &Manifest, group_ids: &HashSet<&str>) {
+    for (id, kind) in m.objects() {
+        if group_ids.contains(id) {
+            cx.error(
+                code::GROUP_OBJECT_ID,
+                format!(
+                    "Id `{id}` is used by both a group and a {}; Ids are unique across Groups and Objects",
+                    kind.as_str()
+                ),
+                &[kind.section(), id],
+                id,
+            );
         }
     }
 }
@@ -817,9 +836,17 @@ fn walk_groups<'a>(
     seen: &mut HashSet<&'a str>,
 ) {
     for (gid, g) in groups {
+        let is_cycle = toml_path.iter().skip(1).step_by(2).any(|a| a == gid);
         toml_path.push(gid);
         cx.check_id(gid, toml_path);
-        if !seen.insert(gid) {
+        if is_cycle {
+            cx.error(
+                code::GROUP_CYCLE,
+                format!("group `{gid}` is nested inside itself; Groups form a strict tree"),
+                toml_path,
+                gid,
+            );
+        } else if !seen.insert(gid) {
             cx.error(
                 code::DUPLICATE_GROUP_ID,
                 format!("group Id `{gid}` is used more than once"),

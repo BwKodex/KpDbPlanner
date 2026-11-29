@@ -12,6 +12,9 @@
       "id": "invoice_audit",
       "kind": "trigger",
       "group": "billing",
+      "group_path": [
+        "billing"
+      ],
       "db_name": "invoice_audit",
       "display_name": "invoice_audit"
     }

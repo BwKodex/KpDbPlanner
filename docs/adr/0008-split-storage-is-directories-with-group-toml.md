@@ -1,0 +1,5 @@
+# Split storage: one directory per Group, `group.toml` marks it, `[order]` keeps order
+
+A Project is either one `kpdb.toml` or split: each Group is a directory named after its Id (nested Groups are subdirectories) holding a `group.toml` with the Group's own attributes and its Objects. File location is membership, so an Object in a `group.toml` carries no `group` key; a `group` key that disagrees, or the same Object Id in two files, is an error. The marker file (rather than "any directory") keeps `layouts/` and other folders from being read as Groups. A Project is split when any top-level directory is a Group; Groups declared in the manifest of a split Project are an error.
+
+A directory tree cannot say in what order Groups and Objects were declared, so converting to split writes an `[order]` table in `kpdb.toml` for exactly the lists a directory walk would get wrong (default: root Objects first, then Groups depth-first, siblings alphabetical). Group and Object Ids share one namespace, because `show` and Layouts address both by Id alone.

@@ -3,6 +3,9 @@
   "kind": "table",
   "id": "customer",
   "group": "sales",
+  "group_path": [
+    "sales"
+  ],
   "db_name": "customer",
   "display_name": "Customer",
   "primary_key": [

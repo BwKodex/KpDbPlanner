@@ -1,5 +1,7 @@
-//! Opening a single-file Project: parse, locate, type-check.
+//! Opening a Project: parse, locate, type-check. A Project is one manifest
+//! file or, when Group directories exist, split storage (see `split`).
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
@@ -33,7 +35,7 @@ impl Opened {
         self.diagnostics.iter().any(Diagnostic::is_error)
     }
 
-    fn failed(d: Diagnostic) -> Self {
+    pub(crate) fn failed(d: Diagnostic) -> Self {
         Opened {
             project: None,
             diagnostics: vec![d],
@@ -41,26 +43,98 @@ impl Opened {
     }
 }
 
-/// Maps TOML key paths to line numbers.
-pub(crate) struct Locator<'a> {
-    src: &'a str,
-    doc: ImDocument<&'a str>,
-    pub file: String,
+/// One parsed file of a Project, kept to map TOML paths to line numbers.
+struct LocFile {
+    name: String,
+    src: String,
+    doc: ImDocument<String>,
 }
 
-impl<'a> Locator<'a> {
-    pub fn line_at(&self, offset: usize) -> u32 {
-        let end = offset.min(self.src.len());
-        self.src.as_bytes()[..end]
-            .iter()
-            .filter(|&&b| b == b'\n')
-            .count() as u32
-            + 1
+/// Maps TOML key paths to (file, line). A single-file Project has one file;
+/// a split Project has the manifest plus one file per Group, and a path in
+/// the merged model is resolved to the file that holds it.
+pub(crate) struct Locator {
+    files: Vec<LocFile>,
+    split: bool,
+    object_file: HashMap<(&'static str, String), usize>,
+    group_file: HashMap<Vec<String>, usize>,
+}
+
+fn line_in(src: &str, offset: usize) -> u32 {
+    let end = offset.min(src.len());
+    src.as_bytes()[..end]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count() as u32
+        + 1
+}
+
+fn syntax_diag(file: &str, src: &str, e: &toml_edit::TomlError) -> Diagnostic {
+    Diagnostic {
+        severity: Severity::Error,
+        code: code::SYNTAX,
+        message: format!("invalid TOML: {}", e.message().trim().replace('\n', "; ")),
+        file: Some(file.into()),
+        line: e.span().map(|s| line_in(src, s.start)),
+        id_path: None,
+    }
+}
+
+pub(crate) fn shape_diag(file: &str, src: &str, e: &toml_edit::de::Error) -> Diagnostic {
+    Diagnostic {
+        severity: Severity::Error,
+        code: code::SHAPE,
+        message: e.message().to_string(),
+        file: Some(file.into()),
+        line: e.span().map(|s| line_in(src, s.start)),
+        id_path: None,
+    }
+}
+
+impl Locator {
+    /// A Locator holding the manifest as its first file.
+    pub fn new(file: &str, src: &str, split: bool) -> Result<Locator, Diagnostic> {
+        let mut loc = Locator {
+            files: Vec::new(),
+            split,
+            object_file: HashMap::new(),
+            group_file: HashMap::new(),
+        };
+        loc.add_file(file, src)?;
+        Ok(loc)
     }
 
-    /// Line of the deepest existing item along `path`.
-    pub fn line_of(&self, path: &[&str]) -> Option<u32> {
-        let mut item = self.doc.as_item();
+    /// Add another file; returns its index.
+    pub fn add_file(&mut self, name: &str, src: &str) -> Result<usize, Diagnostic> {
+        let doc = ImDocument::parse(src.to_string()).map_err(|e| syntax_diag(name, src, &e))?;
+        self.files.push(LocFile {
+            name: name.into(),
+            src: src.into(),
+            doc,
+        });
+        Ok(self.files.len() - 1)
+    }
+
+    pub fn register_object(&mut self, section: &'static str, id: &str, file: usize) {
+        self.object_file.insert((section, id.to_string()), file);
+    }
+
+    pub fn register_group(&mut self, path: Vec<String>, file: usize) {
+        self.group_file.insert(path, file);
+    }
+
+    pub fn manifest_name(&self) -> &str {
+        &self.files[0].name
+    }
+
+    pub fn manifest_doc(&self) -> &ImDocument<String> {
+        &self.files[0].doc
+    }
+
+    /// Line of the deepest existing item along `path` within one file.
+    fn line_in_file(&self, idx: usize, path: &[&str]) -> Option<u32> {
+        let f = &self.files[idx];
+        let mut item = f.doc.as_item();
         let mut span = item.span();
         for seg in path {
             match item.get(seg) {
@@ -73,7 +147,41 @@ impl<'a> Locator<'a> {
                 None => break,
             }
         }
-        span.map(|s| self.line_at(s.start))
+        span.map(|s| line_in(&f.src, s.start))
+    }
+
+    /// The file holding a path of the merged model, and the path inside it.
+    fn resolve<'p>(&self, path: &[&'p str]) -> (usize, Vec<&'p str>) {
+        if !self.split || path.is_empty() {
+            return (0, path.to_vec());
+        }
+        if path[0] == "groups" {
+            let mut chain: Vec<String> = Vec::new();
+            let mut i = 1;
+            while i < path.len() {
+                chain.push(path[i].to_string());
+                i += 1;
+                if i + 1 < path.len() && path[i] == "groups" {
+                    i += 1;
+                } else {
+                    break;
+                }
+            }
+            return match self.group_file.get(&chain) {
+                Some(&idx) => (idx, path[i..].to_vec()),
+                None => (0, path.to_vec()),
+            };
+        }
+        if path.len() >= 2 {
+            if let Some((_, &idx)) = self
+                .object_file
+                .iter()
+                .find(|((s, id), _)| *s == path[0] && id == path[1])
+            {
+                return (idx, path.to_vec());
+            }
+        }
+        (0, path.to_vec())
     }
 
     pub fn diag(
@@ -84,12 +192,26 @@ impl<'a> Locator<'a> {
         toml_path: &[&str],
         id_path: Option<String>,
     ) -> Diagnostic {
+        let (idx, path) = self.resolve(toml_path);
+        self.diag_in(idx, severity, code, message, &path, id_path)
+    }
+
+    /// A Diagnostic located in a known file by a path inside that file.
+    pub fn diag_in(
+        &self,
+        idx: usize,
+        severity: Severity,
+        code: &'static str,
+        message: String,
+        path: &[&str],
+        id_path: Option<String>,
+    ) -> Diagnostic {
         Diagnostic {
             severity,
             code,
             message,
-            file: Some(self.file.clone()),
-            line: self.line_of(toml_path),
+            file: Some(self.files[idx].name.clone()),
+            line: self.line_in_file(idx, path),
             id_path,
         }
     }
@@ -97,10 +219,16 @@ impl<'a> Locator<'a> {
 
 /// Open the Project at `path`: a folder holding `kpdb.toml`, or the file itself.
 pub fn open(path: &Path) -> Opened {
-    let file_path = if path.is_dir() {
-        path.join(MANIFEST_FILE)
+    let (dir, file_path) = if path.is_dir() {
+        (path.to_path_buf(), path.join(MANIFEST_FILE))
     } else {
-        path.to_path_buf()
+        (
+            path.parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(Path::new("."))
+                .to_path_buf(),
+            path.to_path_buf(),
+        )
     };
     let file = file_path
         .file_name()
@@ -119,94 +247,63 @@ pub fn open(path: &Path) -> Opened {
             })
         }
     };
-    open_source(&file, &src)
+    if crate::split::is_split(&dir) {
+        crate::split::open_split(&dir, &file, &src)
+    } else {
+        open_source(&file, &src)
+    }
+}
+
+/// Check `format_version` in the manifest; it gates everything else.
+pub(crate) fn check_format_version(loc: &Locator) -> Option<Diagnostic> {
+    let d = |message: String| {
+        Some(loc.diag_in(
+            0,
+            Severity::Error,
+            code::FORMAT_VERSION,
+            message,
+            &["format_version"],
+            None,
+        ))
+    };
+    match loc
+        .manifest_doc()
+        .get("format_version")
+        .and_then(|v| v.as_integer())
+    {
+        None => d("missing integer `format_version` in the manifest".into()),
+        Some(v) if v > CURRENT_FORMAT_VERSION as i64 => d(format!(
+            "format_version {v} is newer than the supported version {CURRENT_FORMAT_VERSION}; upgrade kpdb"
+        )),
+        Some(v) if v < 1 => d(format!(
+            "format_version {v} is not valid; versions start at 1"
+        )),
+        Some(_) => None,
+    }
 }
 
 pub fn open_source(file: &str, src: &str) -> Opened {
-    let doc = match ImDocument::parse(src) {
-        Ok(d) => d,
-        Err(e) => {
-            let line = e.span().map(|s| line_of_offset(src, s.start));
-            return Opened::failed(Diagnostic {
-                severity: Severity::Error,
-                code: code::SYNTAX,
-                message: format!("invalid TOML: {}", e.message().trim().replace('\n', "; ")),
-                file: Some(file.into()),
-                line,
-                id_path: None,
-            });
-        }
+    let loc = match Locator::new(file, src, false) {
+        Ok(l) => l,
+        Err(d) => return Opened::failed(d),
     };
-    let loc = Locator {
-        src,
-        doc,
-        file: file.to_string(),
-    };
-
-    // The format version gates everything else: refuse before typing the rest.
-    match loc.doc.get("format_version").and_then(|v| v.as_integer()) {
-        None => {
-            return Opened::failed(loc.diag(
-                Severity::Error,
-                code::FORMAT_VERSION,
-                "missing integer `format_version` in the manifest".into(),
-                &["format_version"],
-                None,
-            ))
-        }
-        Some(v) if v > CURRENT_FORMAT_VERSION as i64 => {
-            return Opened::failed(loc.diag(
-                Severity::Error,
-                code::FORMAT_VERSION,
-                format!(
-                    "format_version {v} is newer than the supported version {CURRENT_FORMAT_VERSION}; upgrade kpdb"
-                ),
-                &["format_version"],
-                None,
-            ))
-        }
-        Some(v) if v < 1 => {
-            return Opened::failed(loc.diag(
-                Severity::Error,
-                code::FORMAT_VERSION,
-                format!("format_version {v} is not valid; versions start at 1"),
-                &["format_version"],
-                None,
-            ))
-        }
-        Some(_) => {}
+    if let Some(d) = check_format_version(&loc) {
+        return Opened::failed(d);
     }
-
-    let manifest: Manifest = match toml_edit::de::from_str(src) {
-        Ok(m) => m,
-        Err(e) => {
-            let line = e.span().map(|s| line_of_offset(src, s.start));
-            return Opened::failed(Diagnostic {
-                severity: Severity::Error,
-                code: code::SHAPE,
-                message: e.message().to_string(),
-                file: Some(file.into()),
-                line,
-                id_path: None,
-            });
-        }
-    };
-
-    let diagnostics = validate::validate(&manifest, &loc);
-    Opened {
-        project: Some(Project {
-            manifest,
-            file: file.into(),
-        }),
-        diagnostics,
+    match toml_edit::de::from_str::<Manifest>(src) {
+        Ok(manifest) => finish(manifest, loc, Vec::new()),
+        Err(e) => Opened::failed(shape_diag(file, src, &e)),
     }
 }
 
-fn line_of_offset(src: &str, offset: usize) -> u32 {
-    let end = offset.min(src.len());
-    src.as_bytes()[..end]
-        .iter()
-        .filter(|&&b| b == b'\n')
-        .count() as u32
-        + 1
+/// Validate a loaded manifest and wrap it as an [`Opened`].
+pub(crate) fn finish(manifest: Manifest, loc: Locator, mut diagnostics: Vec<Diagnostic>) -> Opened {
+    diagnostics.extend(validate::validate(&manifest, &loc));
+    Opened {
+        project: Some(Project {
+            manifest,
+            file: loc.manifest_name().to_string(),
+        }),
+        diagnostics,
+    }
 }
