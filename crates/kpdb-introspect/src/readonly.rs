@@ -22,7 +22,11 @@ pub struct Refused {
 
 impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "refused a statement that is not read-only: {}", self.reason)
+        write!(
+            f,
+            "refused a statement that is not read-only: {}",
+            self.reason
+        )
     }
 }
 
