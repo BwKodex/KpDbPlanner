@@ -190,6 +190,7 @@ fn scene(s: &Session, theme: ThemeName) -> Scene {
         nodes,
         label_color: core_theme.label().to_hex(),
         hidden: crate::canvas::hidden_items(&resolved, &names),
+        links: crate::canvas::links(s.project(), &resolved),
     }
 }
 

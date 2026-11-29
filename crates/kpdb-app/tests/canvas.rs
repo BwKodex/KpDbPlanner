@@ -38,7 +38,11 @@ fn scene_nodes_carry_their_anchor_so_the_canvas_can_drag_relative_to_the_parent(
     assert_eq!(t.anchor_x - sub.anchor_x, t.rel_x);
     assert_eq!(t.anchor_y - sub.anchor_y, t.rel_y);
     assert_eq!(sub.anchor_x - g.anchor_x, sub.rel_x);
-    assert_eq!((t.anchor_x, t.anchor_y), (t.x, t.y), "a Table's anchor is its top-left");
+    assert_eq!(
+        (t.anchor_x, t.anchor_y),
+        (t.x, t.y),
+        "a Table's anchor is its top-left"
+    );
     // moving to the same relative spot changes nothing on screen
     app.move_node("t0000", t.rel_x as i64, t.rel_y as i64, false)
         .unwrap();
@@ -69,7 +73,11 @@ fn dragging_a_group_header_moves_all_contents_by_one_layout_entry() {
     assert!(changed <= 2, "x and y of one entry only, got {changed}");
     let after = scene(&app);
     // auto-placed Objects (views, ...) follow the packed bounds; only stored positions are compared
-    for n in before.nodes.iter().filter(|n| n.kind == "group" || n.kind == "table") {
+    for n in before
+        .nodes
+        .iter()
+        .filter(|n| n.kind == "group" || n.kind == "table")
+    {
         let a = node(&after, &n.id);
         let inside = n.id.starts_with("g00") || is_inside(&before, n, "g00");
         let want = if inside { (24.0, 48.0) } else { (0.0, 0.0) };
@@ -120,11 +128,52 @@ fn a_collapsed_group_tile_has_counts_and_a_contents_preview() {
     assert!(g.collapsed);
     assert_eq!(g.table_count, Some(20));
     assert_eq!(g.group_count, Some(4), "direct sub-Groups");
-    assert!(g.object_count.unwrap() >= 20, "all Objects inside, any kind");
+    assert!(
+        g.object_count.unwrap() >= 20,
+        "all Objects inside, any kind"
+    );
     assert!(g.preview.len() == 4, "a handful of names: {:?}", g.preview);
     assert!(g.preview.iter().all(|p| !p.is_empty()));
     // only collapsed Groups carry a preview
     assert!(node(&s, "g01").preview.is_empty());
+}
+
+#[test]
+fn links_come_from_foreign_keys_view_dependencies_and_triggers() {
+    let (app, _dir) = open("links");
+    let s = scene(&app);
+    let kinds: std::collections::BTreeSet<&str> = s.links.iter().map(|l| l.kind.as_str()).collect();
+    assert!(kinds.contains("fk"), "{kinds:?}");
+    assert!(kinds.contains("view"), "{kinds:?}");
+    assert!(kinds.contains("trigger"), "{kinds:?}");
+    let fk = s.links.iter().find(|l| l.kind == "fk").unwrap();
+    // an FK points from the referencing Table to the referenced one
+    let d = app.object_details(&fk.from).unwrap();
+    assert_eq!(d.header.kind, "table");
+    assert!(s
+        .links
+        .iter()
+        .all(|l| s.nodes.iter().any(|n| n.id == l.from) && s.nodes.iter().any(|n| n.id == l.to)));
+    // links to things that are not drawn are left out
+    app.set_hidden(&["g00"], true).unwrap();
+    let s = scene(&app);
+    assert!(s
+        .links
+        .iter()
+        .all(|l| s.nodes.iter().any(|n| n.id == l.from) && s.nodes.iter().any(|n| n.id == l.to)));
+    assert!(s.links.len() < 1000);
+}
+
+#[test]
+fn field_rows_load_for_many_tables_at_once_skipping_unknown_ids() {
+    let (app, _dir) = open("fields");
+    let ids = ["t0000".to_string(), "t0001".to_string(), "nope".to_string()];
+    let rows = app.table_fields(&ids).unwrap();
+    assert_eq!(rows.len(), 2, "unknown Ids are skipped, not fatal");
+    assert_eq!(rows[0].id, "t0000");
+    assert_eq!(rows[0].fields.len(), 6);
+    assert!(rows[0].fields[0].primary_key);
+    assert!(AppCore::new().table_fields(&ids).is_err());
 }
 
 fn is_inside(s: &Scene, n: &SceneNode, group: &str) -> bool {

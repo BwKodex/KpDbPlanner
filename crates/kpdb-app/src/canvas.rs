@@ -28,7 +28,10 @@ pub(crate) fn hidden_items(resolved: &Resolved, names: &HashMap<&str, &str>) -> 
                 NodeKind::Object(k) => k.as_str(),
             }
             .into(),
-            label: names.get(n.id.as_str()).unwrap_or(&n.id.as_str()).to_string(),
+            label: names
+                .get(n.id.as_str())
+                .unwrap_or(&n.id.as_str())
+                .to_string(),
         })
         .collect()
 }
@@ -63,13 +66,48 @@ pub(crate) fn group_stats<'a>(
                     st.groups += 1;
                 }
                 if !n.hidden && st.preview.len() < PREVIEW_LEN {
-                    st.preview
-                        .push(names.get(n.id.as_str()).unwrap_or(&n.id.as_str()).to_string());
+                    st.preview.push(
+                        names
+                            .get(n.id.as_str())
+                            .unwrap_or(&n.id.as_str())
+                            .to_string(),
+                    );
                 }
                 direct = false;
             }
             up = resolved.nodes.get(g).and_then(|p| p.parent.as_deref());
         }
+    }
+    out
+}
+
+/// Relationships between drawn Objects, from foreign keys, view
+/// dependencies and triggers.
+pub(crate) fn links(project: &kpdb_core::project::Project, resolved: &Resolved) -> Vec<SceneLink> {
+    let m = &project.manifest;
+    let drawn = |id: &str| resolved.nodes.get(id).is_some_and(|n| n.visible);
+    let mut out = Vec::new();
+    let mut push = |from: &str, to: &str, kind: &str| {
+        if from != to && drawn(from) && drawn(to) {
+            out.push(SceneLink {
+                from: from.into(),
+                to: to.into(),
+                kind: kind.into(),
+            });
+        }
+    };
+    for (id, t) in &m.tables {
+        for fk in t.foreign_keys.values() {
+            push(id, &fk.references, "fk");
+        }
+    }
+    for (id, v) in &m.views {
+        for dep in &v.depends_on {
+            push(id, dep, "view");
+        }
+    }
+    for (id, t) in &m.triggers {
+        push(id, &t.table, "trigger");
     }
     out
 }
@@ -85,5 +123,34 @@ impl AppCore {
                 .map_err(Self::rejected)?;
             Ok(self.event(s, applied.changed_ids, false))
         })?
+    }
+
+    /// The Field rows of each Table in `ids` that exists (others are
+    /// skipped). The canvas asks for the Tables in view once it is zoomed in
+    /// far enough to draw Fields; it is a cache to drop on every change.
+    pub fn table_fields(&self, ids: &[String]) -> Result<Vec<TableFields>, CommandError> {
+        self.with(|s| {
+            ids.iter()
+                .filter_map(|id| {
+                    let kpdb_core::view::Shown::Table(t) = s.project().show(id)? else {
+                        return None;
+                    };
+                    Some(TableFields {
+                        id: id.clone(),
+                        fields: t
+                            .fields
+                            .iter()
+                            .map(|f| FieldRow {
+                                id: f.id.clone(),
+                                type_label: f.type_label(),
+                                nullable: f.nullable,
+                                identity: f.identity,
+                                primary_key: t.primary_key.contains(&f.id),
+                            })
+                            .collect(),
+                    })
+                })
+                .collect()
+        })
     }
 }

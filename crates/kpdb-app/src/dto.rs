@@ -31,6 +31,8 @@ pub fn typescript_files() -> Vec<(String, String)> {
         ChangeEvent,
         CommandError,
         crate::canvas_dto::HiddenItem,
+        crate::canvas_dto::SceneLink,
+        crate::canvas_dto::TableFields,
     ]
 }
 
@@ -133,6 +135,9 @@ pub struct Scene {
     pub label_color: String,
     /// Groups and Objects the Layout hides, for the unhide list.
     pub hidden: Vec<crate::canvas_dto::HiddenItem>,
+    /// Relationships between drawn Objects (foreign keys, view
+    /// dependencies, triggers). Links to anything not drawn are left out.
+    pub links: Vec<crate::canvas_dto::SceneLink>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]

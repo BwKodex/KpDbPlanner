@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use tauri::{AppHandle, Emitter, State};
 
+use crate::canvas_dto::TableFields;
 use crate::dto::*;
 use crate::AppCore;
 
@@ -82,6 +83,22 @@ fn set_collapsed(
 }
 
 #[tauri::command(async)]
+fn set_hidden(
+    app: AppHandle,
+    core: State<AppCore>,
+    ids: Vec<String>,
+    hidden: bool,
+) -> Reply<ChangeEvent> {
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    broadcast(&app, core.set_hidden(&ids, hidden))
+}
+
+#[tauri::command(async)]
+fn table_fields(core: State<AppCore>, ids: Vec<String>) -> Reply<Vec<TableFields>> {
+    core.table_fields(&ids)
+}
+
+#[tauri::command(async)]
 fn undo(app: AppHandle, core: State<AppCore>) -> Reply<ChangeEvent> {
     broadcast(&app, core.undo())
 }
@@ -125,6 +142,8 @@ pub fn run() {
             diagnostics,
             move_node,
             set_collapsed,
+            set_hidden,
+            table_fields,
             undo,
             redo,
             save,
