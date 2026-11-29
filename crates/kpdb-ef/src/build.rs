@@ -111,6 +111,12 @@ struct EntCfg {
     checks: Vec<SourceCheck>,
     props: BTreeMap<String, PropCfg>,
     rels: Vec<RelCfg>,
+    /// `ToView("name")`
+    view: Option<String>,
+    /// Configuration this import cannot read: the entity is left unmapped.
+    skip: Option<(&'static str, String, u32)>,
+    /// Properties configured as owned or complex types.
+    owned: Vec<(String, u32)>,
 }
 
 /// `HasOne(..)` / `HasMany(..)` and what follows it.
@@ -163,6 +169,9 @@ impl EntCfg {
             checks: Vec::new(),
             props: BTreeMap::new(),
             rels: Vec::new(),
+            view: None,
+            skip: None,
+            owned: Vec::new(),
         }
     }
 
@@ -241,6 +250,24 @@ impl EntCfg {
     }
 }
 
+type OwnProps = BTreeMap<String, (Vec<String>, Vec<Prop>)>;
+
+/// The properties of a class including those of its base classes (base
+/// properties first).
+fn inherited(name: &str, own: &OwnProps, depth: usize) -> Vec<Prop> {
+    let Some((bases, props)) = own.get(name) else {
+        return vec![];
+    };
+    let mut out = Vec::new();
+    if depth < 8 {
+        for b in bases {
+            out.extend(inherited(b, own, depth + 1));
+        }
+    }
+    out.extend(props.iter().cloned());
+    out
+}
+
 /// `T` of an `IEntityTypeConfiguration<T>` base.
 fn config_target(c: &Class) -> Option<String> {
     c.bases
@@ -286,6 +313,7 @@ struct St<'a> {
     ents: Vec<EntCfg>,
     default_schema: Option<String>,
     applied: Vec<String>,
+    sequences: Vec<(SourceObject, Vec<String>)>,
 }
 
 impl St<'_> {
@@ -314,6 +342,44 @@ impl St<'_> {
                 if let Some(Value::Str(s)) = first.args.first() {
                     self.default_schema = Some(s.clone());
                 }
+            }
+            "HasSequence" => {
+                let Some(name) = first.args.first().and_then(Value::as_str) else {
+                    return;
+                };
+                let schema = first.args.get(1).and_then(Value::as_str);
+                let (mut start, mut increment, mut min_value, mut max_value, mut cycle) =
+                    (None, None, None, None, None);
+                for l in &chain.links[1..] {
+                    let n = match l.args.first() {
+                        Some(Value::Int(i)) => Some(*i),
+                        _ => None,
+                    };
+                    match l.name.as_str() {
+                        "StartsAt" => start = n,
+                        "IncrementsBy" => increment = n,
+                        "HasMin" => min_value = n,
+                        "HasMax" => max_value = n,
+                        "IsCyclic" => {
+                            cycle = Some(!matches!(l.args.first(), Some(Value::Bool(false))))
+                        }
+                        _ => {}
+                    }
+                }
+                self.sequences.push((
+                    SourceObject {
+                        name: QualName::new(schema, name),
+                        comment: None,
+                        body: ObjectBody::Sequence {
+                            start,
+                            increment,
+                            min_value,
+                            max_value,
+                            cycle,
+                        },
+                    },
+                    chain.comments.clone(),
+                ));
             }
             "Entity" => {
                 let Some(t) = first.generic.first() else {
@@ -417,6 +483,44 @@ impl St<'_> {
                         Some(n) => Cursor::Prop(n),
                         None => Cursor::Other,
                     };
+                }
+                "ToView" => {
+                    self.ents[i].view = a.first().and_then(Value::as_str).map(String::from);
+                    if let Some(sc) = a.get(1).and_then(Value::as_str) {
+                        self.ents[i].schema = Some(sc.to_string());
+                    }
+                    cur = Cursor::Entity;
+                }
+                "HasBaseType" | "HasDiscriminator" | "UseTphMappingStrategy"
+                | "UseTptMappingStrategy" | "UseTpcMappingStrategy" => {
+                    self.ents[i].skip.get_or_insert((
+                        codes::INHERITANCE,
+                        format!("uses inheritance (`{}`)", l.name),
+                        l.line,
+                    ));
+                    cur = Cursor::Other;
+                }
+                "SplitToTable" => {
+                    self.ents[i].skip.get_or_insert((
+                        codes::TABLE_SPLITTING,
+                        "uses table splitting (`SplitToTable`)".into(),
+                        l.line,
+                    ));
+                    cur = Cursor::Other;
+                }
+                "ToSqlQuery" | "ToFunction" | "ToSql" => {
+                    self.ents[i].skip.get_or_insert((
+                        codes::UNSUPPORTED,
+                        format!("is mapped with `{}`", l.name),
+                        l.line,
+                    ));
+                    cur = Cursor::Other;
+                }
+                "OwnsOne" | "OwnsMany" | "ComplexProperty" | "ComplexCollection" => {
+                    if let Some(n) = members(a).into_iter().next() {
+                        self.ents[i].owned.push((n, l.line));
+                    }
+                    cur = Cursor::Other;
                 }
                 "HasOne" | "HasMany" => {
                     let many = l.name == "HasMany";
@@ -542,11 +646,30 @@ pub fn build(files: &[CsFile]) -> EfRead {
         }
     }
 
+    // Properties of base classes outside the model count as the entity's own
+    // (a mapped superclass); real inheritance is handled where entities are
+    // known.
+    let own: BTreeMap<String, (Vec<String>, Vec<Prop>)> = classes
+        .iter()
+        .map(|(n, c)| {
+            (
+                n.clone(),
+                (
+                    c.bases.iter().map(|b| b.name.clone()).collect(),
+                    c.props.clone(),
+                ),
+            )
+        })
+        .collect();
+    for (n, c) in classes.iter_mut() {
+        c.props = inherited(n, &own, 0);
+    }
     let mut st = St {
         classes: &classes,
         ents: Vec::new(),
         default_schema: None,
         applied: Vec::new(),
+        sequences: Vec::new(),
     };
     // Entity types: DbSet<T> of every context.
     let contexts: Vec<&Class> = classes
@@ -583,11 +706,13 @@ pub fn build(files: &[CsFile]) -> EfRead {
     let St {
         ents,
         default_schema,
+        sequences,
         ..
     } = st;
 
     let ent_names: BTreeSet<String> = ents.iter().map(|e| e.class.clone()).collect();
     let mut built: Vec<Built> = Vec::new();
+    let mut used_enums: BTreeSet<String> = BTreeSet::new();
     for mut e in ents {
         if e.schema.is_none() {
             e.schema = default_schema.clone();
@@ -595,10 +720,11 @@ pub fn build(files: &[CsFile]) -> EfRead {
         let Some(c) = classes.get(&e.class) else {
             continue;
         };
-        let (table, names) = table_of(&e, c, &ent_names);
+        let (table, names) = table_of(&e, c, &ent_names, &enums, &mut used_enums);
         let name = e
-            .table
+            .view
             .clone()
+            .or_else(|| e.table.clone())
             .or_else(|| e.set_name.clone())
             .unwrap_or_else(|| c.name.clone());
         built.push(Built {
@@ -615,12 +741,27 @@ pub fn build(files: &[CsFile]) -> EfRead {
     resolve_foreign_keys(&mut built, &classes, &ent_names, &mut cx);
     let mut model = SourceModel::default();
     for b in built {
+        let body = if b.cfg.view.is_some() {
+            ObjectBody::View(SourceView::default())
+        } else {
+            ObjectBody::Table(b.table)
+        };
         model.objects.push(SourceObject {
             name: b.qual,
             comment: b.comment,
-            body: ObjectBody::Table(b.table),
+            body,
         });
     }
+    for name in &used_enums {
+        model.objects.push(SourceObject {
+            name: QualName::new(None, name),
+            comment: None,
+            body: ObjectBody::Enum {
+                values: enums[name].members.clone(),
+            },
+        });
+    }
+    model.objects.extend(sequences.into_iter().map(|(o, _)| o));
     EfRead {
         read: ReadResult {
             model,
@@ -702,6 +843,8 @@ fn table_of(
     e: &EntCfg,
     c: &Class,
     ents: &BTreeSet<String>,
+    enums: &BTreeMap<String, syntax::EnumDecl>,
+    used_enums: &mut BTreeSet<String>,
 ) -> (SourceTable, BTreeMap<String, String>) {
     let mut t = SourceTable::default();
     let mut names: BTreeMap<String, String> = BTreeMap::new();
@@ -711,9 +854,12 @@ fn table_of(
         if !p.public || p.is_static || !p.mappable || cfg.ignored || is_navigation(p, ents) {
             continue;
         }
-        let Some(col) = column(p, c, cfg) else {
+        let Some(col) = column(p, c, cfg, enums) else {
             continue;
         };
+        if col.ty == "enum" {
+            used_enums.insert(p.ty.name.clone());
+        }
         let cname = column_name(e, p);
         names.insert(p.name.clone(), cname.clone());
         t.columns.insert(cname, col);
@@ -745,9 +891,21 @@ fn table_of(
     (t, names)
 }
 
-fn column(p: &Prop, c: &Class, cfg: &PropCfg) -> Option<SourceColumn> {
-    let (ty, bits, tz) = scalar(&p.ty.name)?;
+fn column(
+    p: &Prop,
+    c: &Class,
+    cfg: &PropCfg,
+    enums: &BTreeMap<String, syntax::EnumDecl>,
+) -> Option<SourceColumn> {
+    let (ty, bits, tz) = match scalar(&p.ty.name) {
+        Some(s) => s,
+        None if enums.contains_key(&p.ty.name) => ("enum", None, None),
+        None => return None,
+    };
     let mut col = SourceColumn::new(ty);
+    if ty == "enum" {
+        col.user_type = Some(QualName::new(None, &p.ty.name));
+    }
     col.bits = bits;
     col.timezone = tz;
     col.nullable = p.ty.nullable || (is_reference_type(ty) && !c.nullable);
