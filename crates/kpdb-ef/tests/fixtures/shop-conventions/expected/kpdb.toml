@@ -1,0 +1,201 @@
+format_version = 1
+name = "shop"
+
+[sources.ef]
+kind = "ef"
+dialect = "postgresql"
+path = "Shop"
+
+[groups.sales]
+display_name = "sales"
+
+[enums.orderstatus]
+db_name = "OrderStatus"
+
+[enums.orderstatus.source]
+source = "ef"
+dialect = "postgresql"
+db_name = "OrderStatus"
+
+[enums.orderstatus.values.draft]
+value = "Draft"
+
+[enums.orderstatus.values.placed]
+value = "Placed"
+
+[enums.orderstatus.values.shipped]
+value = "Shipped"
+
+[sequences.invoice_numbers]
+group = "sales"
+db_name = "invoice_numbers"
+start = 1000
+increment = 1
+
+[sequences.invoice_numbers.source]
+source = "ef"
+dialect = "postgresql"
+schema = "sales"
+db_name = "invoice_numbers"
+
+[tables.customers]
+db_name = "Customers"
+primary_key = ["id"]
+
+[tables.customers.source]
+source = "ef"
+dialect = "postgresql"
+db_name = "Customers"
+
+[tables.customers.fields.id]
+type = "integer"
+bits = 32
+identity = true
+db_name = "Id"
+
+[tables.customers.fields.name]
+type = "string"
+length = 80
+db_name = "Name"
+
+[tables.customers.fields.email]
+type = "string"
+length = 200
+nullable = true
+db_name = "Email"
+
+[tables.customers.fields.registered]
+type = "datetime"
+timezone = false
+db_name = "Registered"
+
+[tables.customers.fields.registered.default]
+expression = "now()"
+
+[tables.customers.indexes.ux_customer_email]
+fields = ["email"]
+unique = true
+db_name = "ux_customer_email"
+
+[tables.orders]
+group = "sales"
+db_name = "orders"
+primary_key = ["id"]
+
+[tables.orders.source]
+source = "ef"
+dialect = "postgresql"
+schema = "sales"
+db_name = "orders"
+
+[tables.orders.fields.id]
+type = "integer"
+bits = 32
+identity = true
+db_name = "Id"
+
+[tables.orders.fields.customerid]
+type = "integer"
+bits = 32
+db_name = "CustomerId"
+
+[tables.orders.fields.status]
+type = "enum"
+enum = "orderstatus"
+db_name = "Status"
+
+[tables.orders.fields.total]
+type = "decimal"
+db_name = "Total"
+
+[tables.orders.fields.total.native]
+postgresql = "numeric(12,2)"
+
+[tables.orders.fields.shippedat]
+type = "datetime"
+timezone = true
+nullable = true
+db_name = "ShippedAt"
+
+[tables.orders.foreign_keys.fk_customerid]
+fields = ["customerid"]
+references = "customers"
+on_delete = "cascade"
+
+[tables.orderlines]
+db_name = "OrderLines"
+primary_key = ["orderid", "lineno"]
+
+[tables.orderlines.source]
+source = "ef"
+dialect = "postgresql"
+db_name = "OrderLines"
+
+[tables.orderlines.fields.orderid]
+type = "integer"
+bits = 32
+db_name = "OrderId"
+
+[tables.orderlines.fields.lineno]
+type = "integer"
+bits = 32
+db_name = "LineNo"
+
+[tables.orderlines.fields.productid]
+type = "uuid"
+db_name = "ProductId"
+
+[tables.orderlines.fields.quantity]
+type = "integer"
+bits = 32
+db_name = "Quantity"
+
+[tables.orderlines.checks.ck_line_qty]
+expression = "quantity > 0"
+db_name = "ck_line_qty"
+
+[tables.orderlines.foreign_keys.fk_orderid]
+fields = ["orderid"]
+references = "orders"
+on_delete = "cascade"
+
+[tables.orderlines.foreign_keys.fk_productid]
+fields = ["productid"]
+references = "product"
+on_delete = "cascade"
+
+[tables.product]
+db_name = "product"
+comment = "Things for sale"
+primary_key = ["sku"]
+
+[tables.product.source]
+source = "ef"
+dialect = "postgresql"
+db_name = "product"
+
+[tables.product.fields.sku]
+type = "uuid"
+db_name = "Sku"
+
+[tables.product.fields.title]
+type = "string"
+length = 120
+db_name = "Title"
+comment = "Display title"
+
+[tables.product.fields.price]
+type = "decimal"
+precision = 10
+scale = 2
+db_name = "Price"
+
+[tables.product.fields.price.default]
+value = 0
+
+[tables.product.fields.active]
+type = "boolean"
+db_name = "Active"
+
+[tables.product.fields.active.default]
+value = true

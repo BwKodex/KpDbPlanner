@@ -18,7 +18,7 @@ use crate::diagnostic::{code, Diagnostic, Severity};
 use crate::model::{
     Enum, Extra, Group, Manifest, ObjectKind, Procedure, Sequence, Table, Trigger, View,
 };
-use crate::project::{check_format_version, finish, shape_diag, Locator, Opened};
+use crate::project::{check_format_version, finish_tagged, shape_diag, Locator, Opened, Tagged};
 
 pub const GROUP_FILE: &str = "group.toml";
 pub const ORDER_KEY: &str = "order";
@@ -45,6 +45,47 @@ struct GroupFile {
     extra: Extra,
 }
 
+/// A Group's own attributes, as written in its `group.toml`.
+#[derive(Clone)]
+pub(crate) struct GroupAttrs {
+    pub display_name: Option<String>,
+    pub comment: Option<String>,
+    pub color: Option<String>,
+    pub extra: Extra,
+}
+
+/// Read one `group.toml`: its Objects (in a Manifest with only those
+/// sections filled) and the Group's attributes.
+pub(crate) fn parse_group_file(src: &str) -> Result<(Manifest, GroupAttrs), toml_edit::de::Error> {
+    let gf: GroupFile = toml_edit::de::from_str(src)?;
+    let own = Manifest {
+        format_version: 0,
+        generator: None,
+        name: None,
+        dialects: Vec::new(),
+        default_layout: None,
+        groups: IndexMap::new(),
+        tables: gf.tables,
+        views: gf.views,
+        procedures: gf.procedures,
+        triggers: gf.triggers,
+        sequences: gf.sequences,
+        enums: gf.enums,
+        targets: Default::default(),
+        sources: IndexMap::new(),
+        extra: IndexMap::new(),
+    };
+    Ok((
+        own,
+        GroupAttrs {
+            display_name: gf.display_name,
+            comment: gf.comment,
+            color: gf.color,
+            extra: gf.extra,
+        },
+    ))
+}
+
 /// The sub-directories of `dir` that are Groups, by name.
 pub fn group_dirs(dir: &Path) -> Vec<String> {
     let Ok(rd) = fs::read_dir(dir) else {
@@ -67,18 +108,19 @@ pub fn is_split(dir: &Path) -> bool {
 }
 
 #[derive(Default)]
-struct Order {
-    groups: Vec<String>,
-    sections: IndexMap<&'static str, Vec<String>>,
+pub(crate) struct Order {
+    pub groups: Vec<String>,
+    pub sections: IndexMap<&'static str, Vec<String>>,
 }
 
 fn read_order(loc: &Locator) -> Order {
+    read_order_item(loc.manifest_doc().get(ORDER_KEY))
+}
+
+/// The `[order]` table of a manifest, if present.
+pub(crate) fn read_order_item(item: Option<&toml_edit::Item>) -> Order {
     let mut order = Order::default();
-    let Some(t) = loc
-        .manifest_doc()
-        .get(ORDER_KEY)
-        .and_then(|i| i.as_table_like())
-    else {
+    let Some(t) = item.and_then(|i| i.as_table_like()) else {
         return order;
     };
     let list = |key: &str| -> Vec<String> {
@@ -132,16 +174,25 @@ pub(crate) fn open_split(dir: &Path, manifest_file: &str, src: &str) -> Opened {
 }
 
 pub(crate) fn open_split_from(root: &dyn FileSource, manifest_file: &str, src: &str) -> Opened {
+    open_split_tagged(root, manifest_file, src).0
+}
+
+pub(crate) fn open_split_tagged(
+    root: &dyn FileSource,
+    manifest_file: &str,
+    src: &str,
+) -> (Opened, Tagged) {
+    let failed = |d| (Opened::failed(d), Vec::new());
     let loc = match Locator::new(manifest_file, src, true) {
         Ok(l) => l,
-        Err(d) => return Opened::failed(d),
+        Err(d) => return failed(d),
     };
     if let Some(d) = check_format_version(&loc) {
-        return Opened::failed(d);
+        return failed(d);
     }
     let mut manifest: Manifest = match toml_edit::de::from_str(src) {
         Ok(m) => m,
-        Err(e) => return Opened::failed(shape_diag(manifest_file, src, &e)),
+        Err(e) => return failed(shape_diag(manifest_file, src, &e)),
     };
     manifest.extra.shift_remove(ORDER_KEY);
     let order = read_order(&loc);
@@ -174,7 +225,7 @@ pub(crate) fn open_split_from(root: &dyn FileSource, manifest_file: &str, src: &
     ld.load_children(&mut manifest, &mut groups, &[]);
     manifest.groups = groups;
     ld.apply_order(&mut manifest);
-    finish(manifest, ld.loc, ld.diags)
+    finish_tagged(manifest, ld.loc, ld.diags)
 }
 
 macro_rules! for_each_kind {

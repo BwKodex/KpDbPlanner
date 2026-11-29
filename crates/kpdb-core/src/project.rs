@@ -9,7 +9,7 @@ use toml_edit::ImDocument;
 
 use crate::diagnostic::{code, Diagnostic, Severity};
 use crate::model::Manifest;
-use crate::validate;
+use crate::validate::{self, Owner};
 
 pub const MANIFEST_FILE: &str = "kpdb.toml";
 /// The newest Format version this build can read.
@@ -283,27 +283,48 @@ pub(crate) fn check_format_version(loc: &Locator) -> Option<Diagnostic> {
 }
 
 pub fn open_source(file: &str, src: &str) -> Opened {
+    open_source_tagged(file, src).0
+}
+
+/// Diagnostics with the check that produced each (see [`Owner`]).
+pub(crate) type Tagged = Vec<(Owner, Diagnostic)>;
+
+pub(crate) fn open_source_tagged(file: &str, src: &str) -> (Opened, Tagged) {
     let loc = match Locator::new(file, src, false) {
         Ok(l) => l,
-        Err(d) => return Opened::failed(d),
+        Err(d) => return (Opened::failed(d), Vec::new()),
     };
     if let Some(d) = check_format_version(&loc) {
-        return Opened::failed(d);
+        return (Opened::failed(d), Vec::new());
     }
     match toml_edit::de::from_str::<Manifest>(src) {
-        Ok(manifest) => finish(manifest, loc, Vec::new()),
-        Err(e) => Opened::failed(shape_diag(file, src, &e)),
+        Ok(manifest) => finish_tagged(manifest, loc, Vec::new()),
+        Err(e) => (Opened::failed(shape_diag(file, src, &e)), Vec::new()),
     }
 }
 
-/// Validate a loaded manifest and wrap it as an [`Opened`].
-pub(crate) fn finish(manifest: Manifest, loc: Locator, mut diagnostics: Vec<Diagnostic>) -> Opened {
-    diagnostics.extend(validate::validate(&manifest, &loc));
-    Opened {
-        project: Some(Project {
-            manifest,
-            file: loc.manifest_name().to_string(),
-        }),
-        diagnostics,
-    }
+/// Validate a loaded manifest and wrap it as an [`Opened`], with each
+/// Diagnostic tagged by the check that produced it.
+pub(crate) fn finish_tagged(
+    manifest: Manifest,
+    loc: Locator,
+    mut diagnostics: Vec<Diagnostic>,
+) -> (Opened, Tagged) {
+    let mut tagged: Tagged = diagnostics
+        .iter()
+        .map(|d| (Owner::Loader, d.clone()))
+        .collect();
+    let validated = validate::validate_tagged(&manifest, &loc);
+    diagnostics.extend(validated.iter().map(|(_, d)| d.clone()));
+    tagged.extend(validated);
+    (
+        Opened {
+            project: Some(Project {
+                manifest,
+                file: loc.manifest_name().to_string(),
+            }),
+            diagnostics,
+        },
+        tagged,
+    )
 }

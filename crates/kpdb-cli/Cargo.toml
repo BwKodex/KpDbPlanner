@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 kpdb-core = { path = "../kpdb-core" }
+kpdb-ef = { path = "../kpdb-ef" }
 kpdb-introspect = { path = "../kpdb-introspect" }
 ctrlc = "3"
 kpdb-sync-django = { path = "../kpdb-sync-django" }

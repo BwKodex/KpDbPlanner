@@ -3,7 +3,7 @@
 use toml_edit::{value, Item, Table};
 
 use super::constraint::{insert_constraint, str_array};
-use super::edit::{diag, insert_table, table_at_mut, unsupported};
+use super::edit::{diag, table_at_mut, unsupported};
 use super::field::set_or_remove;
 use super::{codes, Command, Tx};
 use crate::diagnostic::Diagnostic;
@@ -133,8 +133,8 @@ impl AddForeignKey {
         let table = self.table.as_str();
         let mut changed = Vec::new();
         for (name, f) in new_columns {
-            insert_table(
-                tx.doc_mut(file)?,
+            tx.insert_table(
+                file,
                 &["tables", table, "fields"],
                 &name,
                 f,
@@ -171,7 +171,7 @@ impl Command for EditForeignKey {
             ));
         }
         let t = table_at_mut(
-            tx.doc_mut(&file)?,
+            tx.doc_at(&file, &["tables", &self.table])?,
             &["tables", &self.table, "foreign_keys", &self.id],
         )
         .ok_or_else(|| unsupported(&format!("foreign key `{path}`")))?;

@@ -196,6 +196,7 @@ impl Walk<'_> {
                     unique: false,
                     index: false,
                     line: line(node),
+                    marker: None,
                 },
             );
             explicit_pk.push("id".into());
@@ -341,6 +342,10 @@ impl Walk<'_> {
         );
         let unique = kind == "OneToOneField" || call.kwarg("unique").is_some_and(Py::is_true);
         let index = call.kwarg("db_index").is_some_and(Py::is_true);
+        let marker = (line(*assign)..=assign.end_position().row as u32 + 1)
+            .find_map(|l| marker_after(src, l, 0))
+            .and_then(|m| m.split_once('.').map(|(_, f)| f.to_string()))
+            .filter(|f| valid_id(f));
         Some((
             Col {
                 attr,
@@ -350,6 +355,7 @@ impl Walk<'_> {
                 unique,
                 index,
                 line: line(*assign),
+                marker,
             },
             pk,
         ))

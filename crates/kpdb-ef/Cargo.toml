@@ -1,0 +1,11 @@
+[package]
+name = "kpdb-ef"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+kpdb-core = { path = "../kpdb-core" }
+indexmap = { version = "2", features = ["serde"] }
+tree-sitter = "0.25"
+tree-sitter-c-sharp = "0.23"

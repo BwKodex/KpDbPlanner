@@ -27,8 +27,11 @@ impl Command for BulkEditFields {
             {
                 return Err(no_field(table, field));
             }
-            let t = table_at_mut(tx.doc_mut(&file)?, &field_path(table, field))
-                .ok_or_else(|| unsupported(&format!("Field `{table}.{field}`")))?;
+            let t = table_at_mut(
+                tx.doc_at(&file, &field_path(table, field))?,
+                &field_path(table, field),
+            )
+            .ok_or_else(|| unsupported(&format!("Field `{table}.{field}`")))?;
             for e in &self.edits {
                 let (k, v) = e.key_and_value();
                 set_or_remove(t, k, v);

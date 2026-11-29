@@ -1,0 +1,9 @@
+[package]
+name = "kpdb-bench"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Synthetic large Projects and the core performance gates (dev tooling, not shipped)."
+
+[dependencies]
+kpdb-core = { path = "../kpdb-core" }

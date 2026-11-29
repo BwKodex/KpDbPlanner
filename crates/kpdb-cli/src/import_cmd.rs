@@ -82,6 +82,15 @@ pub struct ImportArgs {
     /// asking (required with `--json`, which never asks).
     #[arg(long, requires = "run_sqlmigrate")]
     pub confirm_run_code: bool,
+    /// EF sources only: import the SQL script of `dotnet ef migrations
+    /// script` instead of reading the C# code. This builds and RUNS the
+    /// project; a warning is shown and confirmation is required.
+    #[arg(long)]
+    pub run_ef_tools: bool,
+    /// Confirm running the project's code for `--run-ef-tools` without a
+    /// prompt (`--yes` does not).
+    #[arg(long, requires = "run_ef_tools")]
+    pub confirm_run_project_code: bool,
     #[command(flatten)]
     pub common: Common,
 }
@@ -103,6 +112,9 @@ fn make_plan(
         .sources
         .get(&args.source)
         .map(|s| s.kind.as_str());
+    if kind == Some(kpdb_ef::KIND) || args.run_ef_tools {
+        return crate::ef_import::plan(session, args, decisions);
+    }
     if kind != Some("django") {
         if args.run_sqlmigrate {
             return Err(vec![Diagnostic {

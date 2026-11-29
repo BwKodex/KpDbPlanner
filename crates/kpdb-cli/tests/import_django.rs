@@ -163,3 +163,18 @@ mod sqlmigrate {
         assert!(err.contains("runs project code") || out.contains("runs project code"));
     }
 }
+
+#[test]
+fn field_markers_give_the_field_ids_on_import() {
+    let dir = project();
+    fs::write(
+        dir.join("web/shop/models.py"),
+        "from django.db import models\n\n\nclass Item(models.Model):  # kpdb:thing\n    name = models.CharField(max_length=10, db_column=\"label\")  # kpdb:thing.title\n",
+    )
+    .unwrap();
+    let (out, _, code) = run(&dir, &["import", "web", "--yes"], "");
+    assert_eq!(code, 0, "{out}");
+    let m = fs::read_to_string(dir.join("kpdb.toml")).unwrap();
+    assert!(m.contains("[tables.thing.fields.title]"), "{m}");
+    assert!(!m.contains("fields.label"), "{m}");
+}

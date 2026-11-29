@@ -6,7 +6,7 @@ use indexmap::IndexMap;
 use toml_edit::{value, DocumentMut, Table, Value};
 
 use super::delete::delete_objects;
-use super::edit::{diag, insert_table, table_at_mut, unsupported};
+use super::edit::{diag, table_at_mut, unsupported};
 use super::field::set_or_remove;
 use super::layout::rebase_layouts;
 use super::move_object::move_object;
@@ -105,17 +105,9 @@ pub struct AddGroup {
 
 impl Command for AddGroup {
     fn apply(&self, tx: &mut Tx<'_>) -> Result<Vec<String>, Diagnostic> {
-        let m = &tx.project().manifest;
-        let mut taken = m
-            .objects()
-            .iter()
-            .map(|(i, _)| i.to_string())
-            .collect::<Vec<_>>();
-        for (gid, g) in &m.groups {
-            taken.push(gid.clone());
-            subtree_ids(g, &mut taken);
-        }
-        if taken.contains(&self.id) {
+        let taken =
+            crate::validate::is_object(&tx.project().manifest, &self.id) || tx.has_group(&self.id);
+        if taken {
             return Err(diag(
                 codes::ALREADY_EXISTS,
                 format!("an Object or Group with Id `{}` already exists", self.id),
@@ -146,7 +138,7 @@ impl Command for AddGroup {
         } else {
             let manifest = tx.manifest_file().to_string();
             let parent = children_path(&parent_chain);
-            insert_table(tx.doc_mut(&manifest)?, &parent, &self.id, body, &[&parent])?;
+            tx.insert_table(&manifest, &parent, &self.id, body, &[&parent])?;
         }
         tx.check_reserved(&self.id);
         Ok(vec![self.id.clone()])
@@ -164,11 +156,11 @@ impl Command for EditGroup {
     fn apply(&self, tx: &mut Tx<'_>) -> Result<Vec<String>, Diagnostic> {
         let ch = group_chain(tx, &self.id)?;
         let t = if tx.is_split() {
-            let doc = tx.doc_mut(&format!("{}/{GROUP_FILE}", dir_of(&ch)))?;
+            let doc = tx.doc_at(&format!("{}/{GROUP_FILE}", dir_of(&ch)), &[])?;
             Some(doc.as_table_mut())
         } else {
             let manifest = tx.manifest_file().to_string();
-            table_at_mut(tx.doc_mut(&manifest)?, &toml_path(&ch))
+            table_at_mut(tx.doc_at(&manifest, &toml_path(&ch))?, &toml_path(&ch))
         };
         let t = t.ok_or_else(|| unsupported(&format!("Group `{}`", self.id)))?;
         for e in &self.edits {
@@ -214,18 +206,7 @@ impl Command for DeleteGroup {
                 g = &node.groups;
             }
         }
-        let m = &tx.project().manifest;
-        let objects_in = |ids: &[String]| -> Vec<String> {
-            m.objects()
-                .into_iter()
-                .filter(|(id, _)| {
-                    super::object::locate(m, id)
-                        .and_then(|(_, g)| g)
-                        .is_some_and(|g| ids.contains(&g))
-                })
-                .map(|(id, _)| id.to_string())
-                .collect()
-        };
+        let objects_in = |ids: &[String]| tx.objects_in_groups(ids);
         let mut changed = vec![self.id.clone()];
         match self.contents {
             GroupContents::MoveToParent => {
@@ -250,15 +231,10 @@ impl Command for DeleteGroup {
                     } else {
                         let manifest = tx.manifest_file().to_string();
                         let from_parent = children_path(&ch);
-                        let tree = take_tree(tx.doc_mut(&manifest)?, &from_parent, child)?;
+                        let tree =
+                            take_tree(tx.doc_at(&manifest, &from_parent)?, &from_parent, child)?;
                         let to_parent = children_path(&parent);
-                        put_tree(
-                            tx.doc_mut(&manifest)?,
-                            &to_parent,
-                            child,
-                            tree,
-                            &[&to_parent],
-                        )?;
+                        put_tree(tx, &manifest, &to_parent, child, tree, &[&to_parent])?;
                     }
                     let active = tx.active_layout().map(String::from);
                     rebase_layouts(tx, child, parent_id.as_deref(), active.as_deref())?;
@@ -280,7 +256,7 @@ impl Command for DeleteGroup {
         } else {
             let manifest = tx.manifest_file().to_string();
             let from = children_path(&parent);
-            let t = table_at_mut(tx.doc_mut(&manifest)?, &from)
+            let t = table_at_mut(tx.doc_at(&manifest, &from)?, &from)
                 .ok_or_else(|| unsupported(&format!("Group `{}`", self.id)))?;
             t.remove(&self.id);
         }

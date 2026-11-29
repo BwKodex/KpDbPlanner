@@ -9,6 +9,7 @@ pub mod convert;
 pub mod diagnostic;
 pub mod export;
 pub mod import;
+mod index;
 pub mod layout;
 pub mod lifecycle;
 pub mod merge;
@@ -18,6 +19,7 @@ pub mod plan;
 pub mod project;
 pub mod schema;
 pub mod split;
+pub mod sync;
 mod validate;
 pub mod view;
 

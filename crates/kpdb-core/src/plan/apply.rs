@@ -149,7 +149,7 @@ impl Command for ApplyPlan<'_> {
             changed.push(o.id.clone());
         }
         for (file, chunk) in chunks {
-            let doc = tx.doc_mut(&file)?;
+            let doc = tx.doc_at_end(&file)?;
             let mut text = doc.to_string();
             if !text.is_empty() && !text.ends_with('\n') {
                 text.push('\n');
@@ -163,13 +163,15 @@ impl Command for ApplyPlan<'_> {
         }
 
         // The Baseline, replacing any earlier one of this Source.
-        let path = crate::baseline::path_for(&plan.source);
-        let doc = tx.doc_mut_or_new(&path, "")?;
-        *doc = plan
-            .baseline
-            .to_toml()
-            .parse::<DocumentMut>()
-            .map_err(|e| rejected(format!("cannot write Baseline: {e}")))?;
+        if plan.write_baseline {
+            let path = crate::baseline::path_for(&plan.source);
+            let doc = tx.doc_mut_or_new(&path, "")?;
+            *doc = plan
+                .baseline
+                .to_toml()
+                .parse::<DocumentMut>()
+                .map_err(|e| rejected(format!("cannot write Baseline: {e}")))?;
+        }
         Ok(changed)
     }
 }

@@ -5,7 +5,7 @@
 //! that never block. Unknown keys are warnings; `x-` keys are reserved and
 //! never reported.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use crate::diagnostic::{code, Diagnostic, Severity};
 use crate::model::{
@@ -22,8 +22,34 @@ pub fn is_valid_id(id: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
 }
 
+/// Turns a TOML key path into a located Diagnostic. The full-Project
+/// [`Locator`] does it at open; the incremental path uses a per-chunk one.
+pub(crate) trait Locate {
+    fn diag(
+        &self,
+        severity: Severity,
+        code: &'static str,
+        message: String,
+        toml_path: &[&str],
+        id_path: Option<String>,
+    ) -> Diagnostic;
+}
+
+impl Locate for Locator {
+    fn diag(
+        &self,
+        severity: Severity,
+        code: &'static str,
+        message: String,
+        toml_path: &[&str],
+        id_path: Option<String>,
+    ) -> Diagnostic {
+        Locator::diag(self, severity, code, message, toml_path, id_path)
+    }
+}
+
 struct Ctx<'a> {
-    loc: &'a Locator,
+    loc: &'a dyn Locate,
     /// The Project's declared Dialects (valid names only). Empty: no
     /// dialect-compatibility check runs.
     dialects: Vec<&'a str>,
@@ -83,21 +109,49 @@ fn path_with<'a>(base: &[&'a str], key: &'a str) -> Vec<&'a str> {
     p
 }
 
-pub(crate) fn validate(m: &Manifest, loc: &Locator) -> Vec<Diagnostic> {
-    let mut cx = Ctx {
+/// The Project's declared Dialects (valid names only).
+fn valid_dialects(m: &Manifest) -> Vec<&str> {
+    m.dialects
+        .iter()
+        .map(String::as_str)
+        .filter(|d| DIALECTS.contains(d))
+        .collect()
+}
+
+fn ctx<'a>(m: &'a Manifest, loc: &'a dyn Locate) -> Ctx<'a> {
+    Ctx {
         loc,
-        dialects: Vec::new(),
+        dialects: valid_dialects(m),
         out: Vec::new(),
-    };
+    }
+}
+
+/// Whether `id` names an Object of any kind.
+pub(crate) fn is_object(m: &Manifest, id: &str) -> bool {
+    ObjectKind::ALL.into_iter().any(|k| has_kind(m, k, id))
+}
+
+pub(crate) fn has_kind(m: &Manifest, kind: ObjectKind, id: &str) -> bool {
+    match kind {
+        ObjectKind::Table => m.tables.contains_key(id),
+        ObjectKind::View => m.views.contains_key(id),
+        ObjectKind::Procedure => m.procedures.contains_key(id),
+        ObjectKind::Trigger => m.triggers.contains_key(id),
+        ObjectKind::Sequence => m.sequences.contains_key(id),
+        ObjectKind::Enum => m.enums.contains_key(id),
+    }
+}
+
+/// Root-level checks: unknown keys and the declared Dialects.
+pub(crate) fn validate_root(m: &Manifest, loc: &dyn Locate) -> Vec<Diagnostic> {
+    let mut cx = ctx(m, loc);
     cx.unknown_keys(&m.extra, &[], "");
     cx.unknown_keys(&m.targets.extra, &["targets"], "");
     if let Some(d) = &m.targets.django {
         cx.unknown_keys(&d.extra, &["targets", "django"], "");
     }
     for d in &m.dialects {
-        if DIALECTS.contains(&d.as_str()) {
-            cx.dialects.push(d);
-        } else {
+        if !DIALECTS.contains(&d.as_str()) {
             cx.error(
                 code::INVALID_DIALECT,
                 format!("`{d}` is not a Dialect (one of {})", DIALECTS.join(", ")),
@@ -106,40 +160,366 @@ pub(crate) fn validate(m: &Manifest, loc: &Locator) -> Vec<Diagnostic> {
             );
         }
     }
+    cx.out
+}
 
-    let mut group_ids = HashSet::new();
+/// Checks of the Group tree; also returns every Group Id.
+pub(crate) fn validate_groups(
+    m: &Manifest,
+    loc: &dyn Locate,
+) -> (Vec<Diagnostic>, HashSet<String>) {
+    let mut cx = ctx(m, loc);
+    let mut ids = HashSet::new();
     let mut toml_path = vec!["groups"];
-    walk_groups(&mut cx, &m.groups, &mut toml_path, &mut group_ids);
+    walk_groups(&mut cx, &m.groups, &mut toml_path, &mut ids);
+    (cx.out, ids.into_iter().map(String::from).collect())
+}
 
-    check_object_ids_unique(&mut cx, m);
-    check_group_object_ids(&mut cx, m, &group_ids);
-    check_other_objects(&mut cx, m, &group_ids);
-
-    for (tid, table) in &m.tables {
-        let t = ["tables", tid.as_str()];
-        check_object_head(
-            &mut cx,
-            ObjectKind::Table,
-            tid,
-            table.group.as_deref(),
-            &group_ids,
+/// Object Ids share one namespace across kinds; the later definition (in kind
+/// order) is the one reported. `kind` is the definition being checked.
+pub(crate) fn validate_id_unique(
+    m: &Manifest,
+    loc: &dyn Locate,
+    kind: ObjectKind,
+    id: &str,
+) -> Vec<Diagnostic> {
+    let mut cx = ctx(m, loc);
+    let earlier = ObjectKind::ALL
+        .into_iter()
+        .take_while(|k| *k != kind)
+        .find(|k| has_kind(m, *k, id));
+    if let Some(earlier) = earlier {
+        cx.error(
+            code::DUPLICATE_OBJECT_ID,
+            format!(
+                "Id `{id}` is already used by a {}; Object Ids are unique across the whole Project",
+                earlier.as_str()
+            ),
+            &[kind.section(), id],
+            id,
         );
-        check_field_list(
-            &mut cx,
-            table,
-            &table.primary_key,
-            "primary key",
-            &["tables", tid, "primary_key"],
-            tid,
-        );
-        cx.unknown_keys(&table.extra, &t, tid);
-
-        for (fid, field) in &table.fields {
-            check_field(&mut cx, m, tid, table, fid, field);
-        }
-        check_constraints(&mut cx, m, tid, table);
     }
     cx.out
+}
+
+/// `show <id>` and Layouts address Groups and Objects by one Id namespace, so
+/// a Group and an Object may not share an Id.
+pub(crate) fn validate_group_clash(
+    m: &Manifest,
+    loc: &dyn Locate,
+    group_ids: &HashSet<String>,
+    kind: ObjectKind,
+    id: &str,
+) -> Vec<Diagnostic> {
+    let mut cx = ctx(m, loc);
+    if group_ids.contains(id) {
+        cx.error(
+            code::GROUP_OBJECT_ID,
+            format!(
+                "Id `{id}` is used by both a group and a {}; Ids are unique across Groups and Objects",
+                kind.as_str()
+            ),
+            &[kind.section(), id],
+            id,
+        );
+    }
+    cx.out
+}
+
+/// Everything about one Object that does not involve another Object's own
+/// checks: its head, attributes, Fields and constraints. References to
+/// other Objects are looked up in `m`.
+pub(crate) fn validate_object(
+    m: &Manifest,
+    loc: &dyn Locate,
+    group_ids: &HashSet<String>,
+    kind: ObjectKind,
+    id: &str,
+) -> Vec<Diagnostic> {
+    let mut cx = ctx(m, loc);
+    match kind {
+        ObjectKind::Table => {
+            if let Some(table) = m.tables.get(id) {
+                check_table(&mut cx, m, group_ids, id, table);
+            }
+        }
+        ObjectKind::View => {
+            if let Some(v) = m.views.get(id) {
+                check_view(&mut cx, m, group_ids, id, v);
+            }
+        }
+        ObjectKind::Procedure => {
+            if let Some(p) = m.procedures.get(id) {
+                check_object_head(&mut cx, kind, id, p.group.as_deref(), group_ids);
+                cx.unknown_keys(&p.extra, &["procedures", id], id);
+            }
+        }
+        ObjectKind::Trigger => {
+            if let Some(t) = m.triggers.get(id) {
+                check_trigger(&mut cx, m, group_ids, id, t);
+            }
+        }
+        ObjectKind::Sequence => {
+            if let Some(s) = m.sequences.get(id) {
+                check_sequence(&mut cx, group_ids, id, s);
+            }
+        }
+        ObjectKind::Enum => {
+            if let Some(e) = m.enums.get(id) {
+                check_enum(&mut cx, group_ids, id, e);
+            }
+        }
+    }
+    cx.out
+}
+
+/// Whose checks a Diagnostic came from. Incremental validation recomputes
+/// the diagnostics of an owner whenever something it depends on changes.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) enum Owner {
+    /// Reported while loading split storage, before validation.
+    Loader,
+    Root,
+    Groups,
+    IdUnique(ObjectKind, String),
+    GroupClash(ObjectKind, String),
+    Object(ObjectKind, String),
+}
+
+impl Owner {
+    /// Where the owner's diagnostics sit in a full validation's output:
+    /// (phase, kind rank, position in file order).
+    pub fn order_key(&self, m: &Manifest) -> (u8, u8, usize) {
+        let rank = |k: ObjectKind| ObjectKind::ALL.iter().position(|x| *x == k).unwrap_or(0) as u8;
+        let pos = |k, id: &str| crate::index::position(m, k, id);
+        match self {
+            Owner::Loader => (0, 0, 0),
+            Owner::Root => (1, 0, 0),
+            Owner::Groups => (2, 0, 0),
+            Owner::IdUnique(k, id) => (3, rank(*k), pos(*k, id)),
+            Owner::GroupClash(k, id) => (4, rank(*k), pos(*k, id)),
+            // Tables are validated after every other kind
+            Owner::Object(k, id) => (5, (rank(*k) + 5) % 6, pos(*k, id)),
+        }
+    }
+
+    /// Recompute this owner's diagnostics.
+    pub fn validate(
+        &self,
+        m: &Manifest,
+        loc: &dyn Locate,
+        group_ids: &HashSet<String>,
+    ) -> Vec<Diagnostic> {
+        match self {
+            Owner::Loader => Vec::new(),
+            Owner::Root => validate_root(m, loc),
+            Owner::Groups => validate_groups(m, loc).0,
+            Owner::IdUnique(k, id) => validate_id_unique(m, loc, *k, id),
+            Owner::GroupClash(k, id) => validate_group_clash(m, loc, group_ids, *k, id),
+            Owner::Object(k, id) => validate_object(m, loc, group_ids, *k, id),
+        }
+    }
+}
+
+/// Validate a whole Project, in a stable order: root, Groups, Id checks,
+/// then the Objects kind by kind (Tables last). Each Diagnostic comes with
+/// the owner that produced it.
+pub(crate) fn validate_tagged(m: &Manifest, loc: &Locator) -> Vec<(Owner, Diagnostic)> {
+    let mut out: Vec<(Owner, Diagnostic)> = Vec::new();
+    let mut push = |owner: Owner, ds: Vec<Diagnostic>| {
+        out.extend(ds.into_iter().map(|d| (owner.clone(), d)));
+    };
+    push(Owner::Root, validate_root(m, loc));
+    let (g, group_ids) = validate_groups(m, loc);
+    push(Owner::Groups, g);
+    for (id, kind) in m.objects() {
+        push(
+            Owner::IdUnique(kind, id.to_string()),
+            validate_id_unique(m, loc, kind, id),
+        );
+    }
+    for (id, kind) in m.objects() {
+        push(
+            Owner::GroupClash(kind, id.to_string()),
+            validate_group_clash(m, loc, &group_ids, kind, id),
+        );
+    }
+    for kind in ObjectKind::ALL {
+        if kind == ObjectKind::Table {
+            continue;
+        }
+        for id in m.ids(kind) {
+            push(
+                Owner::Object(kind, id.to_string()),
+                validate_object(m, loc, &group_ids, kind, id),
+            );
+        }
+    }
+    for id in m.ids(ObjectKind::Table) {
+        push(
+            Owner::Object(ObjectKind::Table, id.to_string()),
+            validate_object(m, loc, &group_ids, ObjectKind::Table, id),
+        );
+    }
+    out
+}
+
+fn check_table(cx: &mut Ctx, m: &Manifest, group_ids: &HashSet<String>, tid: &str, table: &Table) {
+    check_object_head(
+        cx,
+        ObjectKind::Table,
+        tid,
+        table.group.as_deref(),
+        group_ids,
+    );
+    check_field_list(
+        cx,
+        table,
+        &table.primary_key,
+        "primary key",
+        &["tables", tid, "primary_key"],
+        tid,
+    );
+    cx.unknown_keys(&table.extra, &["tables", tid], tid);
+    for (fid, field) in &table.fields {
+        check_field(cx, m, tid, table, fid, field);
+    }
+    check_constraints(cx, m, tid, table);
+}
+
+fn check_view(
+    cx: &mut Ctx,
+    m: &Manifest,
+    group_ids: &HashSet<String>,
+    id: &str,
+    v: &crate::model::View,
+) {
+    check_object_head(cx, ObjectKind::View, id, v.group.as_deref(), group_ids);
+    for dep in &v.depends_on {
+        if dep == id || !is_object(m, dep) {
+            let why = if dep == id {
+                "a view cannot depend on itself"
+            } else {
+                "it is not an Object"
+            };
+            cx.error(
+                code::UNKNOWN_VIEW_DEPENDENCY,
+                format!("view `{id}` depends on `{dep}`: {why}"),
+                &["views", id, "depends_on"],
+                id,
+            );
+        }
+    }
+    cx.unknown_keys(&v.extra, &["views", id], id);
+}
+
+fn check_trigger(
+    cx: &mut Ctx,
+    m: &Manifest,
+    group_ids: &HashSet<String>,
+    id: &str,
+    t: &crate::model::Trigger,
+) {
+    check_object_head(cx, ObjectKind::Trigger, id, t.group.as_deref(), group_ids);
+    if !m.tables.contains_key(&t.table) {
+        cx.error(
+            code::UNKNOWN_TRIGGER_TABLE,
+            format!(
+                "trigger `{id}` is on table `{}`, which does not exist",
+                t.table
+            ),
+            &["triggers", id, "table"],
+            id,
+        );
+    }
+    if let Some(timing) = t
+        .timing
+        .as_ref()
+        .filter(|x| !TRIGGER_TIMINGS.contains(&x.as_str()))
+    {
+        cx.error(
+            code::INVALID_ATTRIBUTE,
+            format!(
+                "`{timing}` is not a trigger timing (one of {})",
+                TRIGGER_TIMINGS.join(", ")
+            ),
+            &["triggers", id, "timing"],
+            id,
+        );
+    }
+    let mut seen = HashSet::new();
+    for e in &t.events {
+        let msg = if !TRIGGER_EVENTS.contains(&e.as_str()) {
+            Some(format!(
+                "`{e}` is not a trigger event (one of {})",
+                TRIGGER_EVENTS.join(", ")
+            ))
+        } else if !seen.insert(e) {
+            Some(format!("trigger event `{e}` is listed more than once"))
+        } else {
+            None
+        };
+        if let Some(msg) = msg {
+            cx.error(
+                code::INVALID_ATTRIBUTE,
+                msg,
+                &["triggers", id, "events"],
+                id,
+            );
+        }
+    }
+    cx.unknown_keys(&t.extra, &["triggers", id], id);
+}
+
+fn check_sequence(cx: &mut Ctx, group_ids: &HashSet<String>, id: &str, s: &crate::model::Sequence) {
+    check_object_head(cx, ObjectKind::Sequence, id, s.group.as_deref(), group_ids);
+    if s.increment == Some(0) {
+        cx.error(
+            code::INVALID_ATTRIBUTE,
+            "`increment` cannot be 0".into(),
+            &["sequences", id, "increment"],
+            id,
+        );
+    }
+    if let (Some(lo), Some(hi)) = (s.min_value, s.max_value) {
+        if lo > hi {
+            cx.error(
+                code::INVALID_ATTRIBUTE,
+                format!("`min_value` ({lo}) cannot exceed `max_value` ({hi})"),
+                &["sequences", id, "min_value"],
+                id,
+            );
+        }
+    }
+    cx.unknown_keys(&s.extra, &["sequences", id], id);
+}
+
+fn check_enum(cx: &mut Ctx, group_ids: &HashSet<String>, id: &str, e: &crate::model::Enum) {
+    check_object_head(cx, ObjectKind::Enum, id, e.group.as_deref(), group_ids);
+    cx.unknown_keys(&e.extra, &["enums", id], id);
+    if e.values.is_empty() {
+        cx.error(
+            code::INVALID_ATTRIBUTE,
+            format!("enum `{id}` has no values"),
+            &["enums", id],
+            id,
+        );
+    }
+    let mut stored = HashSet::new();
+    for (vid, v) in &e.values {
+        let path = format!("{id}.{vid}");
+        cx.check_id(vid, &["enums", id, "values", vid]);
+        let db_value = v.value.as_deref().unwrap_or(vid);
+        if !stored.insert(db_value) {
+            cx.error(
+                code::INVALID_ATTRIBUTE,
+                format!("enum `{id}` stores `{db_value}` for more than one value"),
+                &["enums", id, "values", vid],
+                &path,
+            );
+        }
+        cx.unknown_keys(&v.extra, &["enums", id, "values", vid], &path);
+    }
 }
 
 /// What every Object kind shares: a valid Id and an existing Group.
@@ -148,10 +528,10 @@ fn check_object_head(
     kind: ObjectKind,
     id: &str,
     group: Option<&str>,
-    group_ids: &HashSet<&str>,
+    group_ids: &HashSet<String>,
 ) {
     cx.check_id(id, &[kind.section(), id]);
-    if let Some(g) = group.filter(|g| !group_ids.contains(g)) {
+    if let Some(g) = group.filter(|g| !group_ids.contains(*g)) {
         cx.error(
             code::UNKNOWN_GROUP,
             format!(
@@ -161,172 +541,6 @@ fn check_object_head(
             &[kind.section(), id, "group"],
             id,
         );
-    }
-}
-
-/// Object Ids share one namespace across kinds; the later definition (in kind
-/// order, then file order) is the one reported.
-fn check_object_ids_unique(cx: &mut Ctx, m: &Manifest) {
-    let mut first: HashMap<&str, ObjectKind> = HashMap::new();
-    for (id, kind) in m.objects() {
-        if let Some(earlier) = first.get(id) {
-            cx.error(
-                code::DUPLICATE_OBJECT_ID,
-                format!(
-                    "Id `{id}` is already used by a {}; Object Ids are unique across the whole Project",
-                    earlier.as_str()
-                ),
-                &[kind.section(), id],
-                id,
-            );
-        } else {
-            first.insert(id, kind);
-        }
-    }
-}
-
-/// `show <id>` and Layouts address Groups and Objects by one Id namespace, so
-/// a Group and an Object may not share an Id.
-fn check_group_object_ids(cx: &mut Ctx, m: &Manifest, group_ids: &HashSet<&str>) {
-    for (id, kind) in m.objects() {
-        if group_ids.contains(id) {
-            cx.error(
-                code::GROUP_OBJECT_ID,
-                format!(
-                    "Id `{id}` is used by both a group and a {}; Ids are unique across Groups and Objects",
-                    kind.as_str()
-                ),
-                &[kind.section(), id],
-                id,
-            );
-        }
-    }
-}
-
-fn check_other_objects(cx: &mut Ctx, m: &Manifest, group_ids: &HashSet<&str>) {
-    for (id, v) in &m.views {
-        check_object_head(cx, ObjectKind::View, id, v.group.as_deref(), group_ids);
-        for dep in &v.depends_on {
-            let known = dep != id && m.objects().iter().any(|(oid, _)| oid == dep);
-            if !known {
-                let why = if dep == id {
-                    "a view cannot depend on itself"
-                } else {
-                    "it is not an Object"
-                };
-                cx.error(
-                    code::UNKNOWN_VIEW_DEPENDENCY,
-                    format!("view `{id}` depends on `{dep}`: {why}"),
-                    &["views", id, "depends_on"],
-                    id,
-                );
-            }
-        }
-        cx.unknown_keys(&v.extra, &["views", id], id);
-    }
-    for (id, p) in &m.procedures {
-        check_object_head(cx, ObjectKind::Procedure, id, p.group.as_deref(), group_ids);
-        cx.unknown_keys(&p.extra, &["procedures", id], id);
-    }
-    for (id, t) in &m.triggers {
-        check_object_head(cx, ObjectKind::Trigger, id, t.group.as_deref(), group_ids);
-        if !m.tables.contains_key(&t.table) {
-            cx.error(
-                code::UNKNOWN_TRIGGER_TABLE,
-                format!(
-                    "trigger `{id}` is on table `{}`, which does not exist",
-                    t.table
-                ),
-                &["triggers", id, "table"],
-                id,
-            );
-        }
-        if let Some(timing) = t
-            .timing
-            .as_ref()
-            .filter(|x| !TRIGGER_TIMINGS.contains(&x.as_str()))
-        {
-            cx.error(
-                code::INVALID_ATTRIBUTE,
-                format!(
-                    "`{timing}` is not a trigger timing (one of {})",
-                    TRIGGER_TIMINGS.join(", ")
-                ),
-                &["triggers", id, "timing"],
-                id,
-            );
-        }
-        let mut seen = HashSet::new();
-        for e in &t.events {
-            let msg = if !TRIGGER_EVENTS.contains(&e.as_str()) {
-                Some(format!(
-                    "`{e}` is not a trigger event (one of {})",
-                    TRIGGER_EVENTS.join(", ")
-                ))
-            } else if !seen.insert(e) {
-                Some(format!("trigger event `{e}` is listed more than once"))
-            } else {
-                None
-            };
-            if let Some(msg) = msg {
-                cx.error(
-                    code::INVALID_ATTRIBUTE,
-                    msg,
-                    &["triggers", id, "events"],
-                    id,
-                );
-            }
-        }
-        cx.unknown_keys(&t.extra, &["triggers", id], id);
-    }
-    for (id, s) in &m.sequences {
-        check_object_head(cx, ObjectKind::Sequence, id, s.group.as_deref(), group_ids);
-        if s.increment == Some(0) {
-            cx.error(
-                code::INVALID_ATTRIBUTE,
-                "`increment` cannot be 0".into(),
-                &["sequences", id, "increment"],
-                id,
-            );
-        }
-        if let (Some(lo), Some(hi)) = (s.min_value, s.max_value) {
-            if lo > hi {
-                cx.error(
-                    code::INVALID_ATTRIBUTE,
-                    format!("`min_value` ({lo}) cannot exceed `max_value` ({hi})"),
-                    &["sequences", id, "min_value"],
-                    id,
-                );
-            }
-        }
-        cx.unknown_keys(&s.extra, &["sequences", id], id);
-    }
-    for (id, e) in &m.enums {
-        check_object_head(cx, ObjectKind::Enum, id, e.group.as_deref(), group_ids);
-        cx.unknown_keys(&e.extra, &["enums", id], id);
-        if e.values.is_empty() {
-            cx.error(
-                code::INVALID_ATTRIBUTE,
-                format!("enum `{id}` has no values"),
-                &["enums", id],
-                id,
-            );
-        }
-        let mut stored = HashSet::new();
-        for (vid, v) in &e.values {
-            let path = format!("{id}.{vid}");
-            cx.check_id(vid, &["enums", id, "values", vid]);
-            let db_value = v.value.as_deref().unwrap_or(vid);
-            if !stored.insert(db_value) {
-                cx.error(
-                    code::INVALID_ATTRIBUTE,
-                    format!("enum `{id}` stores `{db_value}` for more than one value"),
-                    &["enums", id, "values", vid],
-                    &path,
-                );
-            }
-            cx.unknown_keys(&v.extra, &["enums", id, "values", vid], &path);
-        }
     }
 }
 
