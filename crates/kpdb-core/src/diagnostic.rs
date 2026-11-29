@@ -63,6 +63,8 @@ pub mod code {
     pub const FK_TYPE_MISMATCH: &str = "KP0400";
     pub const UNKNOWN_ID: &str = "KP0200";
     pub const UNKNOWN_KEY: &str = "KP0900";
+    /// Export could not write its output (KP0700-KP0729: json-schema export).
+    pub const EXPORT_IO: &str = "KP0700";
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

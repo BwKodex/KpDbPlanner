@@ -7,4 +7,5 @@ publish.workspace = true
 [dependencies]
 indexmap = { version = "2", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
 toml_edit = { version = "0.22", features = ["serde"] }
