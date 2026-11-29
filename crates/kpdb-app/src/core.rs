@@ -23,6 +23,8 @@ pub const SAVE_CONFLICT: &str = "KP1502";
 pub struct AppCore {
     session: Mutex<Option<Session>>,
     revision: AtomicU32,
+    /// Terminal tabs, app settings and the file watcher: see `app_terminal.rs`.
+    pub(crate) extras: crate::app_terminal::Extras,
 }
 
 impl Default for AppCore {
@@ -31,7 +33,7 @@ impl Default for AppCore {
     }
 }
 
-fn error(code: &str, message: &str) -> CommandError {
+pub(crate) fn error(code: &str, message: &str) -> CommandError {
     CommandError {
         diagnostics: vec![DiagnosticDto {
             severity: "error".into(),
@@ -44,7 +46,7 @@ fn error(code: &str, message: &str) -> CommandError {
     }
 }
 
-fn dto(d: &Diagnostic) -> DiagnosticDto {
+pub(crate) fn dto(d: &Diagnostic) -> DiagnosticDto {
     DiagnosticDto {
         severity: d.severity.as_str().into(),
         code: d.code.into(),
@@ -248,9 +250,15 @@ impl AppCore {
     }
 
     pub fn new() -> AppCore {
+        Self::with_settings(crate::settings::Settings::open_default())
+    }
+
+    /// An AppCore whose app settings live in `settings` (tests use a temp file).
+    pub fn with_settings(settings: crate::settings::Settings) -> AppCore {
         AppCore {
             session: Mutex::new(None),
             revision: AtomicU32::new(0),
+            extras: crate::app_terminal::Extras::new(settings),
         }
     }
 
@@ -259,7 +267,7 @@ impl AppCore {
     }
 
     /// Run `f` on the open Session.
-    fn with<T>(&self, f: impl FnOnce(&mut Session) -> T) -> Result<T, CommandError> {
+    pub(crate) fn with<T>(&self, f: impl FnOnce(&mut Session) -> T) -> Result<T, CommandError> {
         match self.lock().as_mut() {
             Some(s) => Ok(f(s)),
             None => Err(error(NO_PROJECT, "no Project is open")),
@@ -296,7 +304,7 @@ impl AppCore {
         }
     }
 
-    fn event(&self, s: &Session, changed_ids: Vec<String>, reset: bool) -> ChangeEvent {
+    pub(crate) fn event(&self, s: &Session, changed_ids: Vec<String>, reset: bool) -> ChangeEvent {
         ChangeEvent {
             revision: self.revision.fetch_add(1, Ordering::SeqCst) + 1,
             changed_ids,

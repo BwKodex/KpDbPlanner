@@ -16,7 +16,10 @@ fn a_value_set_is_read_back_after_reopening_the_file() {
     assert_eq!(s.get::<Vec<String>>("things"), None);
     s.set("things", &vec!["a".to_string()]).unwrap();
     let again = Settings::open(&path);
-    assert_eq!(again.get::<Vec<String>>("things"), Some(vec!["a".to_string()]));
+    assert_eq!(
+        again.get::<Vec<String>>("things"),
+        Some(vec!["a".to_string()])
+    );
 }
 
 #[test]

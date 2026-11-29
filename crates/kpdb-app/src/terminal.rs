@@ -239,7 +239,8 @@ impl Terminals {
         // reader a moment to deliver what is already buffered.
         std::thread::spawn(move || {
             let code = child.wait().ok().map(|s| s.exit_code());
-            if let Err(RecvTimeoutError::Timeout) = drained_rx.recv_timeout(Duration::from_millis(300))
+            if let Err(RecvTimeoutError::Timeout) =
+                drained_rx.recv_timeout(Duration::from_millis(300))
             {
                 // reader still blocked: report anyway
             }

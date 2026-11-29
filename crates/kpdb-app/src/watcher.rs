@@ -96,7 +96,9 @@ impl ProjectWatcher {
                             sink(WatchEvent::Unreliable(reason));
                         }
                         if !pending.is_empty() {
-                            sink(WatchEvent::Changed(std::mem::take(&mut pending).into_iter().collect()));
+                            sink(WatchEvent::Changed(
+                                std::mem::take(&mut pending).into_iter().collect(),
+                            ));
                         }
                     }
                     Err(RecvTimeoutError::Disconnected) => break,
