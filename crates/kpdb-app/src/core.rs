@@ -10,6 +10,7 @@ use kpdb_core::model::ObjectKind;
 use kpdb_core::Diagnostic;
 
 use crate::dto::*;
+use crate::settings::AppSettings;
 
 /// No Project is open.
 pub const NO_PROJECT: &str = "KP1500";
@@ -23,6 +24,7 @@ pub const SAVE_CONFLICT: &str = "KP1502";
 pub struct AppCore {
     session: Mutex<Option<Session>>,
     revision: AtomicU32,
+    pub(crate) settings: AppSettings,
 }
 
 impl Default for AppCore {
@@ -31,7 +33,7 @@ impl Default for AppCore {
     }
 }
 
-fn error(code: &str, message: &str) -> CommandError {
+pub(crate) fn error(code: &str, message: &str) -> CommandError {
     CommandError {
         diagnostics: vec![DiagnosticDto {
             severity: "error".into(),
@@ -44,7 +46,20 @@ fn error(code: &str, message: &str) -> CommandError {
     }
 }
 
-fn dto(d: &Diagnostic) -> DiagnosticDto {
+/// A refused save as a command error: `KP1502` when files changed on disk.
+pub(crate) fn save_error(e: SaveError) -> CommandError {
+    match e {
+        SaveError::ChangedOnDisk(files) => error(
+            SAVE_CONFLICT,
+            &format!("changed on disk since it was loaded: {}", files.join(", ")),
+        ),
+        SaveError::Io(d) => CommandError {
+            diagnostics: vec![dto(&d)],
+        },
+    }
+}
+
+pub(crate) fn dto(d: &Diagnostic) -> DiagnosticDto {
     DiagnosticDto {
         severity: d.severity.as_str().into(),
         code: d.code.into(),
@@ -55,7 +70,7 @@ fn dto(d: &Diagnostic) -> DiagnosticDto {
     }
 }
 
-fn status(s: &Session) -> Status {
+pub(crate) fn status(s: &Session) -> Status {
     let errors = s.diagnostics().iter().filter(|d| d.is_error()).count();
     Status {
         dirty: s.is_dirty(),
@@ -251,6 +266,7 @@ impl AppCore {
         AppCore {
             session: Mutex::new(None),
             revision: AtomicU32::new(0),
+            settings: AppSettings::in_memory(),
         }
     }
 
@@ -259,7 +275,7 @@ impl AppCore {
     }
 
     /// Run `f` on the open Session.
-    fn with<T>(&self, f: impl FnOnce(&mut Session) -> T) -> Result<T, CommandError> {
+    pub(crate) fn with<T>(&self, f: impl FnOnce(&mut Session) -> T) -> Result<T, CommandError> {
         match self.lock().as_mut() {
             Some(s) => Ok(f(s)),
             None => Err(error(NO_PROJECT, "no Project is open")),
@@ -296,7 +312,7 @@ impl AppCore {
         }
     }
 
-    fn event(&self, s: &Session, changed_ids: Vec<String>, reset: bool) -> ChangeEvent {
+    pub(crate) fn event(&self, s: &Session, changed_ids: Vec<String>, reset: bool) -> ChangeEvent {
         ChangeEvent {
             revision: self.revision.fetch_add(1, Ordering::SeqCst) + 1,
             changed_ids,
@@ -305,7 +321,7 @@ impl AppCore {
         }
     }
 
-    fn rejected(r: Rejected) -> CommandError {
+    pub(crate) fn rejected(r: Rejected) -> CommandError {
         CommandError {
             diagnostics: r.diagnostics.iter().map(dto).collect(),
         }
@@ -362,15 +378,7 @@ impl AppCore {
     /// was loaded.
     pub fn save(&self) -> Result<ChangeEvent, CommandError> {
         self.with(|s| {
-            s.save().map_err(|e| match e {
-                SaveError::ChangedOnDisk(files) => error(
-                    SAVE_CONFLICT,
-                    &format!("changed on disk since it was loaded: {}", files.join(", ")),
-                ),
-                SaveError::Io(d) => CommandError {
-                    diagnostics: vec![dto(&d)],
-                },
-            })?;
+            s.save().map_err(save_error)?;
             Ok(self.event(s, Vec::new(), false))
         })?
     }

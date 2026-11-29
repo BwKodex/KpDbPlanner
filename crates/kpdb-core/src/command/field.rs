@@ -20,6 +20,8 @@ pub enum FieldEdit {
     Scale(Option<u32>),
     Unsigned(bool),
     Timezone(bool),
+    /// The enum Object an `enum` Field uses (stored as `enum`).
+    EnumRef(Option<String>),
     /// The three defaults each replace the whole `default` (a Field has
     /// exactly one kind of default); `None` removes it.
     DefaultValue(Option<crate::model::Literal>),
@@ -51,6 +53,7 @@ impl FieldEdit {
                 ("default", s(v).map(|x| default_of("expression", x)))
             }
             FieldEdit::DefaultSequence(v) => ("default", s(v).map(|x| default_of("sequence", x))),
+            FieldEdit::EnumRef(v) => ("enum", s(v)),
             FieldEdit::DbName(v) => ("db_name", s(v)),
             FieldEdit::DisplayName(v) => ("display_name", s(v)),
             FieldEdit::Comment(v) => ("comment", s(v)),

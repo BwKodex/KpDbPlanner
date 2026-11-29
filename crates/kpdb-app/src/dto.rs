@@ -17,7 +17,8 @@ pub fn typescript_files() -> Vec<(String, String)> {
             )),*]
         };
     }
-    files![
+    let mut out = crate::dto_edit::edit_typescript_files();
+    out.extend(files![
         ThemeName,
         GroupNode,
         ObjectHeader,
@@ -30,7 +31,8 @@ pub fn typescript_files() -> Vec<(String, String)> {
         DiagnosticDto,
         ChangeEvent,
         CommandError,
-    ]
+    ]);
+    out
 }
 
 /// Which palette the canvas colours are computed for.

@@ -19,6 +19,8 @@
 //! * Refused commands reject with a [`CommandError`] holding Diagnostics.
 //!   App-level codes (KP1500-KP1549): `KP1500` no Project open, `KP1501`
 //!   unknown Object, `KP1502` save refused because files changed on disk.
+//!   Editing (KP1530-KP1549): `KP1530` an edit's attribute or value is not
+//!   understood (the command layer's own codes explain structural refusals).
 //! * Positions in `move_node` are relative to the parent Group (ADR 0006).
 //!
 //! The TypeScript types for every payload are generated from [`dto`]; see
@@ -26,6 +28,8 @@
 
 mod core;
 pub mod dto;
+pub mod dto_edit;
+mod edit;
 mod settings;
 
 #[cfg(feature = "shell")]
@@ -33,4 +37,5 @@ pub mod shell;
 
 pub use crate::core::AppCore;
 pub use dto::*;
+pub use dto_edit::*;
 pub use settings::AppSettings;
