@@ -86,29 +86,6 @@ fn write<T>(l: &RwLock<T>) -> std::sync::RwLockWriteGuard<'_, T> {
     l.write().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-#[cfg(test)]
-mod poison_tests {
-    use super::*;
-
-    #[test]
-    fn a_poisoned_lock_is_recovered_not_a_panic() {
-        let l = Arc::new(RwLock::new(1));
-        let m = Arc::new(Mutex::new(1));
-        let (l2, m2) = (l.clone(), m.clone());
-        let _ = std::thread::spawn(move || {
-            let _a = l2.write().unwrap();
-            let _b = m2.lock().unwrap();
-            panic!("poison both");
-        })
-        .join();
-        assert!(l.is_poisoned() && m.is_poisoned());
-        *write(&l) = 2;
-        assert_eq!(*read(&l), 2);
-        *lock(&m) = 3;
-        assert_eq!(*lock(&m), 3);
-    }
-}
-
 /// State owned by this feature, held inside [`AppCore`].
 pub struct PlanHost {
     secrets: RwLock<Arc<dyn SecretStore>>,
@@ -1004,4 +981,27 @@ fn select(s: &Session, plan: &Plan, excluded: &HashSet<usize>) -> Plan {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod poison_tests {
+    use super::*;
+
+    #[test]
+    fn a_poisoned_lock_is_recovered_not_a_panic() {
+        let l = Arc::new(RwLock::new(1));
+        let m = Arc::new(Mutex::new(1));
+        let (l2, m2) = (l.clone(), m.clone());
+        let _ = std::thread::spawn(move || {
+            let _a = l2.write().unwrap();
+            let _b = m2.lock().unwrap();
+            panic!("poison both");
+        })
+        .join();
+        assert!(l.is_poisoned() && m.is_poisoned());
+        *write(&l) = 2;
+        assert_eq!(*read(&l), 2);
+        *lock(&m) = 3;
+        assert_eq!(*lock(&m), 3);
+    }
 }
