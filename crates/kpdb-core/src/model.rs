@@ -34,9 +34,177 @@ pub struct Manifest {
     pub groups: IndexMap<String, Group>,
     #[serde(default)]
     pub tables: IndexMap<String, Table>,
+    #[serde(default)]
+    pub views: IndexMap<String, View>,
+    #[serde(default)]
+    pub procedures: IndexMap<String, Procedure>,
+    #[serde(default)]
+    pub triggers: IndexMap<String, Trigger>,
+    #[serde(default)]
+    pub sequences: IndexMap<String, Sequence>,
+    #[serde(default)]
+    pub enums: IndexMap<String, Enum>,
     #[serde(flatten)]
     pub extra: Extra,
 }
+
+/// The kinds of Object, in the order `list` shows them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ObjectKind {
+    Table,
+    View,
+    Procedure,
+    Trigger,
+    Sequence,
+    Enum,
+}
+
+impl ObjectKind {
+    pub const ALL: [ObjectKind; 6] = [
+        ObjectKind::Table,
+        ObjectKind::View,
+        ObjectKind::Procedure,
+        ObjectKind::Trigger,
+        ObjectKind::Sequence,
+        ObjectKind::Enum,
+    ];
+
+    /// The singular name used in output and `--kind`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ObjectKind::Table => "table",
+            ObjectKind::View => "view",
+            ObjectKind::Procedure => "procedure",
+            ObjectKind::Trigger => "trigger",
+            ObjectKind::Sequence => "sequence",
+            ObjectKind::Enum => "enum",
+        }
+    }
+
+    /// The manifest section holding Objects of this kind.
+    pub fn section(self) -> &'static str {
+        match self {
+            ObjectKind::Table => "tables",
+            ObjectKind::View => "views",
+            ObjectKind::Procedure => "procedures",
+            ObjectKind::Trigger => "triggers",
+            ObjectKind::Sequence => "sequences",
+            ObjectKind::Enum => "enums",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<ObjectKind> {
+        ObjectKind::ALL.into_iter().find(|k| k.as_str() == s)
+    }
+}
+
+impl Manifest {
+    /// Every Object Id of `kind`, in file order.
+    pub fn ids(&self, kind: ObjectKind) -> Vec<&str> {
+        fn keys<V>(m: &IndexMap<String, V>) -> Vec<&str> {
+            m.keys().map(String::as_str).collect()
+        }
+        match kind {
+            ObjectKind::Table => keys(&self.tables),
+            ObjectKind::View => keys(&self.views),
+            ObjectKind::Procedure => keys(&self.procedures),
+            ObjectKind::Trigger => keys(&self.triggers),
+            ObjectKind::Sequence => keys(&self.sequences),
+            ObjectKind::Enum => keys(&self.enums),
+        }
+    }
+
+    /// Every Object Id with its kind: kind order, then file order. An Id
+    /// used by two kinds appears twice (validation reports that).
+    pub fn objects(&self) -> Vec<(&str, ObjectKind)> {
+        ObjectKind::ALL
+            .into_iter()
+            .flat_map(|k| self.ids(k).into_iter().map(move |id| (id, k)))
+            .collect()
+    }
+}
+
+/// A view; `depends_on` lists the Ids of the Objects it reads from.
+#[derive(Debug, Deserialize)]
+pub struct View {
+    pub group: Option<String>,
+    pub db_name: Option<String>,
+    pub display_name: Option<String>,
+    pub comment: Option<String>,
+    #[serde(default)]
+    pub depends_on: Vec<String>,
+    pub definition: Option<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Procedure {
+    pub group: Option<String>,
+    pub db_name: Option<String>,
+    pub display_name: Option<String>,
+    pub comment: Option<String>,
+    pub definition: Option<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// A trigger on one Table.
+#[derive(Debug, Deserialize)]
+pub struct Trigger {
+    pub group: Option<String>,
+    pub db_name: Option<String>,
+    pub display_name: Option<String>,
+    pub comment: Option<String>,
+    pub table: String,
+    pub timing: Option<String>,
+    #[serde(default)]
+    pub events: Vec<String>,
+    pub definition: Option<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Sequence {
+    pub group: Option<String>,
+    pub db_name: Option<String>,
+    pub display_name: Option<String>,
+    pub comment: Option<String>,
+    pub start: Option<i64>,
+    pub increment: Option<i64>,
+    pub min_value: Option<i64>,
+    pub max_value: Option<i64>,
+    pub cycle: Option<bool>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// An enum: keyed values, in file order.
+#[derive(Debug, Deserialize)]
+pub struct Enum {
+    pub group: Option<String>,
+    pub db_name: Option<String>,
+    pub display_name: Option<String>,
+    pub comment: Option<String>,
+    #[serde(default)]
+    pub values: IndexMap<String, EnumValue>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// One enum value. `value` is what the database stores (default: the key).
+#[derive(Debug, Deserialize)]
+pub struct EnumValue {
+    pub value: Option<String>,
+    pub display_name: Option<String>,
+    pub comment: Option<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+pub const TRIGGER_TIMINGS: &[&str] = &["before", "after", "instead_of"];
+pub const TRIGGER_EVENTS: &[&str] = &["insert", "update", "delete"];
 
 #[derive(Debug, Deserialize)]
 pub struct Group {
@@ -81,6 +249,9 @@ pub struct Field {
     pub precision: Option<u32>,
     pub scale: Option<u32>,
     pub timezone: Option<bool>,
+    /// For `enum` Fields: the Id of the enum Object that defines the values.
+    #[serde(rename = "enum")]
+    pub enum_ref: Option<String>,
     #[serde(default)]
     pub nullable: bool,
     #[serde(default)]

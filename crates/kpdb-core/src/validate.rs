@@ -9,7 +9,8 @@ use std::collections::HashSet;
 
 use crate::diagnostic::{code, Diagnostic, Severity};
 use crate::model::{
-    Extra, Field, Group, Literal, Manifest, Table, DIALECTS, LOGICAL_TYPES, REFERENTIAL_ACTIONS,
+    Extra, Field, Group, Literal, Manifest, ObjectKind, Table, DIALECTS, LOGICAL_TYPES,
+    REFERENTIAL_ACTIONS,
 };
 use crate::project::Locator;
 
@@ -106,19 +107,11 @@ pub(crate) fn validate(m: &Manifest, loc: &Locator) -> Vec<Diagnostic> {
     let mut toml_path = vec!["groups"];
     walk_groups(&mut cx, &m.groups, &mut toml_path, &mut group_ids);
 
+    check_other_objects(&mut cx, m, &group_ids);
+
     for (tid, table) in &m.tables {
         let t = ["tables", tid.as_str()];
-        cx.check_id(tid, &t);
-        if let Some(g) = &table.group {
-            if !group_ids.contains(g.as_str()) {
-                cx.error(
-                    code::UNKNOWN_GROUP,
-                    format!("table `{tid}` is in group `{g}`, which does not exist"),
-                    &["tables", tid, "group"],
-                    tid,
-                );
-            }
-        }
+        check_object_head(&mut cx, ObjectKind::Table, tid, table.group.as_deref(), &group_ids);
         check_field_list(
             &mut cx,
             table,
@@ -135,6 +128,56 @@ pub(crate) fn validate(m: &Manifest, loc: &Locator) -> Vec<Diagnostic> {
         check_constraints(&mut cx, m, tid, table);
     }
     cx.out
+}
+
+/// What every Object kind shares: a valid Id and an existing Group.
+fn check_object_head(
+    cx: &mut Ctx,
+    kind: ObjectKind,
+    id: &str,
+    group: Option<&str>,
+    group_ids: &HashSet<&str>,
+) {
+    cx.check_id(id, &[kind.section(), id]);
+    if let Some(g) = group.filter(|g| !group_ids.contains(g)) {
+        cx.error(
+            code::UNKNOWN_GROUP,
+            format!(
+                "{} `{id}` is in group `{g}`, which does not exist",
+                kind.as_str()
+            ),
+            &[kind.section(), id, "group"],
+            id,
+        );
+    }
+}
+
+fn check_other_objects(cx: &mut Ctx, m: &Manifest, group_ids: &HashSet<&str>) {
+    for (id, v) in &m.views {
+        check_object_head(cx, ObjectKind::View, id, v.group.as_deref(), group_ids);
+        cx.unknown_keys(&v.extra, &["views", id], id);
+    }
+    for (id, p) in &m.procedures {
+        check_object_head(cx, ObjectKind::Procedure, id, p.group.as_deref(), group_ids);
+        cx.unknown_keys(&p.extra, &["procedures", id], id);
+    }
+    for (id, t) in &m.triggers {
+        check_object_head(cx, ObjectKind::Trigger, id, t.group.as_deref(), group_ids);
+        cx.unknown_keys(&t.extra, &["triggers", id], id);
+    }
+    for (id, s) in &m.sequences {
+        check_object_head(cx, ObjectKind::Sequence, id, s.group.as_deref(), group_ids);
+        cx.unknown_keys(&s.extra, &["sequences", id], id);
+    }
+    for (id, e) in &m.enums {
+        check_object_head(cx, ObjectKind::Enum, id, e.group.as_deref(), group_ids);
+        cx.unknown_keys(&e.extra, &["enums", id], id);
+        for (vid, v) in &e.values {
+            let path = format!("{id}.{vid}");
+            cx.check_id(vid, &["enums", id, "values", vid]);
+            cx.unknown_keys(&v.extra, &["enums", id, "values", vid], &path);
+        }
+    }
 }
 
 /// Each Field Id in `list` must exist on `table` and appear once.
