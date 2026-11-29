@@ -125,7 +125,12 @@ fn base_type(f: &Field) -> String {
             .into()
         }
         "decimal" => "decimal".into(),
-        "float" => if f.bits == Some(32) { "float" } else { "double" }.into(),
+        "float" => if f.bits == Some(32) {
+            "float"
+        } else {
+            "double"
+        }
+        .into(),
         "string" | "json" => "string".into(),
         "binary" => "byte[]".into(),
         "date" => "DateOnly".into(),
@@ -316,7 +321,10 @@ fn plural(name: &str) -> String {
             .is_some_and(|c| !"aeiouAEIOU".contains(c));
     if consonant_y {
         format!("{}ies", &name[..name.len() - 1])
-    } else if ["s", "x", "z", "ch", "sh"].iter().any(|e| name.ends_with(e)) {
+    } else if ["s", "x", "z", "ch", "sh"]
+        .iter()
+        .any(|e| name.ends_with(e))
+    {
         format!("{name}es")
     } else {
         format!("{name}s")
@@ -339,7 +347,11 @@ fn plan_navs(cx: &Cx, m: &Manifest) -> Navs {
             let Some(principal) = m.tables.get(&fk.references) else {
                 continue;
             };
-            let stem = pascal(fid.strip_prefix("fk_").or(fid.strip_prefix("fk-")).unwrap_or(fid));
+            let stem = pascal(
+                fid.strip_prefix("fk_")
+                    .or(fid.strip_prefix("fk-"))
+                    .unwrap_or(fid),
+            );
             let ref_name = claim(
                 used.get_mut(tid.as_str()).expect("table"),
                 &[stem.clone(), format!("{stem}Navigation")],
@@ -366,9 +378,13 @@ fn plan_navs(cx: &Cx, m: &Manifest) -> Navs {
             } else if cx.nullable {
                 init = " = null!;";
             }
-            navs.members.entry(tid.clone()).or_default().refs.push(format!(
-                "    // kpdb:{tid}.{fid}\n    public {ty} {ref_name} {{ get; set; }}{init}\n"
-            ));
+            navs.members
+                .entry(tid.clone())
+                .or_default()
+                .refs
+                .push(format!(
+                    "    // kpdb:{tid}.{fid}\n    public {ty} {ref_name} {{ get; set; }}{init}\n"
+                ));
             navs.members
                 .entry(fk.references.clone())
                 .or_default()
@@ -480,10 +496,12 @@ fn config_file(cx: &Cx, id: &str, t: &Table) -> GeneratedFile {
         }
         if let Some(d) = &f.default {
             if let Some(v) = &d.value {
-                chain.push(match enum_default(cx, f, v).or_else(|| default_value_literal(f, v)) {
-                    Some(lit) => format!(".HasDefaultValue({lit})"),
-                    None => format!(".HasDefaultValueSql({})", cs_string(&sql_literal(v))),
-                });
+                chain.push(
+                    match enum_default(cx, f, v).or_else(|| default_value_literal(f, v)) {
+                        Some(lit) => format!(".HasDefaultValue({lit})"),
+                        None => format!(".HasDefaultValueSql({})", cs_string(&sql_literal(v))),
+                    },
+                );
             } else if let Some(e) = &d.expression {
                 chain.push(format!(".HasDefaultValueSql({})", cs_string(e)));
             } else if let Some(seq) = &d.sequence {
@@ -495,11 +513,11 @@ fn config_file(cx: &Cx, id: &str, t: &Table) -> GeneratedFile {
         if let Some(c) = nonblank(&f.comment) {
             chain.push(format!(".HasComment({})", cs_string(c.trim_end())));
         }
-        s.push_str(&format!("\n        builder.Property(e => e.{})\n", pascal(fid)));
         s.push_str(&format!(
-            "            {};\n",
-            chain.join("\n            ")
+            "\n        builder.Property(e => e.{})\n",
+            pascal(fid)
         ));
+        s.push_str(&format!("            {};\n", chain.join("\n            ")));
     }
     let uniques = t
         .unique
@@ -515,7 +533,11 @@ fn config_file(cx: &Cx, id: &str, t: &Table) -> GeneratedFile {
             key_lambda("e", fields),
             cs_string(db_name.as_deref().unwrap_or(iid))
         ));
-        s.push_str(if unique { "\n            .IsUnique();\n" } else { ";\n" });
+        s.push_str(if unique {
+            "\n            .IsUnique();\n"
+        } else {
+            ";\n"
+        });
     }
     for (fid, fk) in &t.foreign_keys {
         let Some((ref_name, coll_name)) = cx.navs.names.get(&(id.to_string(), fid.clone())) else {
@@ -552,7 +574,10 @@ fn key_lambda(v: &str, fields: &[String]) -> String {
     if let [one] = fields {
         format!("{v} => {v}.{}", pascal(one))
     } else {
-        let list: Vec<String> = fields.iter().map(|f| format!("{v}.{}", pascal(f))).collect();
+        let list: Vec<String> = fields
+            .iter()
+            .map(|f| format!("{v}.{}", pascal(f)))
+            .collect();
         format!("{v} => new {{ {} }}", list.join(", "))
     }
 }
@@ -728,7 +753,10 @@ fn plan_namespaces(
             ObjectKind::Sequence => cx.m.sequences[id].group.as_ref(),
             ObjectKind::Enum => cx.m.enums[id].group.as_ref(),
         };
-        let path = group.and_then(|g| paths.get(g)).cloned().unwrap_or_default();
+        let path = group
+            .and_then(|g| paths.get(g))
+            .cloned()
+            .unwrap_or_default();
         let mut n = cx.namespace.clone();
         let mut d = String::new();
         for seg in &path {
@@ -777,8 +805,7 @@ fn view_config_file(cx: &Cx, id: &str, v: &View) -> GeneratedFile {
     file(format!("{}{class}Configuration.g.cs", cx.dir[id]), s)
 }
 
-fn warn(cx: &Cx, code: &'static str, message: String, id_path: &str) -> Diagnostic {
-    let _ = cx;
+fn warn(code: &'static str, message: String, id_path: &str) -> Diagnostic {
     Diagnostic {
         severity: Severity::Warning,
         code,
@@ -794,7 +821,7 @@ fn report(project: &Project, cx: &Cx) -> Vec<Diagnostic> {
     let m = &project.manifest;
     let mut out = Vec::new();
     let mut note = |code: &'static str, message: String, id_path: &str| {
-        let mut d = warn(cx, code, message, id_path);
+        let mut d = warn(code, message, id_path);
         d.file = Some(project.file.clone());
         out.push(d);
     };
@@ -808,7 +835,11 @@ fn report(project: &Project, cx: &Cx) -> Vec<Diagnostic> {
         }
         for (fid, fk) in &t.foreign_keys {
             let path = format!("{tid}.{fid}");
-            if fk.on_delete.as_deref().is_some_and(|a| delete_behavior(a).is_none()) {
+            if fk
+                .on_delete
+                .as_deref()
+                .is_some_and(|a| delete_behavior(a).is_none())
+            {
                 note(
                     code::UNSUPPORTED_FEATURE,
                     format!(
@@ -863,7 +894,11 @@ pub fn generate(project: &Project) -> EfOutput {
         .and_then(|s| s.namespace.clone())
         .or_else(|| m.name.as_deref().map(pascal).filter(|n| !n.is_empty()))
         .unwrap_or_else(|| "Model".into());
-    let last = namespace.rsplit('.').next().unwrap_or(&namespace).to_string();
+    let last = namespace
+        .rsplit('.')
+        .next()
+        .unwrap_or(&namespace)
+        .to_string();
     let cx = Cx {
         nullable: settings.and_then(|s| s.nullable).unwrap_or(true),
         context: settings
@@ -876,7 +911,10 @@ pub fn generate(project: &Project) -> EfOutput {
         ns: HashMap::new(),
         dir: HashMap::new(),
     };
-    let (ns, dir) = plan_namespaces(&cx, settings.and_then(|s| s.group_namespaces).unwrap_or(true));
+    let (ns, dir) = plan_namespaces(
+        &cx,
+        settings.and_then(|s| s.group_namespaces).unwrap_or(true),
+    );
     let cx = Cx { ns, dir, ..cx };
     let cx = Cx {
         navs: plan_navs(&cx, m),
