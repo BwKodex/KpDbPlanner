@@ -29,6 +29,7 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use indexmap::IndexMap;
 use serde::Deserialize;
@@ -563,14 +564,30 @@ fn ceil_sqrt(n: usize) -> usize {
 /// Arrange `project` with the Layout `name`, whose file holds `text` (`None`
 /// when there is no such file: everything is auto-placed).
 pub fn resolve(project: &Project, name: Option<&str>, text: Option<&str>) -> Resolved {
-    let mut diagnostics = Vec::new();
-    let mut file = LayoutFile::default();
-    if let (Some(n), Some(t)) = (name, text) {
-        match parse(&path_of(n), t) {
-            Ok(f) => file = f,
-            Err(d) => diagnostics.push(d),
-        }
+    match (name, text) {
+        (Some(n), Some(t)) => resolve_parsed(project, name, &parse(&path_of(n), t)),
+        _ => resolve_parsed(project, name, &Ok(LayoutFile::default())),
     }
+}
+
+/// [`resolve`] with the Layout file already parsed (parsing a 5,000-entry
+/// Layout costs about as much as arranging it, so callers that resolve the
+/// same text again and again parse it once). A parse error gives
+/// auto-placement and that Diagnostic, exactly as `resolve` does.
+pub fn resolve_parsed(
+    project: &Project,
+    name: Option<&str>,
+    parsed: &Result<LayoutFile, Diagnostic>,
+) -> Resolved {
+    let mut diagnostics = Vec::new();
+    let empty = LayoutFile::default();
+    let file = match parsed {
+        Ok(f) => f,
+        Err(d) => {
+            diagnostics.push(d.clone());
+            &empty
+        }
+    };
     let m = &project.manifest;
     let mut kids = BTreeMap::new();
     collect_groups(&m.groups, None, &mut kids);
@@ -601,6 +618,43 @@ pub fn resolve(project: &Project, name: Option<&str>, text: Option<&str>) -> Res
         layout: name.map(String::from),
         nodes,
         diagnostics,
+    }
+}
+
+// ------------------------------------------------------------- parse cache
+
+/// The parsed form of the Layout file that was parsed last, kept between
+/// calls. Parsing a 5,000-entry Layout takes about 7 ms, as long as
+/// arranging it, and the canvas asks for the arranged Layout on every
+/// change; a hit costs one comparison of the text (a few microseconds).
+/// Holds one file: the active Layout is the only one the canvas draws.
+#[derive(Default)]
+pub struct LayoutCache {
+    slot: Mutex<Option<CacheEntry>>,
+}
+
+struct CacheEntry {
+    path: String,
+    text: String,
+    parsed: Arc<Result<LayoutFile, Diagnostic>>,
+}
+
+impl LayoutCache {
+    /// [`parse`], remembered for the next call with the same `path` and `text`.
+    pub fn parse(&self, path: &str, text: &str) -> Arc<Result<LayoutFile, Diagnostic>> {
+        let mut slot = self.slot.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(e) = slot.as_ref() {
+            if e.path == path && e.text == text {
+                return e.parsed.clone();
+            }
+        }
+        let parsed = Arc::new(parse(path, text));
+        *slot = Some(CacheEntry {
+            path: path.to_string(),
+            text: text.to_string(),
+            parsed: parsed.clone(),
+        });
+        parsed
     }
 }
 

@@ -17,15 +17,17 @@
 //!   6x (open) and 16x+ (commands) margin before runner noise matters. Before
 //!   this work they were 0.18-0.22 s and 165-390 ms, so a regression to
 //!   whole-Project work fails the build.
-//! * Commands that resolve a whole Layout (moving an Object while a Layout
-//!   positions everything, collapsing a Group) measure 17-50 ms here, close to
-//!   the budget, and shared CI runners are 2-3x slower than that laptop. They
-//!   are gated at 2x the budget (100 ms): still far below what a regression
-//!   to whole-file work costs, and not flaky.
-//! * A few cases are *known gaps*, printed but not gated: bulk moves while a
-//!   Layout exists re-resolve the Layout once per moved Object (about 30 ms
-//!   each). They are listed so the gap stays visible; the fix is to resolve
-//!   once per command.
+//! * Commands that touch a whole Layout (moving an Object between Groups,
+//!   collapsing a Group, a drag step) measured 17-64 ms before #53 and now
+//!   17-28 ms here (release, 2023 laptop); shared CI runners are 2-3x
+//!   slower than that laptop, so they are gated at 75 ms, 1.5x the product
+//!   budget and about 3x the local time. `MoveObject` itself, the case that
+//!   used to be just over 50 ms (44-64 ms), is now 26-28 ms locally.
+//! * Bulk commands that move many Objects while a Layout exists (20 Tables;
+//!   deleting a Group with 125 Tables) resolve the Layout once per command
+//!   since #53 (they re-resolved it per moved Object and took 0.77-1.0 s):
+//!   now 40-51 ms locally, gated at 150 ms (3x), far below the 0.8 s a
+//!   regression to per-Object resolution costs.
 //! * Every measurement is the best (minimum) of several repetitions, which
 //!   rejects scheduler noise but still fails when the code is genuinely
 //!   slower.
@@ -34,8 +36,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use kpdb_bench::{
-    generate, group_id, subgroup_id, table_id, Shape, APPLY_BUDGET_MS, LAYOUT_BUDGET_MS,
-    OPEN_BUDGET_MS,
+    generate, group_id, subgroup_id, table_id, Shape, APPLY_BUDGET_MS, BULK_LAYOUT_BUDGET_MS,
+    LAYOUT_BUDGET_MS, OPEN_BUDGET_MS,
 };
 use kpdb_core::command::{
     AddField, AddForeignKey, AddGroup, AddTable, BulkEditFields, BulkMoveObjects, Command,
@@ -63,10 +65,10 @@ fn best<T>(n: usize, mut f: impl FnMut() -> T) -> Duration {
 enum Tier {
     /// Gated at the product budget.
     Budget,
-    /// Resolves a whole Layout: gated at `LAYOUT_BUDGET_MS`.
+    /// Touches a whole Layout: gated at `LAYOUT_BUDGET_MS`.
     Layout,
-    /// Printed, not gated.
-    KnownGap,
+    /// Bulk Layout work: gated at `BULK_LAYOUT_BUDGET_MS`.
+    BulkLayout,
 }
 
 struct Report {
@@ -97,7 +99,7 @@ impl Report {
         match tier {
             Tier::Budget => self.line(scenario, took, Some(APPLY_BUDGET_MS), ""),
             Tier::Layout => self.line(scenario, took, Some(LAYOUT_BUDGET_MS), ""),
-            Tier::KnownGap => self.line(scenario, took, None, "known gap, not gated"),
+            Tier::BulkLayout => self.line(scenario, took, Some(BULK_LAYOUT_BUDGET_MS), ""),
         }
     }
 }
@@ -233,7 +235,7 @@ fn scenarios() -> Vec<Scenario> {
                 to: Some(subgroup_id(45, 3)),
             },
         ),
-        Tier::KnownGap,
+        Tier::BulkLayout,
     ));
     v.push(layout(
         scenario(
@@ -243,7 +245,7 @@ fn scenarios() -> Vec<Scenario> {
                 contents: GroupContents::MoveToParent,
             },
         ),
-        Tier::KnownGap,
+        Tier::BulkLayout,
     ));
     for (name, cmd) in [
         (

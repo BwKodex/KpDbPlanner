@@ -54,7 +54,13 @@ impl Session {
     /// The Project arranged by the Layout `name` (`None`: auto-placement).
     pub fn resolve_layout(&self, name: Option<&str>) -> Resolved {
         let text = name.and_then(|n| self.texts.get(&layout::path_of(n)));
-        let mut r = layout::resolve(self.project(), name, text.map(String::as_str));
+        let mut r = match (name, text) {
+            (Some(n), Some(t)) => {
+                let parsed = self.layout_cache.parse(&layout::path_of(n), t);
+                layout::resolve_parsed(self.project(), name, parsed.as_ref())
+            }
+            _ => layout::resolve(self.project(), name, None),
+        };
         let mut diags = self.load_diags.clone();
         if let Some(n) = name {
             if text.is_none() && self.project().manifest.default_layout.as_deref() == Some(n) {
@@ -147,6 +153,22 @@ pub fn rebase_layouts(
     new_group: Option<&str>,
     also: Option<&str>,
 ) -> Result<(), Diagnostic> {
+    rebase_layouts_many(tx, &[id], new_group, also)
+}
+
+/// [`rebase_layouts`] for several Objects or Groups moving to the same
+/// `new_group` in one command. Each Layout is serialised, parsed and
+/// resolved once, however many Ids move (resolving costs about 10 ms at
+/// 5,000 Tables; doing it per Id made a 20-Table bulk move take 0.8 s), and
+/// every Id's new relative position comes from that one resolution, so an
+/// auto-placed Object that moves next to another one does not shift when the
+/// other gets its stored position.
+pub fn rebase_layouts_many(
+    tx: &mut Tx<'_>,
+    ids: &[&str],
+    new_group: Option<&str>,
+    also: Option<&str>,
+) -> Result<(), Diagnostic> {
     let mut names: Vec<String> = tx
         .paths()
         .iter()
@@ -160,29 +182,44 @@ pub fn rebase_layouts(
     }
     for name in names {
         let path = layout::path_of(&name);
-        let text = layout_doc(tx, &name)?.to_string();
-        let file = layout::parse(&path, &text).ok();
+        let parsed = match tx.committed_layout(&name) {
+            Some(p) => p,
+            None => {
+                let text = layout_doc(tx, &name)?.to_string();
+                std::sync::Arc::new(layout::parse(&path, &text))
+            }
+        };
         // an unreadable Layout is left alone
-        let Some(file) = file else { continue };
-        let has_position = file
-            .entries
-            .get(id)
-            .is_some_and(|e| e.x.is_some() && e.y.is_some());
-        if !has_position && also != Some(name.as_str()) {
+        let Ok(file) = parsed.as_ref() else { continue };
+        let moving: Vec<&str> = ids
+            .iter()
+            .copied()
+            .filter(|id| {
+                also == Some(name.as_str())
+                    || file
+                        .entries
+                        .get(*id)
+                        .is_some_and(|e| e.x.is_some() && e.y.is_some())
+            })
+            .collect();
+        if moving.is_empty() {
             continue;
         }
-        let now = layout::resolve(tx.project(), Some(&name), Some(&text));
-        let (Some(me), anchor) = (
-            now.nodes.get(id),
-            new_group
-                .and_then(|g| now.nodes.get(g))
-                .map_or((0, 0), |g| (g.abs_x, g.abs_y)),
-        ) else {
-            continue;
-        };
-        let (x, y) = (me.abs_x - anchor.0, me.abs_y - anchor.1);
+        let now = layout::resolve_parsed(tx.project(), Some(&name), parsed.as_ref());
+        let anchor = new_group
+            .and_then(|g| now.nodes.get(g))
+            .map_or((0, 0), |g| (g.abs_x, g.abs_y));
+        let positions: Vec<(&str, i64, i64)> = moving
+            .into_iter()
+            .filter_map(|id| {
+                let me = now.nodes.get(id)?;
+                Some((id, me.abs_x - anchor.0, me.abs_y - anchor.1))
+            })
+            .collect();
         let doc = layout_doc(tx, &name)?;
-        write_position(entry_mut(doc, id)?, new_group, x, y);
+        for (id, x, y) in positions {
+            write_position(entry_mut(doc, id)?, new_group, x, y);
+        }
     }
     Ok(())
 }
@@ -313,10 +350,31 @@ fn set_flag(
     for id in ids {
         kinds.push(locate(tx, id)?);
     }
-    let doc = layout_doc(tx, layout_name)?;
     // Where auto-placement puts each Group now, resolved before any change.
-    let text = doc.to_string();
-    let now = layout::resolve(tx.project(), Some(layout_name), Some(&text));
+    // Only a Group that has no stored anchor yet needs it, and a Layout
+    // normally stores every Group's anchor, so most commands skip the
+    // resolution (about 10 ms at 5,000 Tables).
+    let needs_anchor = |doc: &mut DocumentMut| {
+        on && ids.iter().zip(&kinds).any(|(id, (kind, _))| {
+            *kind == NodeKind::Group
+                && !doc
+                    .get("entries")
+                    .and_then(|e| e.get(id))
+                    .and_then(|e| e.as_table_like())
+                    .is_some_and(|t| t.contains_key("x") && t.contains_key("y"))
+        })
+    };
+    let doc = layout_doc(tx, layout_name)?;
+    let now = if needs_anchor(doc) {
+        let text = doc.to_string();
+        Some(layout::resolve(
+            tx.project(),
+            Some(layout_name),
+            Some(&text),
+        ))
+    } else {
+        None
+    };
     let doc = layout_doc(tx, layout_name)?;
     for (id, (kind, parent)) in ids.iter().zip(kinds) {
         if !on && doc.get("entries").and_then(|e| e.get(id)).is_none() {
@@ -326,7 +384,10 @@ fn set_flag(
         if on {
             set_value(t, key, Value::from(true));
             if kind == NodeKind::Group && !(t.contains_key("x") && t.contains_key("y")) {
-                let n = &now.nodes[id];
+                let n = &now
+                    .as_ref()
+                    .expect("resolved for a Group without an anchor")
+                    .nodes[id];
                 write_position(t, parent.as_deref(), n.x, n.y);
             }
         } else {

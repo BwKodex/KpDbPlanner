@@ -40,7 +40,8 @@ pub use field::{AddField, DeleteField, EditField, FieldEdit};
 pub use foreign_key::{AddForeignKey, EditForeignKey};
 pub use group::{AddGroup, DeleteGroup, EditGroup, GroupContents, GroupEdit};
 pub use layout::{
-    rebase_layouts, MoveIntoGroup, MoveNode, SetCollapsed, SetDefaultLayout, SetHidden,
+    rebase_layouts, rebase_layouts_many, MoveIntoGroup, MoveNode, SetCollapsed, SetDefaultLayout,
+    SetHidden,
 };
 pub use move_object::{BulkMoveObjects, MoveObject};
 pub(crate) use object::locate;
