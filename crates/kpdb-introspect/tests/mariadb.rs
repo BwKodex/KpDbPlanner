@@ -37,7 +37,13 @@ fn a_foreign_key_without_an_action_is_not_reported_as_restrict() {
     let r = read_all(&mut reader(&db));
     let fks = &table(&r, "c").foreign_keys;
     let by = |n: &str| fks.iter().find(|f| f.name.as_deref() == Some(n)).unwrap();
-    assert_eq!((by("fk_plain").on_delete.clone(), by("fk_plain").on_update.clone()), (None, None));
+    assert_eq!(
+        (
+            by("fk_plain").on_delete.clone(),
+            by("fk_plain").on_update.clone()
+        ),
+        (None, None)
+    );
     assert_eq!(by("fk_restrict").on_delete, None);
     assert_eq!(by("fk_null").on_delete.as_deref(), Some("set_null"));
     assert_eq!(by("fk_null").on_update.as_deref(), Some("cascade"));
@@ -88,13 +94,26 @@ fn defaults_are_sql_text_in_mariadb() {
     let c = &table(&r, "d").columns;
     assert_eq!(c["a"].default, None);
     assert_eq!(c["i"].default, None);
-    assert_eq!(c["b"].default, Some(SourceDefault::Str { value: "it's".into() }));
+    assert_eq!(
+        c["b"].default,
+        Some(SourceDefault::Str {
+            value: "it's".into()
+        })
+    );
     assert_eq!(c["c"].default, Some(SourceDefault::Int { value: 5 }));
     assert_eq!(c["e"].default, Some(SourceDefault::Float { value: 1.5 }));
     assert_eq!(c["g"].default, Some(SourceDefault::Bool { value: true }));
     // the text "NULL" is not the same as no default
-    assert_eq!(c["h"].default, Some(SourceDefault::Str { value: "NULL".into() }));
-    assert!(matches!(c["f"].default, Some(SourceDefault::Expression { .. })));
+    assert_eq!(
+        c["h"].default,
+        Some(SourceDefault::Str {
+            value: "NULL".into()
+        })
+    );
+    assert!(matches!(
+        c["f"].default,
+        Some(SourceDefault::Expression { .. })
+    ));
 }
 
 #[test]
@@ -109,20 +128,39 @@ fn sequences_are_tables_in_the_catalog_and_read_as_sequences() {
     );
     let r = read_all(&mut reader(&db));
     let seq = |n: &str| match &obj(&r, n).body {
-        ObjectBody::Sequence { start, increment, min_value, max_value, cycle } => {
-            (*start, *increment, *min_value, *max_value, *cycle)
-        }
+        ObjectBody::Sequence {
+            start,
+            increment,
+            min_value,
+            max_value,
+            cycle,
+        } => (*start, *increment, *min_value, *max_value, *cycle),
         b => panic!("{b:?}"),
     };
     assert_eq!(seq("plain_seq"), (Some(1), Some(1), None, None, None));
-    assert_eq!(seq("down_seq"), (Some(100), Some(-5), Some(-1000), Some(100), None));
-    assert_eq!(seq("loop_seq"), (Some(1), Some(1), None, Some(3), Some(true)));
+    assert_eq!(
+        seq("down_seq"),
+        (Some(100), Some(-5), Some(-1000), Some(100), None)
+    );
+    assert_eq!(
+        seq("loop_seq"),
+        (Some(1), Some(1), None, Some(3), Some(true))
+    );
     assert_eq!(
         table(&r, "t").columns["id"].default,
-        Some(SourceDefault::Sequence { name: QualName::new(None, "plain_seq") })
+        Some(SourceDefault::Sequence {
+            name: QualName::new(None, "plain_seq")
+        })
     );
     // a sequence is not also listed as a table
-    assert_eq!(r.model.objects.iter().filter(|o| o.name.name == "plain_seq").count(), 1);
+    assert_eq!(
+        r.model
+            .objects
+            .iter()
+            .filter(|o| o.name.name == "plain_seq")
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -153,8 +191,16 @@ fn what_the_ddl_reader_cannot_parse_imports_live_with_a_report() {
         assert!(notes.contains(&want), "{want:?} in {notes:?}");
     }
     let p = table(&r, "product");
-    assert!(p.columns["double_price"].native.as_deref().unwrap().contains("STORED"));
-    assert!(p.columns["virt"].native.as_deref().unwrap().contains("VIRTUAL"));
+    assert!(p.columns["double_price"]
+        .native
+        .as_deref()
+        .unwrap()
+        .contains("STORED"));
+    assert!(p.columns["virt"]
+        .native
+        .as_deref()
+        .unwrap()
+        .contains("VIRTUAL"));
 }
 
 #[test]
@@ -167,10 +213,19 @@ fn mariadb_only_types_and_on_update() {
     );
     let r = read_all(&mut reader(&db));
     let c = &table(&r, "ty").columns;
-    assert_eq!((c["id"].ty.as_str(), c["id"].bits, c["id"].native.clone()), ("integer", Some(32), None));
+    assert_eq!(
+        (c["id"].ty.as_str(), c["id"].bits, c["id"].native.clone()),
+        ("integer", Some(32), None)
+    );
     assert_eq!(c["u"].ty, "uuid");
-    assert_eq!((c["ip"].ty.as_str(), c["ip"].native.as_deref()), ("string", Some("inet6")));
+    assert_eq!(
+        (c["ip"].ty.as_str(), c["ip"].native.as_deref()),
+        ("string", Some("inet6"))
+    );
     assert_eq!(c["big"].native.as_deref(), Some("bigint(20) unsigned"));
-    assert_eq!(c["ts"].native.as_deref(), Some("timestamp ON UPDATE CURRENT_TIMESTAMP"));
+    assert_eq!(
+        c["ts"].native.as_deref(),
+        Some("timestamp ON UPDATE CURRENT_TIMESTAMP")
+    );
     assert!(r.diagnostics.iter().any(|d| d.code == "KP1102"));
 }

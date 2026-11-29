@@ -99,7 +99,11 @@ pub fn assert_same(want: &[Value], got: &[Value]) {
     }
     // the first differing line, with context, instead of two huge strings
     let (wl, gl): (Vec<&str>, Vec<&str>) = (w.lines().collect(), g.lines().collect());
-    let at = wl.iter().zip(&gl).position(|(a, b)| a != b).unwrap_or(wl.len().min(gl.len()));
+    let at = wl
+        .iter()
+        .zip(&gl)
+        .position(|(a, b)| a != b)
+        .unwrap_or(wl.len().min(gl.len()));
     let ctx = |l: &[&str]| l[at.saturating_sub(12)..(at + 4).min(l.len())].join("\n");
     panic!(
         "live differs from DDL at line {at}\n--- DDL\n{}\n--- live\n{}",

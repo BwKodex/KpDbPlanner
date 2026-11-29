@@ -13,9 +13,8 @@ use tokio_util::compat::TokioAsyncWriteCompatExt;
 static N: AtomicU32 = AtomicU32::new(0);
 
 pub fn admin_url() -> String {
-    std::env::var("KPDB_TEST_MSSQL_URL").expect(
-        "set KPDB_TEST_MSSQL_URL to run the SQL Server tests (cargo test -- --ignored)",
-    )
+    std::env::var("KPDB_TEST_MSSQL_URL")
+        .expect("set KPDB_TEST_MSSQL_URL to run the SQL Server tests (cargo test -- --ignored)")
 }
 
 /// Run T-SQL batches (separated by `GO` lines) on `url`.

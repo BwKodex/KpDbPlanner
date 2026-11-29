@@ -163,7 +163,10 @@ fn code_only(engine: Engine, sql: &str) -> Result<String, Refused> {
             // MySQL: `--` starts a comment only before whitespace (or the
             // end); `1--1` is arithmetic, and what follows it is code.
             '-' if cs.get(i + 1) == Some(&'-')
-                && (!mysql || cs.get(i + 2).is_none_or(|c| c.is_whitespace() || c.is_control())) =>
+                && (!mysql
+                    || cs
+                        .get(i + 2)
+                        .is_none_or(|c| c.is_whitespace() || c.is_control())) =>
             {
                 while i < cs.len() && cs[i] != '\n' {
                     i += 1;

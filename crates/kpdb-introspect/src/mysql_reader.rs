@@ -67,8 +67,7 @@ impl MysqlReader {
             .map_err(|e| IntrospectError::BadConnection(format!("not a MySQL URL: {e}")))?;
         let opts = OptsBuilder::from_opts(opts)
             .init(vec!["SET SESSION TRANSACTION READ ONLY".to_string()]);
-        let mut conn =
-            Conn::new(opts).map_err(|e| IntrospectError::Connect(e.to_string()))?;
+        let mut conn = Conn::new(opts).map_err(|e| IntrospectError::Connect(e.to_string()))?;
         check(Engine::Mysql, "SELECT VERSION()")?;
         let version: String = conn
             .query_first("SELECT VERSION()")
@@ -121,7 +120,9 @@ fn s(r: &Row, i: usize) -> Option<String> {
 }
 
 fn n(r: &Row, i: usize) -> Option<i64> {
-    r.get_opt::<Option<i64>, _>(i).and_then(Result::ok).flatten()
+    r.get_opt::<Option<i64>, _>(i)
+        .and_then(Result::ok)
+        .flatten()
 }
 
 /// Run a read-only statement.
@@ -239,7 +240,12 @@ impl CatalogReader for MysqlReader {
             enums.append(&mut e);
             let view_batch: Vec<&Listed> = batch.iter().filter(|l| l.kind == "VIEW").collect();
             if !view_batch.is_empty() {
-                views.append(&mut read_views(&mut tx, &db, &view_batch, &mut diagnostics)?);
+                views.append(&mut read_views(
+                    &mut tx,
+                    &db,
+                    &view_batch,
+                    &mut diagnostics,
+                )?);
             }
             for l in batch.iter().filter(|l| l.kind == "SEQUENCE") {
                 sequences.push(read_sequence(&mut tx, &db, l)?);
@@ -657,21 +663,14 @@ fn read_tables(
 /// The name the server gave a check the DDL left unnamed: MySQL
 /// `<table>_chk_<n>`; MariaDB `CONSTRAINT_<n>` for a table-level check and
 /// the column's own name for a column-level one.
-fn generated_check_name(
-    table: &str,
-    name: &str,
-    flavour: Flavour,
-    is_column: bool,
-) -> bool {
+fn generated_check_name(table: &str, name: &str, flavour: Flavour, is_column: bool) -> bool {
     let digits = |n: &str| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit());
     match flavour {
         Flavour::Mysql => name
             .strip_prefix(table)
             .and_then(|r| r.strip_prefix("_chk_"))
             .is_some_and(digits),
-        Flavour::Mariadb => {
-            name.strip_prefix("CONSTRAINT_").is_some_and(digits) || is_column
-        }
+        Flavour::Mariadb => name.strip_prefix("CONSTRAINT_").is_some_and(digits) || is_column,
     }
 }
 
@@ -692,7 +691,11 @@ fn column(
     table: &Listed,
     flavour: Flavour,
     db: &str,
-) -> (SourceColumn, Option<SourceObject>, Vec<kpdb_core::Diagnostic>) {
+) -> (
+    SourceColumn,
+    Option<SourceObject>,
+    Vec<kpdb_core::Diagnostic>,
+) {
     let id_path = format!("{}.{}", table.name, c.name);
     let mut notes = Vec::new();
     let mut col = SourceColumn::new("string");
@@ -748,14 +751,12 @@ fn column(
         notes.push(diag(
             Severity::Warning,
             codes::NOT_IMPORTED,
-            "a generated column's expression is not imported (the model cannot express it)"
-                .into(),
+            "a generated column's expression is not imported (the model cannot express it)".into(),
             Some(id_path),
         ));
     } else if let Some(text) = default_text(c, flavour) {
         col.default = Some(
-            sequence_default(&text, db)
-                .unwrap_or_else(|| hooks::default_from_text(&text, &col.ty)),
+            sequence_default(&text, db).unwrap_or_else(|| hooks::default_from_text(&text, &col.ty)),
         );
     }
     if !extra.is_empty() {

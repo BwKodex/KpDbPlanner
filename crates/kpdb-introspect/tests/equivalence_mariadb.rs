@@ -24,8 +24,12 @@ use serde_json::{Map, Value};
 
 fn scrub(m: &mut Map<String, Value>) {
     if m.get("kind") == Some(&Value::String("sequence".into()))
-        && matches!(m.get("min_value"), Some(Value::Null) | Some(Value::Number(_)))
-        && m.get("min_value").is_none_or(|v| v.is_null() || *v == Value::from(1))
+        && matches!(
+            m.get("min_value"),
+            Some(Value::Null) | Some(Value::Number(_))
+        )
+        && m.get("min_value")
+            .is_none_or(|v| v.is_null() || *v == Value::from(1))
     {
         m.remove("min_value");
     }

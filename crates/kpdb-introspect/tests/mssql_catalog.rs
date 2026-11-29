@@ -7,7 +7,9 @@ use common::mssql::{admin_url, TestDb};
 use common::*;
 use kpdb_core::import::model::*;
 use kpdb_introspect::mssql_reader::MssqlReader;
-use kpdb_introspect::{CancelToken, CatalogReader, Control, IntrospectError, Progress, ReadOptions};
+use kpdb_introspect::{
+    CancelToken, CatalogReader, Control, IntrospectError, Progress, ReadOptions,
+};
 
 #[test]
 #[ignore = "needs KPDB_TEST_MSSQL_URL"]
@@ -31,14 +33,23 @@ fn constraints_actions_and_generated_names() {
     assert_eq!(p.unique[0].name, None);
     let c = table(&r, "C");
     let names: Vec<Option<&str>> = c.foreign_keys.iter().map(|f| f.name.as_deref()).collect();
-    assert!(names.contains(&Some("FK_Named")) && names.contains(&None), "{names:?}");
+    assert!(
+        names.contains(&Some("FK_Named")) && names.contains(&None),
+        "{names:?}"
+    );
     let named = c.foreign_keys.iter().find(|f| f.name.is_some()).unwrap();
     assert_eq!(named.on_delete.as_deref(), Some("set_null"));
     assert_eq!(named.on_update.as_deref(), Some("cascade"));
     assert_eq!(named.references, QualName::new(Some("dbo"), "P"));
-    assert!(c.unique.iter().any(|u| u.name.as_deref() == Some("UQ_Pair") && u.columns == ["A", "B"]));
+    assert!(c
+        .unique
+        .iter()
+        .any(|u| u.name.as_deref() == Some("UQ_Pair") && u.columns == ["A", "B"]));
     let ck: Vec<Option<&str>> = c.checks.iter().map(|k| k.name.as_deref()).collect();
-    assert!(ck.contains(&Some("CK_Named")) && ck.contains(&None), "{ck:?}");
+    assert!(
+        ck.contains(&Some("CK_Named")) && ck.contains(&None),
+        "{ck:?}"
+    );
     assert_eq!(c.indexes.len(), 1);
     assert!(c.indexes[0].unique && c.indexes[0].name.as_deref() == Some("IX_C_D"));
 }
@@ -84,7 +95,10 @@ fn filters_batches_and_unmodelled_features_are_applied_and_reported() {
     // the history table of the temporal table is not listed
     assert_eq!(names, ["dbo.Hist", "hr.Person"]);
     assert_eq!(progress.first(), Some(&Progress::Listed { total: 2 }));
-    assert_eq!(progress.last(), Some(&Progress::Reading { done: 2, total: 2 }));
+    assert_eq!(
+        progress.last(),
+        Some(&Progress::Reading { done: 2, total: 2 })
+    );
     let notes: Vec<(&str, Option<&str>)> = r
         .diagnostics
         .iter()
@@ -104,8 +118,16 @@ fn filters_batches_and_unmodelled_features_are_applied_and_reported() {
         assert!(messages.contains(what), "{what} in {messages}");
     }
     let t = table(&r, "Person");
-    assert!(t.columns["Alias"].native.as_deref().unwrap().ends_with("PERSISTED"));
-    assert!(t.columns["Total"].native.as_deref().unwrap().starts_with("AS "));
+    assert!(t.columns["Alias"]
+        .native
+        .as_deref()
+        .unwrap()
+        .ends_with("PERSISTED"));
+    assert!(t.columns["Total"]
+        .native
+        .as_deref()
+        .unwrap()
+        .starts_with("AS "));
     // INCLUDE columns are reported, the key columns import
     assert_eq!(t.indexes.len(), 1);
     assert_eq!(t.indexes[0].columns, ["Name"]);
@@ -131,9 +153,15 @@ fn types_defaults_sequences_and_views_read_like_the_ddl_reader() {
     let r = read_all(&mut MssqlReader::connect(&db.url).unwrap());
     let c = &table(&r, "T").columns;
     // an alias type reads as its base type
-    assert_eq!((c["Mail"].ty.as_str(), c["Mail"].length), ("string", Some(100)));
+    assert_eq!(
+        (c["Mail"].ty.as_str(), c["Mail"].length),
+        ("string", Some(100))
+    );
     assert_eq!(c["Note"].native.as_deref(), Some("varchar(max)"));
-    assert_eq!((c["Bin"].ty.as_str(), c["Bin"].length), ("binary", Some(16)));
+    assert_eq!(
+        (c["Bin"].ty.as_str(), c["Bin"].length),
+        ("binary", Some(16))
+    );
     assert_eq!(c["Price"].native.as_deref(), Some("money"));
     assert_eq!((c["F"].ty.as_str(), c["F"].bits), ("float", Some(64)));
     assert_eq!((c["R"].ty.as_str(), c["R"].bits), ("float", Some(32)));
@@ -141,22 +169,39 @@ fn types_defaults_sequences_and_views_read_like_the_ddl_reader() {
     assert_eq!(c["At"].native.as_deref(), Some("time(3)"));
     assert_eq!(c["Ofs"].ty, "datetime");
     assert_eq!(c["Flag"].default, Some(SourceDefault::Bool { value: true }));
-    assert_eq!(c["Name"].default, Some(SourceDefault::Str { value: "x'y".into() }));
+    assert_eq!(
+        c["Name"].default,
+        Some(SourceDefault::Str {
+            value: "x'y".into()
+        })
+    );
     assert_eq!(c["Qty"].default, Some(SourceDefault::Int { value: -5 }));
-    assert_eq!(c["Ratio"].default, Some(SourceDefault::Float { value: 1.5 }));
+    assert_eq!(
+        c["Ratio"].default,
+        Some(SourceDefault::Float { value: 1.5 })
+    );
     assert_eq!(
         c["Id"].default,
-        Some(SourceDefault::Sequence { name: QualName::new(Some("dbo"), "S1") })
+        Some(SourceDefault::Sequence {
+            name: QualName::new(Some("dbo"), "S1")
+        })
     );
     let seq = |n: &str| match &obj(&r, n).body {
-        ObjectBody::Sequence { start, increment, min_value, max_value, cycle } => {
-            (*start, *increment, *min_value, *max_value, *cycle)
-        }
+        ObjectBody::Sequence {
+            start,
+            increment,
+            min_value,
+            max_value,
+            cycle,
+        } => (*start, *increment, *min_value, *max_value, *cycle),
         b => panic!("{b:?}"),
     };
     // (no START WITH written: SQL Server reports the lowest value; not kept)
     assert_eq!(seq("S1"), (None, Some(1), None, None, Some(false)));
-    assert_eq!(seq("S2"), (Some(10), Some(-2), Some(-50), Some(100), Some(true)));
+    assert_eq!(
+        seq("S2"),
+        (Some(10), Some(-2), Some(-50), Some(100), Some(true))
+    );
     match &obj(&r, "V").body {
         ObjectBody::View(v) => {
             assert_eq!(v.depends_on, [QualName::new(Some("dbo"), "T")]);
@@ -180,7 +225,9 @@ fn a_cancelled_read_returns_nothing() {
         cancel: &cancel,
         progress: &mut stop,
     };
-    let e = MssqlReader::connect(&db.url).unwrap().read(&Default::default(), &mut ctl);
+    let e = MssqlReader::connect(&db.url)
+        .unwrap()
+        .read(&Default::default(), &mut ctl);
     assert_eq!(e.unwrap_err(), IntrospectError::Cancelled);
 }
 
@@ -205,7 +252,9 @@ fn a_read_only_login_reads_and_cannot_write() {
     let mut reader = MssqlReader::connect(&url).unwrap();
     let r = read_all(&mut reader);
     assert!(r.model.objects.iter().any(|o| o.name.name == "t"));
-    let e = reader.try_write_for_test("INSERT INTO t VALUES (2)").unwrap_err();
+    let e = reader
+        .try_write_for_test("INSERT INTO t VALUES (2)")
+        .unwrap_err();
     assert!(e.to_string().to_lowercase().contains("denied"), "{e}");
     let _ = std::panic::catch_unwind(|| {
         common::mssql::run_batches(&admin_url(), &format!("DROP LOGIN [{login}]"))

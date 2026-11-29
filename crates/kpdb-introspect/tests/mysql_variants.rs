@@ -27,7 +27,10 @@ fn mysql_reports_no_action_for_no_clause_and_keeps_an_explicit_restrict() {
             .unwrap()
     };
     assert_eq!(
-        (by("fk_plain").on_delete.clone(), by("fk_plain").on_update.clone()),
+        (
+            by("fk_plain").on_delete.clone(),
+            by("fk_plain").on_update.clone()
+        ),
         (None, None)
     );
     assert_eq!(by("fk_restrict").on_delete.as_deref(), Some("restrict"));

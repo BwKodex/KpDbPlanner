@@ -5,7 +5,9 @@ mod common;
 use common::mysql::{Server, TestDb};
 use common::*;
 use kpdb_introspect::mysql_reader::MysqlReader;
-use kpdb_introspect::{CancelToken, CatalogReader, Control, IntrospectError, Progress, ReadOptions};
+use kpdb_introspect::{
+    CancelToken, CatalogReader, Control, IntrospectError, Progress, ReadOptions,
+};
 
 #[test]
 #[ignore = "needs KPDB_TEST_MYSQL_URL"]
@@ -62,7 +64,10 @@ fn filters_batches_and_unmodelled_features_are_applied_and_reported() {
         .collect();
     assert_eq!(names, ["logs", "person"]);
     assert_eq!(progress.first(), Some(&Progress::Listed { total: 2 }));
-    assert_eq!(progress.last(), Some(&Progress::Reading { done: 2, total: 2 }));
+    assert_eq!(
+        progress.last(),
+        Some(&Progress::Reading { done: 2, total: 2 })
+    );
     let notes: Vec<(&str, Option<&str>)> = r
         .diagnostics
         .iter()
@@ -119,7 +124,10 @@ fn a_cancelled_read_returns_nothing() {
 #[ignore = "needs KPDB_TEST_MYSQL_URL"]
 fn a_url_without_a_database_is_refused_with_advice() {
     let admin = Server::Mysql.admin_url();
-    let e = read_with(&mut MysqlReader::connect(&admin).unwrap(), &Default::default())
-        .unwrap_err();
+    let e = read_with(
+        &mut MysqlReader::connect(&admin).unwrap(),
+        &Default::default(),
+    )
+    .unwrap_err();
     assert!(e.to_string().contains("database"), "{e}");
 }

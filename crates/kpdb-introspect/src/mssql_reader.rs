@@ -83,7 +83,9 @@ pub fn parse_location(location: &str) -> Result<Config, IntrospectError> {
     let rest = location
         .strip_prefix("mssql://")
         .or_else(|| location.strip_prefix("sqlserver://"))
-        .ok_or_else(|| bad("not a SQL Server URL: expected mssql://user:password@host:port/database".into()))?;
+        .ok_or_else(|| {
+            bad("not a SQL Server URL: expected mssql://user:password@host:port/database".into())
+        })?;
     let (authority_path, query) = rest.split_once('?').unwrap_or((rest, ""));
     let (authority, path) = authority_path
         .split_once('/')
@@ -114,7 +116,11 @@ pub fn parse_location(location: &str) -> Result<Config, IntrospectError> {
             let (user, pass) = u.split_once(':').unwrap_or((u, ""));
             config.authentication(AuthMethod::sql_server(decode(user), decode(pass)));
         }
-        None => return Err(bad("the URL names no user (mssql://user:password@host/db)".into())),
+        None => {
+            return Err(bad(
+                "the URL names no user (mssql://user:password@host/db)".into()
+            ))
+        }
     }
     config.encryption(EncryptionLevel::Required);
     for kv in query.split('&').filter(|kv| !kv.is_empty()) {
@@ -209,7 +215,10 @@ fn n(r: &Row, i: usize) -> Option<i64> {
 /// `1, 2, 3` for use in `IN (...)`: object ids are integers the catalog
 /// gave us, never text.
 fn id_list(ids: &[i64]) -> String {
-    ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")
+    ids.iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 struct Listed {
@@ -246,7 +255,8 @@ impl CatalogReader for MssqlReader {
              WHERE o.type IN ('U', 'V', 'SO') AND o.is_ms_shipped = 0 \
              ORDER BY s.name, o.name",
         )? {
-            let (Some(id), Some(schema), Some(name), Some(kind)) = (n(&r, 0), s(&r, 1), s(&r, 2), s(&r, 3))
+            let (Some(id), Some(schema), Some(name), Some(kind)) =
+                (n(&r, 0), s(&r, 1), s(&r, 2), s(&r, 3))
             else {
                 continue;
             };
@@ -330,9 +340,17 @@ impl MssqlReader {
                 _ => (i64::MIN, i64::MAX),
             };
             let up = inc.unwrap_or(1) > 0;
-            let (default_min, default_max) = if up { (type_min, type_max) } else { (type_min, -1) };
+            let (default_min, default_max) = if up {
+                (type_min, type_max)
+            } else {
+                (type_min, -1)
+            };
             // an unwritten START WITH is the lowest value (highest, counting down)
-            let default_start = if up { default_min } else { max.unwrap_or(default_max) };
+            let default_start = if up {
+                default_min
+            } else {
+                max.unwrap_or(default_max)
+            };
             out.push(SourceObject {
                 name: l.name.clone(),
                 comment: l.comment.clone(),
@@ -599,14 +617,18 @@ impl MssqlReader {
             fk.ref_columns.extend(s(&r, 5));
         }
         for ((oid, name), fk) in fks {
-            tables.get_mut(&oid).expect("listed").foreign_keys.push(SourceForeignKey {
-                name: (!generated_name(&name, "FK")).then_some(name),
-                columns: fk.columns,
-                references: fk.references,
-                references_columns: fk.ref_columns,
-                on_delete: action(fk.delete),
-                on_update: action(fk.update),
-            });
+            tables
+                .get_mut(&oid)
+                .expect("listed")
+                .foreign_keys
+                .push(SourceForeignKey {
+                    name: (!generated_name(&name, "FK")).then_some(name),
+                    columns: fk.columns,
+                    references: fk.references,
+                    references_columns: fk.ref_columns,
+                    on_delete: action(fk.delete),
+                    on_update: action(fk.update),
+                });
         }
 
         // check constraints
@@ -617,10 +639,14 @@ impl MssqlReader {
             let (Some(oid), Some(name), Some(def)) = (n(&r, 0), s(&r, 1), s(&r, 2)) else {
                 continue;
             };
-            tables.get_mut(&oid).expect("listed").checks.push(SourceCheck {
-                name: (!generated_name(&name, "CK")).then_some(name),
-                expression: hooks::check_expression(&def),
-            });
+            tables
+                .get_mut(&oid)
+                .expect("listed")
+                .checks
+                .push(SourceCheck {
+                    name: (!generated_name(&name, "CK")).then_some(name),
+                    expression: hooks::check_expression(&def),
+                });
         }
 
         Ok(batch
@@ -717,9 +743,8 @@ fn column(c: &ColRow, table: &QualName) -> (SourceColumn, Vec<kpdb_core::Diagnos
         ));
     }
     if let Some(text) = &c.default {
-        col.default = Some(
-            sequence_default(text).unwrap_or_else(|| hooks::default_from_text(text, &col.ty)),
-        );
+        col.default =
+            Some(sequence_default(text).unwrap_or_else(|| hooks::default_from_text(text, &col.ty)));
     }
     if c.identity {
         col.identity = true;

@@ -84,10 +84,8 @@ impl TestDb {
 
 impl Drop for TestDb {
     fn drop(&mut self) {
-        let _ = conn(&self.server.admin_url()).query_drop(format!(
-            "DROP DATABASE IF EXISTS `{}`",
-            self.name
-        ));
+        let _ = conn(&self.server.admin_url())
+            .query_drop(format!("DROP DATABASE IF EXISTS `{}`", self.name));
     }
 }
 
