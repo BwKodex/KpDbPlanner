@@ -241,8 +241,11 @@ impl Command for MoveIntoGroup {
         }
         rebase_layouts(tx, &self.id, self.group.as_deref(), Some(&self.layout))?;
         let manifest = tx.manifest_file().to_string();
-        let t = table_at_mut(tx.doc_mut(&manifest)?, &[kind.section(), &self.id])
-            .ok_or_else(|| unsupported(&format!("`{}`", self.id)))?;
+        let t = table_at_mut(
+            tx.doc_at(&manifest, &[kind.section(), &self.id])?,
+            &[kind.section(), &self.id],
+        )
+        .ok_or_else(|| unsupported(&format!("`{}`", self.id)))?;
         match &self.group {
             Some(g) => set_value(t, "group", Value::from(g.as_str())),
             None => {
@@ -275,7 +278,7 @@ impl Command for SetDefaultLayout {
             check_name(n)?;
         }
         let manifest = tx.manifest_file().to_string();
-        let doc = tx.doc_mut(&manifest)?;
+        let doc = tx.doc_at(&manifest, &["default_layout"])?;
         match &self.name {
             Some(n) => {
                 if let Some(toml_edit::Item::Value(old)) = doc.get("default_layout") {

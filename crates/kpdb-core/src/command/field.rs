@@ -2,7 +2,7 @@
 
 use toml_edit::{value, Table, Value};
 
-use super::edit::{diag, insert_table, set_value, table_at_mut, unsupported};
+use super::edit::{diag, set_value, table_at_mut, unsupported};
 use super::{codes, Command, Tx};
 use crate::diagnostic::Diagnostic;
 
@@ -91,8 +91,8 @@ impl Command for AddField {
             set_or_remove(&mut t, k, v);
         }
         let table = self.table.as_str();
-        insert_table(
-            tx.doc_mut(&file)?,
+        tx.insert_table(
+            &file,
             &["tables", table, "fields"],
             &self.id,
             t,
@@ -119,8 +119,11 @@ impl Command for EditField {
         {
             return Err(no_field(&self.table, &self.id));
         }
-        let t = table_at_mut(tx.doc_mut(&file)?, &field_path(&self.table, &self.id))
-            .ok_or_else(|| unsupported(&format!("Field `{}.{}`", self.table, self.id)))?;
+        let t = table_at_mut(
+            tx.doc_at(&file, &field_path(&self.table, &self.id))?,
+            &field_path(&self.table, &self.id),
+        )
+        .ok_or_else(|| unsupported(&format!("Field `{}.{}`", self.table, self.id)))?;
         for e in &self.edits {
             let (k, v) = e.key_and_value();
             set_or_remove(t, k, v);
@@ -146,8 +149,11 @@ impl Command for DeleteField {
         {
             return Err(no_field(&self.table, &self.id));
         }
-        let fields = table_at_mut(tx.doc_mut(&file)?, &["tables", &self.table, "fields"])
-            .ok_or_else(|| unsupported(&format!("Fields of `{}`", self.table)))?;
+        let fields = table_at_mut(
+            tx.doc_at(&file, &["tables", &self.table])?,
+            &["tables", &self.table, "fields"],
+        )
+        .ok_or_else(|| unsupported(&format!("Fields of `{}`", self.table)))?;
         fields.remove(&self.id);
         Ok(vec![format!("{}.{}", self.table, self.id)])
     }

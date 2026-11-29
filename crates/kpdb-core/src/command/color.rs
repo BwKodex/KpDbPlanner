@@ -65,7 +65,7 @@ impl Command for SetGroupColor {
             let p = path.iter().flat_map(|g| ["groups", g.as_str()]).collect();
             (tx.manifest_file().to_string(), p)
         };
-        let t = table_at_mut(tx.doc_mut(&file)?, &table_path)
+        let t = table_at_mut(tx.doc_at(&file, &table_path)?, &table_path)
             .ok_or_else(|| unsupported(&format!("Group `{}`", self.group)))?;
         match &self.color {
             Some(c) => set_value(t, "color", Value::from(c.as_str())),

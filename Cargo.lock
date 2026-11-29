@@ -804,6 +804,13 @@ name = "kpdb-arrange"
 version = "0.1.0"
 
 [[package]]
+name = "kpdb-bench"
+version = "0.1.0"
+dependencies = [
+ "kpdb-core",
+]
+
+[[package]]
 name = "kpdb-cli"
 version = "0.1.0"
 dependencies = [
