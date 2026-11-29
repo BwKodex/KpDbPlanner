@@ -141,6 +141,28 @@ fn save_writes_atomically_and_refuses_to_overwrite_an_external_change() {
     assert_eq!(read(&dir, "kpdb.toml"), s.file_text("kpdb.toml").unwrap());
 }
 
+#[test]
+fn undo_works_across_a_save_and_an_external_reload_clears_it() {
+    let dir = project(&[("kpdb.toml", SINGLE)]);
+    let mut s = Session::open(&dir).unwrap();
+    s.apply(&add("invoice")).unwrap();
+    s.save().unwrap();
+    s.undo().unwrap();
+    assert!(s.is_dirty(), "undoing past a save makes the file dirty again");
+    s.save().unwrap();
+    assert_eq!(read(&dir, "kpdb.toml"), SINGLE);
+    assert!(s.can_redo());
+
+    s.apply(&add("payment")).unwrap();
+    let theirs = format!("{SINGLE}\n[tables.agent_made]\n");
+    fs::write(dir.join("kpdb.toml"), &theirs).unwrap();
+    s.reload().unwrap();
+    assert_eq!(s.file_text("kpdb.toml").unwrap(), theirs);
+    assert!(s.project().manifest.tables.contains_key("agent_made"));
+    assert!(!s.can_undo() && !s.can_redo());
+    assert!(!s.is_dirty());
+}
+
 fn add(id: &str) -> AddTable {
     AddTable {
         id: Some(id.into()),

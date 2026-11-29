@@ -380,6 +380,26 @@ impl Session {
         Ok(written)
     }
 
+    /// Re-read every file from disk, discarding unsaved edits and clearing
+    /// undo and redo (an external change makes the stacks meaningless). The
+    /// caller decides when: normally when the Session is not dirty, or after
+    /// the user chose to discard. On failure the Session is unchanged.
+    pub fn reload(&mut self) -> Result<(), Vec<Diagnostic>> {
+        let texts = read_files(&self.dir, &self.manifest_file).map_err(|d| vec![d])?;
+        let opened = open_texts(&texts, &self.manifest_file);
+        let Some(project) = opened.project else {
+            return Err(opened.diagnostics);
+        };
+        self.split = texts.keys().any(|k| k.ends_with(GROUP_FILE));
+        self.disk = texts.clone();
+        self.texts = texts;
+        self.project = project;
+        self.diagnostics = opened.diagnostics;
+        self.undo.clear();
+        self.redo.clear();
+        Ok(())
+    }
+
     /// Plug in where Baselines and Layouts refer to Ids.
     pub fn set_reservations(&mut self, r: Box<dyn IdReservations>) {
         self.reservations = r;
