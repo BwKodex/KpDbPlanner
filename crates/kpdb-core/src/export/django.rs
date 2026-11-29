@@ -25,6 +25,54 @@ struct Gen<'a> {
     /// App label of each Group Id (mapped or inherited from an ancestor).
     group_app: HashMap<String, String>,
     default_app: String,
+    /// The targeted Django version, (major, minor).
+    version: (u32, u32),
+    /// Features left out because the targeted version lacks them, with the
+    /// Ids that used them; keyed by index into `GATED`.
+    gated: BTreeMap<usize, Vec<String>>,
+}
+
+const DEFAULT_VERSION: &str = "5.2";
+/// The oldest Django version the export supports.
+const MIN_VERSION: (u32, u32) = (3, 2);
+
+/// Version-limited features: (minimum version, what is left out).
+const GATED: [((u32, u32), &str); 4] = [
+    ((4, 2), "comments on {n} field(s) are not exported"),
+    (
+        (4, 2),
+        "db_table_comment is omitted for {n} table(s); the comment stays in the docstring",
+    ),
+    ((5, 0), "db_default is omitted for {n} field(s)"),
+    (
+        (5, 2),
+        "the composite primary key of {n} table(s) is exported as a unique constraint, and Django will assume an `id` column",
+    ),
+];
+const GATE_FIELD_COMMENT: usize = 0;
+const GATE_TABLE_COMMENT: usize = 1;
+const GATE_DB_DEFAULT: usize = 2;
+const GATE_COMPOSITE_PK: usize = 3;
+
+fn parse_version(s: &str) -> Option<(u32, u32)> {
+    let mut parts = s.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    parts
+        .all(|p| p.parse::<u32>().is_ok())
+        .then_some((major, minor))
+}
+
+impl Gen<'_> {
+    /// Whether the targeted version has `gate`'s feature; when it does not,
+    /// the use is recorded for the report.
+    fn allows(&mut self, gate: usize, id: &str) -> bool {
+        if self.version >= GATED[gate].0 {
+            return true;
+        }
+        self.gated.entry(gate).or_default().push(id.to_string());
+        false
+    }
 }
 
 /// Group Id to app label, inheriting down the Group tree.
@@ -67,9 +115,30 @@ pub fn generate(project: &Project) -> Export {
     if let Some(c) = cfg {
         map_apps(&m.groups, &c.apps, None, &mut group_app);
     }
+    let version_text = cfg
+        .and_then(|c| c.framework_version.as_deref())
+        .unwrap_or(DEFAULT_VERSION);
+    let version = match parse_version(version_text).filter(|v| *v >= MIN_VERSION) {
+        Some(v) => v,
+        None => {
+            return Export {
+                files: Vec::new(),
+                diagnostics: vec![Diagnostic {
+                    severity: Severity::Error,
+                    code: code::DJANGO_BAD_VERSION,
+                    message: format!("`{version_text}` is not a supported Django framework_version (use `major.minor`, {}.{} or newer)", MIN_VERSION.0, MIN_VERSION.1),
+                    file: Some(project.file.clone()),
+                    line: None,
+                    id_path: None,
+                }],
+            };
+        }
+    };
     let mut g = Gen {
         project,
         diags: Vec::new(),
+        version,
+        gated: BTreeMap::new(),
         group_app,
         default_app: cfg
             .and_then(|c| c.default_app.clone())
@@ -102,6 +171,23 @@ pub fn generate(project: &Project) -> Export {
                 format!("{kind} `{id}` is not supported by Django and was not exported"),
             );
         }
+    }
+    for (gate, ids) in std::mem::take(&mut g.gated) {
+        let (min, what) = GATED[gate];
+        let what = what.replace("{n}", &ids.len().to_string());
+        g.diags.push(Diagnostic {
+            severity: Severity::Warning,
+            code: code::DJANGO_VERSION_LIMIT,
+            message: format!(
+                "framework_version {version_text} predates Django {}.{}: {what} ({})",
+                min.0,
+                min.1,
+                ids.join(", ")
+            ),
+            file: Some(project.file.clone()),
+            line: None,
+            id_path: None,
+        });
     }
     let files = apps
         .into_iter()
@@ -288,7 +374,7 @@ impl Gen<'_> {
                 ),
             ),
             1 => {}
-            _ => {
+            _ if self.allows(GATE_COMPOSITE_PK, id) => {
                 let cols: Vec<String> =
                     t.primary_key.iter().map(|f| py_str(&attr_name(f))).collect();
                 out.push_str(&format!(
@@ -296,6 +382,7 @@ impl Gen<'_> {
                     cols.join(", ")
                 ));
             }
+            _ => {}
         }
         out.push_str("\n    class Meta:\n");
         out.push_str(&format!(
@@ -303,7 +390,9 @@ impl Gen<'_> {
             py_str(t.db_name.as_deref().unwrap_or(id))
         ));
         if let Some(c) = &t.comment {
-            out.push_str(&format!("        db_table_comment = {}\n", py_str(c)));
+            if self.allows(GATE_TABLE_COMMENT, id) {
+                out.push_str(&format!("        db_table_comment = {}\n", py_str(c)));
+            }
         }
         out.push_str(&verbose_names(t.display_name.as_deref()));
         let table_db = t.db_name.as_deref().unwrap_or(id).replace('-', "_");
@@ -343,9 +432,25 @@ impl Gen<'_> {
                 )
             })
             .collect();
+        if t.primary_key.len() > 1 && self.version < GATED[GATE_COMPOSITE_PK].0 {
+            constraints.insert(
+                0,
+                format!(
+                    "models.UniqueConstraint(fields={}, name={})",
+                    attr_list(&t.primary_key),
+                    name("pk", &None)
+                ),
+            );
+        }
         for (cid, c) in &t.checks {
+            // `condition` replaced `check` in Django 5.1.
+            let kw = if self.version >= (5, 1) {
+                "condition"
+            } else {
+                "check"
+            };
             constraints.push(format!(
-                "models.CheckConstraint(condition=models.Q(models.expressions.RawSQL({}, [], output_field=models.BooleanField())), name={})",
+                "models.CheckConstraint({kw}=models.Q(models.expressions.RawSQL({}, [], output_field=models.BooleanField())), name={})",
                 py_str(&c.expression),
                 name(cid, &c.db_name)
             ));
@@ -466,7 +571,7 @@ impl Gen<'_> {
 }
 
 fn field_line(
-    gen: &Gen,
+    gen: &mut Gen,
     tid: &str,
     fid: &str,
     f: &Field,
@@ -532,17 +637,21 @@ fn field_line(
         if let Some(v) = &d.value {
             args.push(format!("default={}", py_literal(v)));
         } else if let Some(e) = &d.expression {
-            args.push(format!(
-                "db_default=models.expressions.RawSQL({}, [])",
-                py_str(e)
-            ));
+            if gen.allows(GATE_DB_DEFAULT, &format!("{tid}.{fid}")) {
+                args.push(format!(
+                    "db_default=models.expressions.RawSQL({}, [])",
+                    py_str(e)
+                ));
+            }
         }
     }
     if let Some(d) = &f.display_name {
         args.push(format!("verbose_name={}", py_str(d)));
     }
     if let Some(c) = &f.comment {
-        args.push(format!("db_comment={}", py_str(c)));
+        if gen.allows(GATE_FIELD_COMMENT, &format!("{tid}.{fid}")) {
+            args.push(format!("db_comment={}", py_str(c)));
+        }
     }
     args.push(format!(
         "db_column={}",

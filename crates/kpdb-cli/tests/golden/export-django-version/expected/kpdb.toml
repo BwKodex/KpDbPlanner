@@ -1,0 +1,33 @@
+format_version = 1
+name = "version"
+
+[targets.django]
+framework_version = "4.1"
+
+[tables.note]
+comment = "A note."
+primary_key = ["id"]
+
+[tables.note.fields.id]
+type = "integer"
+identity = true
+
+[tables.note.fields.body]
+type = "string"
+comment = "The text."
+
+[tables.note.fields.created]
+type = "datetime"
+default = { expression = "now()" }
+
+[tables.note.checks.ck_body]
+expression = "body <> ''"
+
+[tables.pair]
+primary_key = ["a", "b"]
+
+[tables.pair.fields.a]
+type = "integer"
+
+[tables.pair.fields.b]
+type = "integer"
