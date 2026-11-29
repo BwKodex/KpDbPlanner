@@ -336,6 +336,47 @@ fn other_objects_have_kind_specific_attributes_and_enum_values() {
 }
 
 #[test]
+fn markdown_comments_survive_edit_save_and_reload_byte_for_byte() {
+    // trailing newline, unicode, CRLF, a fenced Mermaid block and raw HTML:
+    // the stored text is whatever the author typed, never "cleaned".
+    let comments = [
+        "line one\n\nline two\n",
+        "Zażółć gęślą jaźń 🚀 — naïve café\n",
+        "crlf one\r\ncrlf two\r\n",
+        "```mermaid\ngraph TD\n  A-->B\n```\n\n<script>alert(1)</script> <b>x</b>\n",
+        "  leading spaces and 'quotes' and \"doubles\" and \\ backslash\t\n",
+    ];
+    for comment in comments {
+        let (app, dir) = project();
+        app.edit(EditRequest::EditObject {
+            id: "customer".into(),
+            attrs: vec![attr("comment", Some(comment))],
+        })
+        .unwrap();
+        app.edit(EditRequest::EditField {
+            table: "customer".into(),
+            id: "name".into(),
+            attrs: vec![attr("comment", Some(comment))],
+        })
+        .unwrap();
+        app.edit(EditRequest::EditGroup {
+            id: "sales".into(),
+            attrs: vec![attr("comment", Some(comment))],
+        })
+        .unwrap();
+        app.save().unwrap();
+
+        let reopened = AppCore::new();
+        reopened.open_project(Path::new(&dir)).unwrap();
+        let t = reopened.inspector("customer").unwrap();
+        assert_eq!(t.comment.as_deref(), Some(comment), "object");
+        assert_eq!(field(&t, "name").comment.as_deref(), Some(comment), "field");
+        let g = reopened.inspector("sales").unwrap();
+        assert_eq!(g.comment.as_deref(), Some(comment), "group");
+    }
+}
+
+#[test]
 fn save_writes_only_changed_files_and_overwrite_needs_its_own_call() {
     let (app, dir) = project();
     let layout = dir.join("layouts");

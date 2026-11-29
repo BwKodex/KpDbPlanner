@@ -17,7 +17,7 @@ describe("an automatic reload after an external change", () => {
     const api: Api = {
       openProject: async (path) => ({ path, name: "p", groups: [], objects: [], layout: null, layouts: [], status }) as ProjectSummary,
       summary: async () => ({ path: "/p", name: "p", groups: [], objects: [], layout: null, layouts: [], status }),
-      scene: async () => ({ layout: null, nodes: [], label_color: "#000000" }) as Scene,
+      scene: async () => ({ layout: null, nodes: [], label_color: "#000000", hidden: [], links: [] }) as Scene,
       objectDetails: async (id) => ({ header: { id, display_name: name } }) as unknown as ObjectDetails,
     };
     const c = new Controller(api, "light");

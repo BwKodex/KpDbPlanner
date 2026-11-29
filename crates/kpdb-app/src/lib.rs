@@ -46,6 +46,8 @@
 //! `tests/generated_types.rs`.
 
 mod app_terminal;
+mod canvas;
+pub mod canvas_dto;
 mod core;
 pub mod dto;
 pub mod dto_edit;
@@ -61,6 +63,7 @@ pub mod watcher;
 pub mod shell;
 
 pub use crate::core::AppCore;
+pub use canvas_dto::*;
 pub use dto::*;
 pub use dto_edit::*;
 pub use dto_external::*;

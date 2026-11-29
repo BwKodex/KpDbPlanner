@@ -6,6 +6,7 @@ import type { EditRequest } from "../generated/EditRequest";
 import type { FieldInspector } from "../generated/FieldInspector";
 import type { Inspector } from "../generated/Inspector";
 import type { TableInspector } from "../generated/TableInspector";
+import { commentEditor } from "../markdown/commentEditor";
 import { button, checkbox, checkedOf, h, labelled, numberInput, select, splitList, textInput, valueOf } from "./dom";
 
 export interface InspectorContext {
@@ -80,7 +81,7 @@ function fieldRow(c: SectionCtx, t: TableInspector, f: FieldInspector): HTMLElem
     labelled("Default", h("span", { class: "pair" }, kindSelect, defaultText)),
     labelled("Db name", textInput(key("db_name"), f.db_name, (v) => edit("db_name", v))),
     labelled("Display name", textInput(key("display_name"), f.display_name, (v) => edit("display_name", v))),
-    labelled("Comment", textInput(key("comment"), f.comment, (v) => edit("comment", v), true)),
+    labelled("Comment (Markdown)", commentEditor(key("comment"), f.comment, (v) => edit("comment", v))),
     button("Delete field", `delete-field:${f.id}`, () => c.commit({ type: "delete_field", table: c.insp.id, id: f.id }), "danger"),
   );
 }

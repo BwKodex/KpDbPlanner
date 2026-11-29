@@ -61,6 +61,7 @@
 #external-panel .ext-degraded {
   background: color-mix(in srgb, #9a6700 12%, transparent);
 }
+.node.changed-ext,
 .node.changed-ext rect {
   stroke: var(--accent);
   stroke-width: 3;

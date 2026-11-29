@@ -151,19 +151,28 @@ main {
 }
 
 /* canvas */
-.group rect {
+/* A Group's or Table's own colour comes from the scene as a fill attribute
+   (already mixed for the theme); the theme variables are only the fallback. */
+.group rect.body:not([fill]) {
   fill: var(--group-bg);
+}
+.table rect:not([fill]),
+rect.table:not([fill]) {
+  fill: var(--table-bg);
+}
+.group rect {
   stroke: var(--group-border);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
-.table rect {
-  fill: var(--table-bg);
+.table rect,
+rect.table {
   stroke: var(--table-border);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
-.node.selected rect {
+.node.selected rect,
+rect.node.selected {
   stroke: var(--selected);
   stroke-width: 2;
 }
@@ -175,8 +184,102 @@ main {
   font-weight: 600;
 }
 .badge {
-  font-size: 11px;
   opacity: 0.75;
+  font-weight: 400;
+}
+
+/* canvas interaction (#30) */
+.group rect.body {
+  pointer-events: none;
+}
+.group.collapsed rect.body {
+  pointer-events: all;
+  stroke-dasharray: 6 3;
+  cursor: move;
+}
+.group rect.hdr {
+  fill: transparent;
+  stroke: none;
+  pointer-events: all;
+  cursor: move;
+}
+.group text.title {
+  pointer-events: all;
+  cursor: move;
+}
+.table {
+  cursor: move;
+}
+.group.selected rect.body {
+  stroke: var(--selected);
+  stroke-width: 2;
+}
+.table .name {
+  font-weight: 600;
+}
+.table .ftype {
+  opacity: 0.7;
+}
+.table .field.pk {
+  font-weight: 600;
+}
+.table .sep {
+  stroke: var(--table-border);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.link {
+  stroke: var(--muted);
+  stroke-width: 1;
+  opacity: 0.6;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.link.view {
+  stroke-dasharray: 4 3;
+}
+.link.trigger {
+  stroke-dasharray: 1 3;
+}
+.group text.tile-line {
+  font-weight: 400;
+}
+.group text.tile-line.counts {
+  font-weight: 600;
+}
+.canvas-controls {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 60%;
+}
+.canvas-controls .hidden-list {
+  flex-basis: 100%;
+  max-height: 240px;
+  overflow: auto;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.hidden-list .hidden-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 0;
+}
+.canvas-stats {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  pointer-events: none;
 }
 
 /* inspector */
@@ -318,3 +421,12 @@ button.danger {
 .problem .msg {
   flex: 1;
 }
+
+/* Markdown comments */
+#details .comment-editor { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.md-preview { max-height: 14em; overflow: auto; padding: 2px 6px; border-left: 2px solid var(--muted); font-size: 0.95em; }
+.md-preview:empty { display: none; }
+.md-preview p { margin: 0.3em 0; }
+.md-preview pre { overflow: auto; padding: 4px; background: rgba(128, 128, 128, 0.15); }
+.md-preview .mermaid-diagram svg { max-width: 100%; height: auto; }
+.md-preview .mermaid-error { color: var(--muted); font-style: italic; }
