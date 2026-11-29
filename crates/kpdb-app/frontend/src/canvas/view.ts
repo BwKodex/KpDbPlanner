@@ -299,6 +299,27 @@ export class CanvasView {
     });
   }
 
+  /** Pan by a screen-pixel delta, as a drag of the empty canvas does (the perf measurement drives this). */
+  panBy(dx: number, dy: number) {
+    this.viewport = panBy(this.viewport, dx, dy);
+    this.afterPan();
+  }
+
+  /** Zoom around a screen point, as the wheel does (the perf measurement drives this). */
+  zoomBy(at: Point, factor: number) {
+    this.viewport = zoomAt(this.viewport, at, factor);
+    this.applyTransform();
+    this.requestRedraw(); // detail level and title position follow the zoom
+  }
+
+  /** Run a redraw that a pan or zoom queued, now. True when one was due. */
+  flushQueuedRedraw(): boolean {
+    if (!this.queued) return false;
+    this.queued = false;
+    this.redraw();
+    return true;
+  }
+
   /** After a pan: redraw only when the view leaves the margin that was drawn. */
   private afterPan() {
     this.applyTransform();

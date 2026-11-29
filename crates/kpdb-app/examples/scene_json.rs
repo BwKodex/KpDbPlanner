@@ -14,6 +14,23 @@ fn main() {
     let t = Instant::now();
     app.open_project(std::path::Path::new(&dir)).unwrap();
     println!("open_project        {:>8.1} ms", ms(t));
+    let t = Instant::now();
+    let summary = app.summary().unwrap();
+    let summary_json = serde_json::to_string(&summary).unwrap();
+    println!(
+        "summary             {:>8.1} ms ({} objects, {:.2} MB JSON)",
+        ms(t),
+        summary.objects.len(),
+        summary_json.len() as f64 / 1e6
+    );
+    let t = Instant::now();
+    let id = &summary.objects[2500].id;
+    let d = app.object_details(id).unwrap();
+    println!(
+        "object_details      {:>8.2} ms ({} bytes JSON)",
+        ms(t),
+        serde_json::to_string(&d).unwrap().len()
+    );
     // the first call warms nothing persistent; report the median of 20
     let mut times = Vec::new();
     let mut scene = None;

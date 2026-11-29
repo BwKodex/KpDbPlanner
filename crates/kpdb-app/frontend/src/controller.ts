@@ -7,6 +7,7 @@ import type { ObjectDetails } from "./generated/ObjectDetails";
 import type { ProjectSummary } from "./generated/ProjectSummary";
 import type { Scene } from "./generated/Scene";
 import type { Status } from "./generated/Status";
+import { mark, resetMarks } from "./perfMarks";
 import type { ThemeName } from "./generated/ThemeName";
 
 /** The read side of the IPC surface (the edit commands are in `api.ts`). */
@@ -47,7 +48,10 @@ export class Controller {
   }
 
   async open(path: string): Promise<void> {
+    resetMarks();
+    mark("open:start");
     const summary = await this.api.openProject(path);
+    mark("open:summary");
     this.revision = 0;
     this.selected = null;
     this.state = { summary, scene: null, details: null, status: summary.status };
@@ -92,6 +96,7 @@ export class Controller {
       do {
         this.sceneStale = false;
         const scene = await this.api.scene(this.theme);
+        mark("open:scene");
         this.state = { ...this.state, scene };
         this.notify();
       } while (this.sceneStale);

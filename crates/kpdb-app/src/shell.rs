@@ -137,6 +137,22 @@ fn scene(core: State<AppCore>, theme: ThemeName) -> Reply<Scene> {
     core.scene(theme)
 }
 
+/// Measurement only (ADR 0010): the same scene as JSON text in a raw-bytes reply.
+#[tauri::command(async)]
+fn scene_raw(core: State<AppCore>, theme: ThemeName) -> Result<tauri::ipc::Response, CommandError> {
+    let s = core.scene(theme)?;
+    Ok(tauri::ipc::Response::new(
+        serde_json::to_vec(&s).unwrap_or_default(),
+    ))
+}
+
+/// Measurement only (ADR 0010): the scene in the compact binary encoding.
+#[tauri::command(async)]
+fn scene_bin(core: State<AppCore>, theme: ThemeName) -> Result<tauri::ipc::Response, CommandError> {
+    let s = core.scene(theme)?;
+    Ok(tauri::ipc::Response::new(crate::scene_bin::encode(&s)))
+}
+
 #[tauri::command(async)]
 fn object_details(core: State<AppCore>, id: String) -> Reply<ObjectDetails> {
     core.object_details(&id)
@@ -435,6 +451,8 @@ pub fn run() {
             startup_path,
             summary,
             scene,
+            scene_raw,
+            scene_bin,
             object_details,
             diagnostics,
             move_node,
