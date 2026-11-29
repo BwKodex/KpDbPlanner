@@ -10,6 +10,7 @@ use super::{codes, ReadResult, SqlFile};
 use crate::baseline::{self, Baseline};
 use crate::command::Session;
 use crate::diagnostic::{Diagnostic, Severity};
+use crate::model::SourceConfig;
 use crate::plan::{Decisions, Plan};
 
 /// A dialect's DDL reader.
@@ -131,6 +132,20 @@ pub fn plan_source_with(
             .replace('\\', "/");
         files.push(SqlFile { path: shown, text });
     }
+    Ok(plan_read(session, name, cfg, read(&files), decisions))
+}
+
+/// Plan what was read from Source `name` against the Session's Project: read
+/// the Source's Baseline and run the three-way merge with `decisions`. Shared
+/// by file and live Sources so both get the same re-import behaviour.
+pub(super) fn plan_read(
+    session: &Session,
+    name: &str,
+    cfg: &SourceConfig,
+    read: ReadResult,
+    decisions: &Decisions,
+) -> Plan {
+    let project = session.project();
     let mut extra = Vec::new();
     let existing = match session.file_text(&baseline::path_for(name)) {
         Some(t) => match Baseline::parse(t) {
@@ -149,15 +164,9 @@ pub fn plan_source_with(
         },
         None => None,
     };
-    let mut plan = crate::plan::import::plan_with(
-        project,
-        name,
-        cfg,
-        read(&files),
-        existing.as_ref(),
-        decisions,
-    );
+    let mut plan =
+        crate::plan::import::plan_with(project, name, cfg, read, existing.as_ref(), decisions);
     extra.append(&mut plan.diagnostics);
     plan.diagnostics = extra;
-    Ok(plan)
+    plan
 }

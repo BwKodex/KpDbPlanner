@@ -3,6 +3,7 @@
 //! planner ([`crate::plan`]) turns that into a reviewable Plan. Keep the two
 //! apart: readers know nothing of the Project, the planner nothing of SQL.
 
+pub mod live;
 pub mod model;
 pub mod postgres;
 mod source;
