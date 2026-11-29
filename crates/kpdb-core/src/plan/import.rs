@@ -565,12 +565,30 @@ fn dropped_by_updates(
     let Some((_, edits)) = updates.iter().find(|(id, _)| *id == r.owner) else {
         return false;
     };
+    let owner_field = r.from.split_once('.').map_or("", |p| p.1);
     match r.kind {
         K::ForeignKey => {
-            let key = format!("fk:{}", r.from.split_once('.').map_or("", |p| p.1));
-            edits
-                .iter()
-                .any(|e| matches!(e, Edit::RemoveElement { element } if *element == key))
+            let key = format!("fk:{owner_field}");
+            edits.iter().any(|e| match e {
+                Edit::RemoveElement { element } => *element == key,
+                Edit::Set {
+                    element, attr, to, ..
+                } => *element == key && attr == "references" && *to != Some(Val::Str(removed.into())),
+                _ => false,
+            })
+        }
+        K::EnumField | K::SequenceDefault => {
+            let (key, want) = if r.kind == K::EnumField {
+                (format!("field:{owner_field}"), "enum")
+            } else {
+                (format!("field:{owner_field}"), "default.sequence")
+            };
+            edits.iter().any(|e| match e {
+                Edit::Set {
+                    element, attr, to, ..
+                } => *element == key && attr == want && *to != Some(Val::Str(removed.into())),
+                _ => false,
+            })
         }
         K::ViewDependency => edits.iter().any(|e| match e {
             Edit::Set { attr, to, .. } if attr == "depends_on" => match to {

@@ -9,7 +9,7 @@ use toml_edit::{Item, Table, Value};
 
 use super::{Change, Plan, SourceRef};
 use crate::command::{
-    diag, insert_table, locate, set_value, table_at_mut, unsupported, BulkDeleteObjects, Command,
+    diag, insert_table, locate, set_value, table_at_mut, unsupported, Command,
     MoveObject, Tx,
 };
 use crate::diagnostic::Diagnostic;
@@ -155,8 +155,7 @@ fn update(tx: &mut Tx<'_>, id: &str, edits: &[Edit]) -> Result<(), Diagnostic> {
                 let (parent, key) = element_path(section, id, element)?;
                 let Some(key) = key else { continue };
                 let refs: Vec<&str> = parent.iter().map(String::as_str).collect();
-                // already gone (a deleted Object took its foreign keys along)
-                if let Some(t) = table_at_mut(tx.doc_mut(&file)?, &refs) {
+                    if let Some(t) = table_at_mut(tx.doc_mut(&file)?, &refs) {
                     t.remove(&key);
                 }
             }
@@ -196,24 +195,6 @@ pub(super) fn apply(
     plan: &Plan,
     changed: &mut Vec<String>,
 ) -> Result<(), Diagnostic> {
-    let removed: Vec<String> = plan
-        .changes
-        .iter()
-        .filter_map(|c| match c {
-            Change::RemoveObject { id } => Some(id.clone()),
-            _ => None,
-        })
-        .collect();
-    if !removed.is_empty() {
-        // the planner checked that nothing still needs them
-        changed.extend(
-            BulkDeleteObjects {
-                ids: removed,
-                remove_references: true,
-            }
-            .apply(tx)?,
-        );
-    }
     for c in &plan.changes {
         match c {
             Change::UpdateObject { id, edits } => {
@@ -225,6 +206,18 @@ pub(super) fn apply(
                 changed.push(id.clone());
             }
             _ => {}
+        }
+    }
+    for c in &plan.changes {
+        if let Change::RemoveObject { id } = c {
+            // The planner checked that nothing the merge keeps still uses it.
+            let (section, group, _) = section_and_group(tx, id)?;
+            let file = tx.group_file(group.as_deref())?;
+            let sec = table_at_mut(tx.doc_mut(&file)?, &[section])
+                .ok_or_else(|| unsupported(&format!("Object `{id}`")))?;
+            sec.remove(id);
+            tx.order_remove(section, id)?;
+            changed.push(id.clone());
         }
     }
     for c in &plan.changes {

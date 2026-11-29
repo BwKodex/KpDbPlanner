@@ -7,7 +7,7 @@ pub mod model;
 pub mod postgres;
 mod source;
 
-pub use source::{plan_source, reader_for, DdlReader};
+pub use source::{plan_source, plan_source_with, reader_for, DdlReader};
 
 /// Diagnostic codes of import (KP1100-KP1199).
 pub mod codes {
