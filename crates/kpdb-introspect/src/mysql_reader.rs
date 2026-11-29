@@ -12,7 +12,12 @@
 //!   [`Flavour`] and in the code): `COLUMN_DEFAULT` is SQL text, a default
 //!   foreign key action is reported as `RESTRICT`, `JSON` is `longtext` plus
 //!   a `json_valid` check, sequences are tables, and system-versioned
-//!   tables have their own `TABLE_TYPE`.
+//!   tables have their own `TABLE_TYPE`. A MariaDB `json` column therefore
+//!   reads as a string with its check: the catalog cannot tell it from a
+//!   `longtext` column declared with that check, which is what the DDL
+//!   fixture (`import-mariadb-gaps`) does and expects. Names the server
+//!   gives unnamed checks (`<table>_chk_<n>`, `CONSTRAINT_<n>`, the
+//!   column's name) are not kept.
 //! * Not imported, and listed (KP1253): FULLTEXT and SPATIAL indexes,
 //!   prefix and expression indexes, partitioning, generated-column
 //!   expressions, system versioning. Triggers, routines and events are not
@@ -452,7 +457,7 @@ fn read_tables(
         if c.name == "my_row_id" && c.extra.to_lowercase().contains("invisible") {
             continue;
         }
-        let (col, extra_enum, notes) = column(&c, l, flavour);
+        let (col, extra_enum, notes) = column(&c, l, flavour, db);
         diagnostics.extend(notes);
         enums.extend(extra_enum);
         tables
@@ -629,7 +634,11 @@ fn read_tables(
         };
         let t = tables.get_mut(table.as_str()).expect("listed");
         t.checks.push(SourceCheck {
-            name: generated_check_name(&table, &name, flavour).then_some(None).unwrap_or(Some(name)),
+            name: if generated_check_name(&table, &name, flavour, t.columns.contains_key(&name)) {
+                None
+            } else {
+                Some(name)
+            },
             expression: hooks::check_expression(&clause),
         });
     }
@@ -646,14 +655,23 @@ fn read_tables(
 }
 
 /// The name the server gave a check the DDL left unnamed: MySQL
-/// `<table>_chk_<n>`.
-fn generated_check_name(table: &str, name: &str, flavour: Flavour) -> bool {
+/// `<table>_chk_<n>`; MariaDB `CONSTRAINT_<n>` for a table-level check and
+/// the column's own name for a column-level one.
+fn generated_check_name(
+    table: &str,
+    name: &str,
+    flavour: Flavour,
+    is_column: bool,
+) -> bool {
+    let digits = |n: &str| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit());
     match flavour {
         Flavour::Mysql => name
             .strip_prefix(table)
             .and_then(|r| r.strip_prefix("_chk_"))
-            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())),
-        Flavour::Mariadb => false,
+            .is_some_and(digits),
+        Flavour::Mariadb => {
+            name.strip_prefix("CONSTRAINT_").is_some_and(digits) || is_column
+        }
     }
 }
 
@@ -673,6 +691,7 @@ fn column(
     c: &ColRow,
     table: &Listed,
     flavour: Flavour,
+    db: &str,
 ) -> (SourceColumn, Option<SourceObject>, Vec<kpdb_core::Diagnostic>) {
     let id_path = format!("{}.{}", table.name, c.name);
     let mut notes = Vec::new();
@@ -719,7 +738,13 @@ fn column(
         } else {
             "VIRTUAL"
         };
-        extra.push_str(&format!(" GENERATED ALWAYS AS ({expr}) {mode}"));
+        // the server prints the expression already parenthesised
+        let expr = if wrapped(expr) {
+            expr.clone()
+        } else {
+            format!("({expr})")
+        };
+        extra.push_str(&format!(" GENERATED ALWAYS AS {expr} {mode}"));
         notes.push(diag(
             Severity::Warning,
             codes::NOT_IMPORTED,
@@ -728,7 +753,10 @@ fn column(
             Some(id_path),
         ));
     } else if let Some(text) = default_text(c, flavour) {
-        col.default = Some(hooks::default_from_text(&text, &col.ty));
+        col.default = Some(
+            sequence_default(&text, db)
+                .unwrap_or_else(|| hooks::default_from_text(&text, &col.ty)),
+        );
     }
     if !extra.is_empty() {
         let base = col
@@ -742,6 +770,46 @@ fn column(
         col.nullable = false;
     }
     (col, enum_object, notes)
+}
+
+/// MariaDB's `nextval(`db`.`seq`)` default: a draw from a sequence.
+fn sequence_default(text: &str, db: &str) -> Option<SourceDefault> {
+    let lower = text.to_lowercase();
+    if !lower.starts_with("nextval(") || !text.ends_with(')') {
+        return None;
+    }
+    let inner = &text["nextval(".len()..text.len() - 1];
+    let parts: Vec<&str> = inner
+        .split('.')
+        .map(|p| p.trim().trim_matches('`'))
+        .collect();
+    let name = match parts.as_slice() {
+        [n] => QualName::new(None, n),
+        [d, n] => QualName::new((*d != db).then_some(*d), n),
+        _ => return None,
+    };
+    Some(SourceDefault::Sequence { name })
+}
+
+/// Whether one pair of parentheses encloses all of `e`.
+fn wrapped(e: &str) -> bool {
+    if !(e.starts_with('(') && e.ends_with(')')) {
+        return false;
+    }
+    let mut depth = 0;
+    for (i, ch) in e.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 && i != e.len() - 1 {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    true
 }
 
 /// The default as SQL text, or none.

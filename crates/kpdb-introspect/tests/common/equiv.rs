@@ -68,6 +68,20 @@ fn changes(plan: &kpdb_core::plan::Plan, scrub: Scrub<'_>) -> Vec<Value> {
         .map(|c| serde_json::to_value(c).unwrap())
         .collect();
     v.iter_mut().for_each(|x| walk(x, scrub));
+    // removing a key reorders the others; compare with sorted keys
+    fn sorted(v: Value) -> Value {
+        match v {
+            Value::Object(m) => {
+                let mut es: Vec<(String, Value)> =
+                    m.into_iter().map(|(k, x)| (k, sorted(x))).collect();
+                es.sort_by(|a, b| a.0.cmp(&b.0));
+                Value::Object(es.into_iter().collect())
+            }
+            Value::Array(a) => Value::Array(a.into_iter().map(sorted).collect()),
+            x => x,
+        }
+    }
+    let mut v: Vec<Value> = v.into_iter().map(sorted).collect();
     v.sort_by_key(|c| c.to_string());
     v
 }
@@ -79,5 +93,17 @@ pub fn assert_same(want: &[Value], got: &[Value]) {
             .collect::<Vec<_>>()
             .join("\n")
     };
-    assert_eq!(show(want), show(got));
+    let (w, g) = (show(want), show(got));
+    if w == g {
+        return;
+    }
+    // the first differing line, with context, instead of two huge strings
+    let (wl, gl): (Vec<&str>, Vec<&str>) = (w.lines().collect(), g.lines().collect());
+    let at = wl.iter().zip(&gl).position(|(a, b)| a != b).unwrap_or(wl.len().min(gl.len()));
+    let ctx = |l: &[&str]| l[at.saturating_sub(12)..(at + 4).min(l.len())].join("\n");
+    panic!(
+        "live differs from DDL at line {at}\n--- DDL\n{}\n--- live\n{}",
+        ctx(&wl),
+        ctx(&gl)
+    );
 }
