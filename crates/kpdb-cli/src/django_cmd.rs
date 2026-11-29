@@ -5,13 +5,29 @@ use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
+use kpdb_core::export::django;
+
 use crate::{exit, open_clean, Common, EXIT_ERRORS, EXIT_OK};
 
 pub fn run(out: &Path, common: &Common) -> ExitCode {
     let Some((project, _warnings)) = open_clean(common) else {
         return exit(EXIT_ERRORS);
     };
-    let export = kpdb_core::export::django::generate(&project);
+    let export = django::generate(&project);
+    let mut diagnostics = export.diagnostics.clone();
+    if diagnostics.iter().any(kpdb_core::Diagnostic::is_error) {
+        for d in &diagnostics {
+            print!("{}", d.render());
+        }
+        return exit(EXIT_ERRORS);
+    }
+    let previous: Vec<String> = export
+        .files
+        .iter()
+        .filter_map(|(rel, _)| fs::read_to_string(out.join(rel)).ok())
+        .collect();
+    diagnostics.extend(django::renames(&previous, &export.files, &project.file));
+
     let shown = out.to_string_lossy().replace('\\', "/");
     println!("Exported Django models to {shown}");
     for (rel, content) in &export.files {
@@ -28,7 +44,7 @@ pub fn run(out: &Path, common: &Common) -> ExitCode {
         };
         println!("  {status} {shown}/{rel}");
     }
-    for d in &export.diagnostics {
+    for d in &diagnostics {
         print!("{}", d.render());
     }
     exit(EXIT_OK)
