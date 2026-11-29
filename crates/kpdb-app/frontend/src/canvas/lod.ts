@@ -12,6 +12,9 @@ export const LEVEL_THRESHOLDS = {
   links: 0.15,
 } as const;
 
+/** A collapsed Group's tile shows its counts and preview from this zoom. */
+export const TILE_DETAIL_MIN_ZOOM = 0.45;
+
 /** Anything smaller than this on screen (px) is not worth a DOM node. */
 export const MIN_BOX_PX = 2;
 
