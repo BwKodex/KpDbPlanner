@@ -567,6 +567,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kpdb-bench"
+version = "0.1.0"
+dependencies = [
+ "kpdb-core",
+ "toml_edit 0.22.27",
+]
+
+[[package]]
 name = "kpdb-cli"
 version = "0.1.0"
 dependencies = [
