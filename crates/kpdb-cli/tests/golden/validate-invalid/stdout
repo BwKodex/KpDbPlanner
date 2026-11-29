@@ -1,0 +1,16 @@
+error[KP0103]: group Id `ops` is used more than once
+  --> kpdb.toml:9 (ops)
+error[KP0102]: table `customer` is in group `nowhere`, which does not exist
+  --> kpdb.toml:12 (customer)
+error[KP0104]: primary key names field `missing`, which `customer` does not have
+  --> kpdb.toml:13 (customer)
+warning[KP0900]: unknown key `colour`
+  --> kpdb.toml:14 (customer)
+error[KP0101]: unknown logical type `timestamp`
+  --> kpdb.toml:21 (customer.born)
+error[KP0100]: `Bad_Id` is not a valid Id (use lowercase letters, digits, `_` and `-`, starting with a letter or digit)
+  --> kpdb.toml:23 (Bad_Id)
+error[KP0105]: foreign key `fk_customer` references table `client`, which does not exist
+  --> kpdb.toml:36 (order.fk_customer)
+error[KP0104]: foreign key `fk_bad_field` names field `nope`, which `order` does not have
+  --> kpdb.toml:40 (order.fk_bad_field)

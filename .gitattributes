@@ -1,0 +1,2 @@
+* text=auto
+crates/kpdb-cli/tests/golden/** text eol=lf

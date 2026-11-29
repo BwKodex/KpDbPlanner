@@ -1,0 +1,11 @@
+table invoice
+  display name: invoices
+  db name: invoices
+  group: invoicing
+  primary key: id
+  fields:
+    id  integer  not null
+    customer_id  integer(bits=64)  not null
+    total  decimal(precision=12, scale=2)  not null
+  foreign keys:
+    fk_customer  (customer_id) -> customer(id)

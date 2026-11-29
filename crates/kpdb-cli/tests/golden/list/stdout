@@ -1,0 +1,7 @@
+Groups
+  sales  Sales
+    invoicing  Invoicing
+Objects
+  table  customer  Customer  [sales]
+  table  invoice  invoices  [invoicing]
+  table  audit_log  audit_log  [(root)]

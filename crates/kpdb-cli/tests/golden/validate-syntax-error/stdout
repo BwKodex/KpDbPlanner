@@ -1,0 +1,2 @@
+error[KP0001]: invalid TOML: invalid table header; expected `.`, `]`
+  --> kpdb.toml:2
