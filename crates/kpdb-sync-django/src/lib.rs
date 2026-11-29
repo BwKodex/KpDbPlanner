@@ -4,11 +4,14 @@
 //! not map.
 
 mod files;
+mod plan;
+mod sqlmigrate;
 mod models;
 mod pyast;
 mod resolve;
 
 pub use files::collect_py_files;
+pub use plan::{plan_source, Options, SqlMigrate};
 
 use std::collections::BTreeMap;
 
@@ -29,6 +32,8 @@ pub mod codes {
     pub const SQLMIGRATE_FAILED: &str = "KP1354";
     /// No Django models were found at the Source's path.
     pub const NO_MODELS: &str = "KP1355";
+    /// The Source is unknown, of another kind or misconfigured.
+    pub const BAD_SOURCE: &str = "KP1356";
 }
 
 /// One Python file to read: its path as shown in Diagnostics, and its text.
