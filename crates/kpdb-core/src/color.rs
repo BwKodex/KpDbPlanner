@@ -220,13 +220,16 @@ fn low_contrast_message(what: &str, c: Rgb, theme: Theme) -> String {
     )
 }
 
+/// The validator's sink: `(severity, code, message, toml path, id)`.
+pub(crate) type Report<'a> = dyn FnMut(crate::Severity, &'static str, String, &[&str], &str) + 'a;
+
 /// Validate a Group's own colour for Project validation. `report` is the
 /// validator's sink: `(severity, code, message, toml path, id)`.
 pub(crate) fn check_group(
     color: Option<&str>,
     id: &str,
     toml_path: &mut Vec<&str>,
-    report: &mut dyn FnMut(crate::Severity, &'static str, String, &[&str], &str),
+    report: &mut Report,
 ) {
     use crate::Severity;
     let Some(color) = color else { return };
