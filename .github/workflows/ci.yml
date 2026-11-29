@@ -113,12 +113,14 @@ jobs:
           cargo run -q -p kpdb-app --example sample_project -- "$RUNNER_TEMP/sample" small
           KPDB_SMOKE=1 timeout 60 xvfb-run -a target/debug/kpdb-app "$RUNNER_TEMP/sample"
 
-  # Slower job: the live readers against real databases (a containerised
-  # PostgreSQL service; SQLite runs from files). Includes the synthetic
+  # Slower job: the live readers against real databases (containerised
+  # PostgreSQL, MySQL, MariaDB and SQL Server services; SQLite runs from
+  # files). Each engine's live import is compared with its DDL fixture, and
+  # MariaDB's catalog differences are tested on a real MariaDB. Includes the synthetic
   # 5,000-table imports with progress and cancel, and the live-vs-DDL
   # equivalence test. Kept apart from `test` so the fast matrix stays fast.
   live-introspection:
-    name: live introspection (PostgreSQL + SQLite)
+    name: live introspection (PostgreSQL, MySQL, MariaDB, SQL Server, SQLite)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -133,15 +135,53 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: pw
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -ppw"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: pw
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Kpdb_Passw0rd!
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P $MSSQL_SA_PASSWORD -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
+          --health-start-period 20s
     env:
       KPDB_TEST_PG_URL: postgres://postgres:postgres@localhost:5432/postgres
+      KPDB_TEST_MYSQL_URL: mysql://root:pw@127.0.0.1:3306
+      KPDB_TEST_MARIADB_URL: mysql://root:pw@127.0.0.1:3307
+      KPDB_TEST_MSSQL_URL: mssql://sa:Kpdb_Passw0rd%21@127.0.0.1:1433?trust_server_certificate=true
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      # --include-ignored: the PostgreSQL tests are #[ignore] without
-      # KPDB_TEST_PG_URL, which is set here.
-      - name: Readers against PostgreSQL and SQLite
+      # --include-ignored: the database tests are #[ignore] without their
+      # KPDB_TEST_*_URL variables, which are set here.
+      - name: Readers against PostgreSQL, MySQL, MariaDB, SQL Server and SQLite
         run: cargo test -p kpdb-introspect -- --include-ignored
       - name: 5,000-table import and Ctrl-C cancel through the CLI (SQLite)
         run: cargo test -p kpdb-cli --test import_live

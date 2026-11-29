@@ -13,6 +13,7 @@
 use sqlparser::dialect::MsSqlDialect;
 
 use super::ddl::{self, type_parts, Bodies, Mapped, Pre, Spec, Stmt, Syntax};
+use super::model::{SourceColumn, SourceDefault, SourceView};
 use super::{ReadResult, SqlFile};
 
 pub const DIALECT: &str = "mssql";
@@ -801,4 +802,37 @@ fn map_type(text: &str) -> Mapped {
             ..m("string")
         },
     }
+}
+
+/// What [`apply_native_type`] learned besides the Logical type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TypeMapping {
+    /// The type is not modelled: the column is a string with the native type.
+    pub unknown: bool,
+}
+
+/// For live readers (`kpdb-introspect`): map a type as the catalog describes
+/// it (`nvarchar(255)`, `decimal(12,2)`, `varchar(max)`) onto `col`, with the
+/// same rules as the DDL reader so both give the same Project.
+pub fn apply_native_type(text: &str, col: &mut SourceColumn) -> TypeMapping {
+    let m = map_type(text);
+    m.apply(col);
+    TypeMapping { unknown: m.unknown }
+}
+
+/// For live readers: a default as `sys.default_constraints` prints it
+/// (`((0))`, `(newid())`), read with the DDL reader's rules.
+pub fn default_from_text(text: &str, ty: &str) -> SourceDefault {
+    ddl::default_from_text(&MsSqlDialect {}, text, ty)
+}
+
+/// For live readers: a check expression rendered as the DDL reader does.
+pub fn check_expression(text: &str) -> String {
+    ddl::check_from_text(&MsSqlDialect {}, text)
+}
+
+/// For live readers: a view from its stored `CREATE VIEW` text, as the DDL
+/// reader reads it. Unqualified names read are in `schema`.
+pub fn view_from_text(sql: &str, schema: &str) -> Option<SourceView> {
+    ddl::view_from_text(&MsSqlDialect {}, sql, Some(schema))
 }

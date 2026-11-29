@@ -77,7 +77,7 @@ pub fn plan_source_with(
     };
     let root = session.dir().join(rel);
 
-    let (read_result, marker_ids) = match &options.sqlmigrate {
+    let (read_result, marker_ids, field_markers) = match &options.sqlmigrate {
         None => {
             let files = collect_py_files(&root)
                 .map_err(|e| bad(format!("source `{name}`: cannot read `{rel}`: {e}")))?;
@@ -92,6 +92,8 @@ pub fn plan_source_with(
                 model,
                 mut diagnostics,
                 marker_ids,
+                field_markers,
+                ..
             } = read(&shown);
             if model.objects.is_empty() && !diagnostics.iter().any(Diagnostic::is_error) {
                 diagnostics.push(Diagnostic {
@@ -103,7 +105,7 @@ pub fn plan_source_with(
                     id_path: None,
                 });
             }
-            (ReadResult { model, diagnostics }, marker_ids)
+            (ReadResult { model, diagnostics }, marker_ids, field_markers)
         }
         Some(sm) => {
             let sql = sqlmigrate::run(&root, sm)?;
@@ -113,7 +115,7 @@ pub fn plan_source_with(
                     cfg.dialect
                 )));
             };
-            (reader(&sql), Default::default())
+            (reader(&sql), Default::default(), Default::default())
         }
     };
 
@@ -141,6 +143,11 @@ pub fn plan_source_with(
     for (qn, id) in &marker_ids {
         if read_result.model.find(qn).is_some() && passes_filters(cfg, qn) {
             decisions.id_hints.insert(qn.clone(), id.clone());
+        }
+    }
+    for (qn, fields) in field_markers {
+        if read_result.model.find(&qn).is_some() {
+            decisions.field_id_hints.insert(qn, fields);
         }
     }
     let mut plan = kpdb_core::plan::import::plan_with(

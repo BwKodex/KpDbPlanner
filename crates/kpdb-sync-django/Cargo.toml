@@ -6,5 +6,6 @@ publish.workspace = true
 
 [dependencies]
 kpdb-core = { path = "../kpdb-core" }
+serde = { version = "1.0.229", features = ["derive"] }
 tree-sitter = "0.25"
 tree-sitter-python = "0.25"
