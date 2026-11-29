@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::model::{Field, Table};
+use crate::model::{Field, Literal, Table};
 use crate::Project;
 
 /// The generated files (path relative to the output folder) and nothing else:
@@ -78,11 +78,68 @@ fn py_str(s: &str) -> String {
     out
 }
 
+fn py_literal(l: &Literal) -> String {
+    match l {
+        Literal::Bool(true) => "True".into(),
+        Literal::Bool(false) => "False".into(),
+        Literal::Int(i) => i.to_string(),
+        Literal::Float(f) => format!("{f:?}"),
+        Literal::Str(s) => py_str(s),
+    }
+}
+
+/// The Django Field class and its type-specific arguments.
+fn field_class(f: &Field, is_pk: bool) -> (&'static str, Vec<String>) {
+    let bits = f.bits.unwrap_or(32);
+    let unsigned = f.unsigned == Some(true);
+    match f.ty.as_str() {
+        "integer" if f.identity && is_pk => (
+            match bits {
+                64 => "BigAutoField",
+                8 | 16 => "SmallAutoField",
+                _ => "AutoField",
+            },
+            vec![],
+        ),
+        "integer" => (
+            match (bits, unsigned) {
+                (64, false) => "BigIntegerField",
+                (64, true) => "PositiveBigIntegerField",
+                (8 | 16, false) => "SmallIntegerField",
+                (8 | 16, true) => "PositiveSmallIntegerField",
+                (_, false) => "IntegerField",
+                (_, true) => "PositiveIntegerField",
+            },
+            vec![],
+        ),
+        "decimal" => (
+            "DecimalField",
+            vec![
+                format!("max_digits={}", f.precision.unwrap_or(18)),
+                format!("decimal_places={}", f.scale.unwrap_or(0)),
+            ],
+        ),
+        "float" => ("FloatField", vec![]),
+        "string" => match f.length {
+            Some(n) => ("CharField", vec![format!("max_length={n}")]),
+            None => ("TextField", vec![]),
+        },
+        "binary" => (
+            "BinaryField",
+            f.length.map_or(vec![], |n| vec![format!("max_length={n}")]),
+        ),
+        "date" => ("DateField", vec![]),
+        "time" => ("TimeField", vec![]),
+        "datetime" => ("DateTimeField", vec![]),
+        "uuid" => ("UUIDField", vec![]),
+        "json" => ("JSONField", vec![]),
+        "boolean" => ("BooleanField", vec![]),
+        _ => ("TextField", vec![]),
+    }
+}
+
 fn model_block(id: &str, t: &Table) -> String {
-    let mut out = format!(
-        "class {}(models.Model):  # kpdb:{id}\n",
-        class_name(id)
-    );
+    let mut out = format!("class {}(models.Model):  # kpdb:{id}\n", class_name(id));
     for (fid, f) in &t.fields {
         out.push_str(&field_line(id, fid, f, &t.primary_key));
         out.push('\n');
@@ -97,17 +154,22 @@ fn model_block(id: &str, t: &Table) -> String {
 
 fn field_line(tid: &str, fid: &str, f: &Field, pk: &[String]) -> String {
     let is_pk = pk.len() == 1 && pk[0] == fid;
-    let (class, mut args) = match f.ty.as_str() {
-        "integer" if f.identity => ("AutoField", vec![]),
-        "string" => match f.length {
-            Some(n) => ("CharField", vec![format!("max_length={n}")]),
-            None => ("TextField", vec![]),
-        },
-        "boolean" => ("BooleanField", vec![]),
-        _ => ("TextField", vec![]),
-    };
+    let (class, mut args) = field_class(f, is_pk);
     if is_pk {
         args.push("primary_key=True".into());
+    }
+    if f.nullable {
+        args.push("null=True".into());
+    }
+    if let Some(d) = &f.default {
+        if let Some(v) = &d.value {
+            args.push(format!("default={}", py_literal(v)));
+        } else if let Some(e) = &d.expression {
+            args.push(format!(
+                "db_default=models.expressions.RawSQL({}, [])",
+                py_str(e)
+            ));
+        }
     }
     args.push(format!(
         "db_column={}",
