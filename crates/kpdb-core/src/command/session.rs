@@ -455,6 +455,13 @@ impl Session {
         suggest_id(&self.project, text)
     }
 
+    /// Everything that refers to the Object `id`: foreign keys, view
+    /// dependencies, triggers, enum and sequence uses, and Layout entries
+    /// (from the plugged-in [`IdReservations`]). Show this before a delete.
+    pub fn impact(&self, id: &str) -> Vec<super::Reference> {
+        super::delete::impact(&self.project, self.reservations.as_ref(), id)
+    }
+
     /// Apply a command. On success the edit is held in memory and can be
     /// undone; on rejection nothing changed.
     pub fn apply(&mut self, cmd: &dyn Command) -> Result<Applied, Rejected> {
@@ -663,6 +670,11 @@ impl Tx<'_> {
 
     pub fn suggest_id(&self, text: &str) -> String {
         suggest_id(self.project, text)
+    }
+
+    /// Everything that refers to `id`, as of before this command.
+    pub fn impact(&self, id: &str) -> Vec<super::Reference> {
+        super::delete::impact(self.project, self.reservations, id)
     }
 
     /// The file that holds Objects of `group` (`None`: the Project root). In
