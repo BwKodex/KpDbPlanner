@@ -26,9 +26,11 @@
 
 mod core;
 pub mod dto;
+mod settings;
 
 #[cfg(feature = "shell")]
 pub mod shell;
 
 pub use crate::core::AppCore;
 pub use dto::*;
+pub use settings::AppSettings;
