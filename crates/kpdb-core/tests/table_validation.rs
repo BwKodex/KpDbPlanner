@@ -27,6 +27,8 @@ fn every_field_attribute_and_constraint_kind_is_accepted() {
 format_version = 1
 dialects = []
 
+[sequences.parent-seq]
+
 [tables.parent]
 primary_key = ["id"]
 [tables.parent.fields.id]
@@ -425,7 +427,7 @@ fn foreign_key_structure_and_type_mismatch() {
 
 #[test]
 fn dialect_warnings_only_for_declared_dialects() {
-    let body = "[tables.t.fields.u]\ntype=\"integer\"\nunsigned=true\n[tables.t.fields.z]\ntype=\"datetime\"\ntimezone=true\n[tables.t.fields.e]\ntype=\"enum\"\n[tables.t.fields.s]\ntype=\"integer\"\ndefault={sequence=\"s1\"}\n[tables.t.fields.tiny]\ntype=\"integer\"\nbits=8\n";
+    let body = "[sequences.s1]\n[tables.t.fields.u]\ntype=\"integer\"\nunsigned=true\n[tables.t.fields.z]\ntype=\"datetime\"\ntimezone=true\n[tables.t.fields.e]\ntype=\"enum\"\n[tables.t.fields.s]\ntype=\"integer\"\ndefault={sequence=\"s1\"}\n[tables.t.fields.tiny]\ntype=\"integer\"\nbits=8\n";
     run(&[
         ("none declared", "", body, &[]),
         ("empty list", "dialects=[]", body, &[]),
@@ -460,7 +462,7 @@ fn dialect_warnings_only_for_declared_dialects() {
 
 #[test]
 fn native_type_silences_that_dialects_type_warnings() {
-    let body = "[tables.t.fields.u]\ntype=\"integer\"\nunsigned=true\nnative={postgresql=\"numeric(10)\"}\n";
+    let body = "[sequences.s1]\n[tables.t.fields.u]\ntype=\"integer\"\nunsigned=true\nnative={postgresql=\"numeric(10)\"}\n";
     run(&[
         (
             "native for declared",

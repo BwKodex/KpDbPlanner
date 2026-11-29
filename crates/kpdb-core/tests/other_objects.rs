@@ -100,6 +100,128 @@ depends_on = ["sales"]
 }
 
 #[test]
+fn a_view_dependency_must_name_an_existing_object() {
+    let src = with(
+        r#"
+[views.a]
+depends_on = ["customer", "ghost", "b"]
+[views.b]
+depends_on = ["a"]
+"#,
+    );
+    let d = diags(&src);
+    assert_eq!(summary(&src), ["E:KP0118"], "{d:?}");
+    assert_eq!(d[0].id_path.as_deref(), Some("a"));
+    assert!(d[0].message.contains("ghost"));
+    assert_eq!(d[0].line, Some(15));
+}
+
+#[test]
+fn a_view_cannot_depend_on_itself_and_a_group_is_not_an_object() {
+    let src = with(
+        r#"
+[views.a]
+depends_on = ["a", "sales"]
+"#,
+    );
+    assert_eq!(summary(&src), ["E:KP0118", "E:KP0118"]);
+}
+
+#[test]
+fn a_trigger_must_name_an_existing_table() {
+    let src = with(
+        r#"
+[views.v]
+[triggers.t1]
+table = "customer"
+[triggers.t2]
+table = "ghost"
+[triggers.t3]
+table = "v"
+"#,
+    );
+    let d = diags(&src);
+    let codes: Vec<_> = d.iter().map(|d| (d.code, d.id_path.clone().unwrap())).collect();
+    assert_eq!(
+        codes,
+        [
+            ("KP0119", "t2".to_string()),
+            ("KP0119", "t3".to_string())
+        ]
+    );
+}
+
+#[test]
+fn a_field_enum_reference_must_name_an_existing_enum() {
+    let src = r#"
+format_version = 1
+[enums.status]
+[enums.status.values.a]
+[sequences.seq]
+
+[tables.t.fields.ok]
+type = "enum"
+enum = "status"
+[tables.t.fields.missing]
+type = "enum"
+enum = "ghost"
+[tables.t.fields.wrong_kind]
+type = "enum"
+enum = "seq"
+[tables.t.fields.bare]
+type = "enum"
+[tables.t.fields.not_enum]
+type = "string"
+enum = "status"
+"#;
+    let d = diags(src);
+    let got: Vec<_> = d
+        .iter()
+        .map(|d| (d.code, d.id_path.clone().unwrap()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("KP0120", "t.missing".to_string()),
+            ("KP0120", "t.wrong_kind".to_string()),
+            ("KP0110", "t.not_enum".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn a_default_sequence_must_name_an_existing_sequence() {
+    let src = r#"
+format_version = 1
+[sequences.invoice_no]
+[enums.e]
+[enums.e.values.a]
+
+[tables.t.fields.ok]
+type = "integer"
+default = { sequence = "invoice_no" }
+[tables.t.fields.missing]
+type = "integer"
+default = { sequence = "ghost" }
+[tables.t.fields.wrong_kind]
+type = "integer"
+default = { sequence = "e" }
+"#;
+    let d = diags(src);
+    let got: Vec<_> = d
+        .iter()
+        .map(|d| (d.code, d.id_path.clone().unwrap()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("KP0121", "t.missing".to_string()),
+            ("KP0121", "t.wrong_kind".to_string()),
+        ]
+    );
+}
+
+#[test]
 fn the_same_id_in_three_kinds_reports_each_later_one() {
     let src = with(
         r#"

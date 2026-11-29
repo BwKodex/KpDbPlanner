@@ -124,7 +124,7 @@ pub(crate) fn validate(m: &Manifest, loc: &Locator) -> Vec<Diagnostic> {
         cx.unknown_keys(&table.extra, &t, tid);
 
         for (fid, field) in &table.fields {
-            check_field(&mut cx, tid, table, fid, field);
+            check_field(&mut cx, m, tid, table, fid, field);
         }
         check_constraints(&mut cx, m, tid, table);
     }
@@ -177,6 +177,22 @@ fn check_object_ids_unique(cx: &mut Ctx, m: &Manifest) {
 fn check_other_objects(cx: &mut Ctx, m: &Manifest, group_ids: &HashSet<&str>) {
     for (id, v) in &m.views {
         check_object_head(cx, ObjectKind::View, id, v.group.as_deref(), group_ids);
+        for dep in &v.depends_on {
+            let known = dep != id && m.objects().iter().any(|(oid, _)| oid == dep);
+            if !known {
+                let why = if dep == id {
+                    "a view cannot depend on itself"
+                } else {
+                    "it is not an Object"
+                };
+                cx.error(
+                    code::UNKNOWN_VIEW_DEPENDENCY,
+                    format!("view `{id}` depends on `{dep}`: {why}"),
+                    &["views", id, "depends_on"],
+                    id,
+                );
+            }
+        }
         cx.unknown_keys(&v.extra, &["views", id], id);
     }
     for (id, p) in &m.procedures {
@@ -185,6 +201,17 @@ fn check_other_objects(cx: &mut Ctx, m: &Manifest, group_ids: &HashSet<&str>) {
     }
     for (id, t) in &m.triggers {
         check_object_head(cx, ObjectKind::Trigger, id, t.group.as_deref(), group_ids);
+        if !m.tables.contains_key(&t.table) {
+            cx.error(
+                code::UNKNOWN_TRIGGER_TABLE,
+                format!(
+                    "trigger `{id}` is on table `{}`, which does not exist",
+                    t.table
+                ),
+                &["triggers", id, "table"],
+                id,
+            );
+        }
         cx.unknown_keys(&t.extra, &["triggers", id], id);
     }
     for (id, s) in &m.sequences {
@@ -254,7 +281,7 @@ fn check_key_fields(
     check_field_list(cx, table, list, what, toml, id);
 }
 
-fn check_field(cx: &mut Ctx, tid: &str, table: &Table, fid: &str, f: &Field) {
+fn check_field(cx: &mut Ctx, m: &Manifest, tid: &str, table: &Table, fid: &str, f: &Field) {
     let path = format!("{tid}.{fid}");
     let base = ["tables", tid, "fields", fid];
     cx.check_id(fid, &base);
@@ -268,7 +295,8 @@ fn check_field(cx: &mut Ctx, tid: &str, table: &Table, fid: &str, f: &Field) {
         );
     } else {
         let ty = f.ty.as_str();
-        let rules: [(&str, bool, &[&str]); 6] = [
+        let rules: [(&str, bool, &[&str]); 7] = [
+            ("enum", f.enum_ref.is_some(), &["enum"]),
             ("bits", f.bits.is_some(), &["integer", "float"]),
             ("unsigned", f.unsigned.is_some(), &["integer"]),
             ("length", f.length.is_some(), &["string", "binary"]),
@@ -289,6 +317,14 @@ fn check_field(cx: &mut Ctx, tid: &str, table: &Table, fid: &str, f: &Field) {
                 );
             }
         }
+    }
+    if let Some(e) = f.enum_ref.as_ref().filter(|e| !m.enums.contains_key(*e)) {
+        cx.error(
+            code::UNKNOWN_ENUM,
+            format!("field `{fid}` uses enum `{e}`, which does not exist"),
+            &path_with(&base, "enum"),
+            &path,
+        );
     }
     if let Some(b) = f.bits {
         let allowed: &[u32] = if f.ty == "float" {
@@ -407,13 +443,22 @@ fn check_field(cx: &mut Ctx, tid: &str, table: &Table, fid: &str, f: &Field) {
                 &path,
             );
         }
-        if let Some(s) = d.sequence.as_ref().filter(|s| !is_valid_id(s)) {
-            cx.error(
-                code::INVALID_DEFAULT,
-                format!("default sequence `{s}` is not a valid Id"),
-                &dp,
-                &path,
-            );
+        if let Some(s) = d.sequence.as_ref() {
+            if !is_valid_id(s) {
+                cx.error(
+                    code::INVALID_DEFAULT,
+                    format!("default sequence `{s}` is not a valid Id"),
+                    &dp,
+                    &path,
+                );
+            } else if !m.sequences.contains_key(s) {
+                cx.error(
+                    code::UNKNOWN_SEQUENCE,
+                    format!("default sequence `{s}` does not exist"),
+                    &dp,
+                    &path,
+                );
+            }
         }
         if let Some(v) = &d.value {
             if known && !literal_fits(&f.ty, v) {

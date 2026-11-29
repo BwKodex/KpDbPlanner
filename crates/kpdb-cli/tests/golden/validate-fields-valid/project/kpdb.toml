@@ -76,3 +76,5 @@ native = { mysql = "enum('a','b')", postgresql = "status_enum" }
 [tables.everything.fields.seq_no]
 type = "integer"
 default = { sequence = "everything-seq" }
+
+[sequences.everything-seq]

@@ -60,3 +60,5 @@ on_delete = "set_default"
 fields = ["p_code"]
 references = "p"
 references_fields = ["code"]
+
+[sequences.t-seq]

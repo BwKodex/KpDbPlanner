@@ -40,3 +40,5 @@ type = "string"
 fields = ["p_id"]
 references = "p"
 on_delete = "set_default"
+
+[sequences.t-seq]
