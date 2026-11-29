@@ -19,6 +19,8 @@ pub struct Col {
     pub unique: bool,
     pub index: bool,
     pub line: u32,
+    /// The Field Id of a `# kpdb:<table>.<field>` marker on the statement.
+    pub marker: Option<String>,
 }
 
 /// A `ForeignKey` or `OneToOneField` as written.

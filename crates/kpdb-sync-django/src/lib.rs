@@ -52,6 +52,9 @@ pub struct DjangoRead {
     pub diagnostics: Vec<Diagnostic>,
     /// Ids carried by `# kpdb:<id>` markers, by table name.
     pub marker_ids: BTreeMap<QualName, String>,
+    /// Field Ids carried by `# kpdb:<table>.<field>` markers: table, then
+    /// column name.
+    pub field_markers: BTreeMap<QualName, BTreeMap<String, String>>,
 }
 
 /// Read the models of `files`.

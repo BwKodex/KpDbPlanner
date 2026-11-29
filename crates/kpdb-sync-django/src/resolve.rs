@@ -130,6 +130,14 @@ pub fn build(models: Vec<Model>, out: &mut DjangoRead) {
         tables.push(t);
     }
     for (m, t) in models.iter().zip(tables) {
+        for c in &m.cols {
+            if let Some(f) = &c.marker {
+                out.field_markers
+                    .entry(QualName::new(None, &m.table))
+                    .or_default()
+                    .insert(c.name.clone(), f.clone());
+            }
+        }
         if let Some(id) = &m.marker {
             out.marker_ids
                 .insert(QualName::new(None, &m.table), id.clone());

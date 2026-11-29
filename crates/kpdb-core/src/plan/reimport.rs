@@ -215,6 +215,7 @@ pub(super) fn field_ids(
     t: &SourceTable,
     base: Option<&SourceTable>,
     proj: Option<&model::Table>,
+    hints: Option<&BTreeMap<String, String>>,
 ) -> IndexMap<String, String> {
     let by_db: BTreeMap<&str, &String> = proj
         .into_iter()
@@ -241,7 +242,10 @@ pub(super) fn field_ids(
     };
     let mut out = IndexMap::new();
     for c in t.columns.keys() {
-        let id = match by_db.get(c.as_str()) {
+        let hint = hints
+            .and_then(|h| h.get(c))
+            .filter(|h| !out.values().any(|v| v == *h));
+        let id = match hint.or_else(|| by_db.get(c.as_str()).copied()) {
             Some(id) => (*id).clone(),
             None => match base_ids.get(c.as_str()) {
                 Some(id) => id.clone(),
