@@ -86,11 +86,5 @@ pub fn plan(
             println!("Not run.");
         }
     }
-    kpdb_ef::tools::plan_via_tools_with(
-        session,
-        &args.source,
-        confirmed,
-        &RunOnce,
-        decisions,
-    )
+    kpdb_ef::tools::plan_via_tools_with(session, &args.source, confirmed, &RunOnce, decisions)
 }

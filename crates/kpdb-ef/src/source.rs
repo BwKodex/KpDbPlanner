@@ -181,14 +181,7 @@ pub(crate) fn plan_read(
             decisions.id_hints.insert(m.name.clone(), m.id.clone());
         }
     }
-    let mut plan = planner::plan_with(
-        session.project(),
-        name,
-        cfg,
-        ef.read,
-        existing,
-        &decisions,
-    );
+    let mut plan = planner::plan_with(session.project(), name, cfg, ef.read, existing, &decisions);
     if let Some(b) = existing {
         let mut kept = Vec::new();
         plan.changes.retain(|c| {
