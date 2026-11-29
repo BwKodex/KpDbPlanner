@@ -186,6 +186,60 @@ fn read_after_save(s: &mut Session, dir: &Path) -> String {
     read(dir, "layouts/main.toml")
 }
 
+use kpdb_core::command::MoveIntoGroup;
+
+#[test]
+fn moving_into_another_group_keeps_the_on_screen_position_in_every_layout() {
+    let dir = fixture();
+    let mut s = Session::open(&dir).unwrap();
+    let before = s.layout().nodes["customer"].clone();
+    assert_eq!((before.abs_x, before.abs_y), (216, 144));
+    s.apply(&MoveIntoGroup::new("customer", Some("billing"), "main"))
+        .unwrap();
+    let after = s.layout().nodes["customer"].clone();
+    assert_eq!(after.parent.as_deref(), Some("billing"));
+    assert_eq!((after.abs_x, after.abs_y), (216, 144), "did not jump");
+    assert_eq!((after.x, after.y), (216 - 800, 144 - 120));
+    assert!(s.layout().diagnostics.is_empty());
+    // membership is in the manifest, the coordinates in the Layout
+    s.save().unwrap();
+    assert!(read(&dir, "kpdb.toml").contains("[tables.customer]\ngroup = \"billing\""));
+    assert!(read(&dir, "layouts/main.toml").contains("parent = \"billing\""));
+    // one undo step restores both files
+    assert!(s.undo().unwrap());
+    s.save().unwrap();
+    assert!(read(&dir, "kpdb.toml").contains("[tables.customer]\ngroup = \"sales\""));
+    assert_eq!((s.layout().nodes["customer"].x, s.layout().nodes["customer"].y), (16, 24));
+}
+
+#[test]
+fn moving_to_the_root_and_an_unplaced_object_get_their_position_written() {
+    let dir = fixture();
+    let mut s = Session::open(&dir).unwrap();
+    // `vat_rate` has no entry in `main`: its auto-placed spot is preserved
+    let before = s.layout().nodes["vat_rate"].clone();
+    s.apply(&MoveIntoGroup::new("vat_rate", None, "main")).unwrap();
+    let after = s.layout().nodes["vat_rate"].clone();
+    assert!(after.stored && after.parent.is_none());
+    assert_eq!((after.abs_x, after.abs_y), (before.abs_x, before.abs_y));
+    assert!(!read_after_save(&mut s, &dir).contains("group = "));
+}
+
+#[test]
+fn a_move_into_a_group_can_be_refused() {
+    let dir = fixture();
+    let mut s = Session::open(&dir).unwrap();
+    let r = s
+        .apply(&MoveIntoGroup::new("customer", Some("nowhere"), "main"))
+        .unwrap_err();
+    assert_eq!(r.diagnostics[0].code, "KP0601");
+    let r = s
+        .apply(&MoveIntoGroup::new("sales", Some("billing"), "main"))
+        .unwrap_err();
+    assert_eq!(r.diagnostics[0].code, "KP0855");
+    assert!(!s.is_dirty());
+}
+
 fn fixture() -> PathBuf {
     fn copy(from: &Path, to: &Path) {
         fs::create_dir_all(to).unwrap();

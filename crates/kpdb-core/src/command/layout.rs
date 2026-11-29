@@ -123,6 +123,121 @@ fn write_position(t: &mut Table, parent: Option<&str>, x: i64, y: i64) {
     set_value(t, "y", Value::from(layout::snap(y)));
 }
 
+/// Recompute the relative coordinates of `id` for a move into `new_group`
+/// (`None`: the root), so it stays where it is on screen. Call it from any
+/// command that changes an Object's or Group's parent, before or after the
+/// membership edit (it reads the Project as it was before the command).
+///
+/// Every Layout that holds a position for `id` is rebased; `also` names a
+/// Layout (normally the active one) that gets a position even if it had
+/// none, so an auto-placed Object does not jump either. The new parent's own
+/// position is taken as the Layout currently resolves it.
+pub fn rebase_layouts(
+    tx: &mut Tx<'_>,
+    id: &str,
+    new_group: Option<&str>,
+    also: Option<&str>,
+) -> Result<(), Diagnostic> {
+    let mut names: Vec<String> = tx
+        .paths()
+        .iter()
+        .filter_map(|p| layout::name_of(p).map(String::from))
+        .collect();
+    if let Some(a) = also {
+        check_name(a)?;
+        if !names.iter().any(|n| n == a) {
+            names.push(a.to_string());
+        }
+    }
+    for name in names {
+        let path = layout::path_of(&name);
+        let text = layout_doc(tx, &name)?.to_string();
+        let file = layout::parse(&path, &text).ok();
+        // an unreadable Layout is left alone
+        let Some(file) = file else { continue };
+        let has_position = file.entries.get(id).is_some_and(|e| e.x.is_some() && e.y.is_some());
+        if !has_position && also != Some(name.as_str()) {
+            continue;
+        }
+        let now = layout::resolve(tx.project(), Some(&name), Some(&text));
+        let (Some(me), anchor) = (
+            now.nodes.get(id),
+            new_group
+                .and_then(|g| now.nodes.get(g))
+                .map_or((0, 0), |g| (g.abs_x, g.abs_y)),
+        ) else {
+            continue;
+        };
+        let (x, y) = (me.abs_x - anchor.0, me.abs_y - anchor.1);
+        let doc = layout_doc(tx, &name)?;
+        write_position(entry_mut(doc, id)?, new_group, x, y);
+    }
+    Ok(())
+}
+
+/// Move an Object into another Group (`None`: the root) without it jumping
+/// on screen: its relative coordinates are recomputed in every Layout that
+/// positions it, and in `layout` (the active one) even if it did not.
+/// Objects only, and only in single-file Projects for now; a split Project
+/// moves content between files, which the Group commands of #25 handle by
+/// calling [`rebase_layouts`] themselves.
+#[derive(Debug, Clone)]
+pub struct MoveIntoGroup {
+    pub id: String,
+    pub group: Option<String>,
+    pub layout: String,
+}
+
+impl MoveIntoGroup {
+    pub fn new(id: &str, group: Option<&str>, layout: &str) -> Self {
+        MoveIntoGroup {
+            id: id.into(),
+            group: group.map(String::from),
+            layout: layout.into(),
+        }
+    }
+}
+
+impl Command for MoveIntoGroup {
+    fn apply(&self, tx: &mut Tx<'_>) -> Result<Vec<String>, Diagnostic> {
+        let (kind, _) = locate(tx, &self.id)?;
+        let NodeKind::Object(kind) = kind else {
+            return Err(diag(
+                codes::CANNOT_MOVE,
+                format!("`{}` is a Group; moving Groups is not supported here", self.id),
+                Some(self.id.clone()),
+            ));
+        };
+        if let Some(g) = &self.group {
+            if !matches!(locate(tx, g)?, (NodeKind::Group, _)) {
+                return Err(diag(
+                    cmd_codes::NOT_FOUND,
+                    format!("no Group with Id `{g}`"),
+                    Some(g.clone()),
+                ));
+            }
+        }
+        if tx.is_split() {
+            return Err(diag(
+                codes::CANNOT_MOVE,
+                "moving between Groups in a split Project is not supported yet".into(),
+                Some(self.id.clone()),
+            ));
+        }
+        rebase_layouts(tx, &self.id, self.group.as_deref(), Some(&self.layout))?;
+        let manifest = tx.manifest_file().to_string();
+        let t = table_at_mut(tx.doc_mut(&manifest)?, &[kind.section(), &self.id])
+            .ok_or_else(|| unsupported(&format!("`{}`", self.id)))?;
+        match &self.group {
+            Some(g) => set_value(t, "group", Value::from(g.as_str())),
+            None => {
+                t.remove("group");
+            }
+        }
+        Ok(vec![self.id.clone()])
+    }
+}
+
 /// Set (or, for `false`, clear) a boolean entry key on every id. A Group's
 /// anchor is always stored, so its entry gets the current position; an entry
 /// left with no keys is removed.
