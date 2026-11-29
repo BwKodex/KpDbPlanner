@@ -15,9 +15,16 @@ interface PerfApi {
   smokeText(text: string): Promise<void>;
 }
 
-/** Resolves after the browser has laid out and painted what was just set. */
-const painted = () =>
-  new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+/**
+ * Forces style and layout of what was just set (a hidden window gets no
+ * animation frames, so painting cannot be awaited; layout is the part that
+ * scales with the node count).
+ */
+const painted = async () => {
+  const svg = document.getElementById("canvas") as unknown as SVGGraphicsElement;
+  svg.getBoundingClientRect();
+  (svg.firstElementChild as SVGGraphicsElement).getBBox();
+};
 
 export async function runPerf(canvas: CanvasView, scene: Scene, api: PerfApi, size: { w: number; h: number }) {
   const lines: string[] = [`webview ${navigator.userAgent}`, `canvas ${size.w}x${size.h}`];
@@ -52,7 +59,7 @@ export async function runPerf(canvas: CanvasView, scene: Scene, api: PerfApi, si
     total.sort((a, b) => a - b);
     const f = canvas.lastFrame!;
     lines.push(
-      `${label.padEnd(5)} level=${f.level.padEnd(6)} drawn=${String(f.drawn).padStart(5)} links=${String(f.links).padStart(5)}  redraw(js)=${js[4].toFixed(1)} ms  redraw+layout+paint=${total[4].toFixed(1)} ms`,
+      `${label.padEnd(5)} level=${f.level.padEnd(6)} drawn=${String(f.drawn).padStart(5)} links=${String(f.links).padStart(5)}  redraw(js)=${js[4].toFixed(1)} ms  redraw+layout=${total[4].toFixed(1)} ms`,
     );
   }
   // pan: transform-only frames within the drawn margin

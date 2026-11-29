@@ -166,11 +166,13 @@ function drawObject(
 ): string {
   const cls = `node table${t.kind === "table" ? "" : " " + esc(t.kind)}${selected ? " selected" : ""}`;
   const fill = t.fill ? ` fill="${esc(t.fill)}"` : "";
+  if (level === "boxes") {
+    // thousands of these are on screen at once: a bare rect, no wrapper
+    return `<rect class="${cls}" data-id="${esc(t.id)}" x="${num(t.x)}" y="${num(t.y)}" width="${num(t.w)}" height="${num(t.h)}"${fill}/>`;
+  }
   const ink = t.fill ? ` fill="${esc(scene.label_color)}"` : "";
   let out = `<g class="${cls}" data-id="${esc(t.id)}" data-kind="${esc(t.kind)}"><rect x="${num(t.x)}" y="${num(t.y)}" width="${num(t.w)}" height="${num(t.h)}" rx="4"${fill}/>`;
-  if (level !== "boxes") {
-    out += `<text class="name" x="${num(t.x + 8)}" y="${num(t.y + 21)}" font-size="13"${ink}>${esc(trunc(t.label, 24))}</text>`;
-  }
+  out += `<text class="name" x="${num(t.x + 8)}" y="${num(t.y + 21)}" font-size="13"${ink}>${esc(trunc(t.label, 24))}</text>`;
   if (rows) {
     out += `<line class="sep" x1="${num(t.x)}" y1="${num(t.y + HEADER_H)}" x2="${num(t.x + t.w)}" y2="${num(t.y + HEADER_H)}"/>`;
     rows.forEach((f, i) => {

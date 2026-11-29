@@ -143,7 +143,8 @@ main {
 .group rect.body:not([fill]) {
   fill: var(--group-bg);
 }
-.table rect:not([fill]) {
+.table rect:not([fill]),
+rect.table:not([fill]) {
   fill: var(--table-bg);
 }
 .group rect {
@@ -151,12 +152,14 @@ main {
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
-.table rect {
+.table rect,
+rect.table {
   stroke: var(--table-border);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
-.node.selected rect {
+.node.selected rect,
+rect.node.selected {
   stroke: var(--selected);
   stroke-width: 2;
 }
