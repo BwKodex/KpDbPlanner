@@ -25,6 +25,9 @@ pub mod code {
     pub const UNSUPPORTED_FEATURE: &str = "KP0762";
     /// A Table without a primary key is mapped keyless.
     pub const KEYLESS_TABLE: &str = "KP0763";
+    /// A db name differs from the one in the files of the last export; no
+    /// migration is written.
+    pub const RENAMED: &str = "KP0764";
 }
 
 /// `[targets.ef]` in the manifest. Every key is optional.
@@ -943,4 +946,92 @@ pub fn generate(project: &Project) -> EfOutput {
         files,
         report: report(project, &cx),
     }
+}
+
+/// The C# string literal that starts at the first `"` of `s`, unescaped.
+fn cs_literal(s: &str) -> Option<String> {
+    let mut chars = s[s.find('"')? + 1..].chars();
+    let mut out = String::new();
+    loop {
+        match chars.next()? {
+            '"' => return Some(out),
+            '\\' => match chars.next()? {
+                'n' => out.push('\n'),
+                'r' => out.push('\r'),
+                't' => out.push('\t'),
+                other => out.push(other),
+            },
+            c => out.push(c),
+        }
+    }
+}
+
+/// The db names a generated `*Configuration.g.cs` holds, in file order:
+/// `(marker id, db name)`, a table or view by its Id and a column by
+/// `<id>.<PropertyName>` (the property is the Field Id in Pascal case).
+fn configured_db_names(source: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let (mut id, mut prop): (Option<String>, Option<String>) = (None, None);
+    for line in source.lines() {
+        if let Some(rest) = line.strip_prefix("// kpdb:") {
+            id = Some(rest.trim().to_string());
+            prop = None;
+            continue;
+        }
+        let t = line.trim_start();
+        let Some(id) = id.as_ref() else { continue };
+        if let Some(rest) = t
+            .strip_prefix("builder.ToTable(")
+            .or_else(|| t.strip_prefix("builder.ToView("))
+        {
+            if let Some(name) = cs_literal(rest) {
+                out.push((id.clone(), name));
+            }
+        } else if let Some(rest) = t.strip_prefix("builder.Property(e => e.") {
+            prop = rest.split(')').next().map(str::to_string);
+        } else if let (Some(p), Some(rest)) = (prop.as_ref(), t.strip_prefix(".HasColumnName(")) {
+            if let Some(name) = cs_literal(rest) {
+                out.push((format!("{id}.{p}"), name));
+            }
+        }
+    }
+    out
+}
+
+/// Db-name changes between the files of an earlier export (`old`, their
+/// contents) and the new ones, matched by Id: each is reported as renamed
+/// old to new. No migration is written, so this is the user's cue to write
+/// one (the same as for the Django export).
+pub fn renames(old: &[String], new: &[GeneratedFile], project: &Project) -> Vec<Diagnostic> {
+    let before: HashMap<String, String> = old.iter().flat_map(|s| configured_db_names(s)).collect();
+    let mut out = Vec::new();
+    for (key, name) in new.iter().flat_map(|f| configured_db_names(&f.content)) {
+        let Some(was) = before.get(&key).filter(|w| **w != name) else {
+            continue;
+        };
+        // `<id>.<Property>` back to the Field Id
+        let (shown, what) = match key.split_once('.') {
+            Some((tid, prop)) => {
+                let fid = project
+                    .manifest
+                    .tables
+                    .get(tid)
+                    .and_then(|t| t.fields.keys().find(|f| pascal(f) == prop))
+                    .map_or(prop, String::as_str);
+                (format!("{tid}.{fid}"), "field")
+            }
+            None => (key.clone(), "table"),
+        };
+        out.push(Diagnostic {
+            severity: Severity::Warning,
+            code: code::RENAMED,
+            message: format!(
+                "{what} `{shown}` renamed from `{was}` to `{name}`; no migration is written"
+            ),
+            file: Some(project.file.clone()),
+            line: None,
+            id_path: Some(shown),
+        });
+    }
+    out
 }

@@ -365,7 +365,15 @@ fn export_ef(out: &std::path::Path, common: &Common) -> ExitCode {
     let Some((project, _warnings)) = open_clean(common) else {
         return exit(EXIT_ERRORS);
     };
-    let output = kpdb_core::export::ef::generate(&project);
+    let mut output = kpdb_core::export::ef::generate(&project);
+    let previous: Vec<String> = output
+        .files
+        .iter()
+        .filter_map(|f| kpdb_core::names::join_contained(out, &f.path))
+        .filter_map(|p| std::fs::read_to_string(p).ok())
+        .collect();
+    let renames = kpdb_core::export::ef::renames(&previous, &output.files, &project);
+    output.report.extend(renames);
     let (mut written, mut unchanged) = (Vec::new(), 0);
     for f in &output.files {
         let Some(path) = kpdb_core::names::join_contained(out, &f.path) else {
