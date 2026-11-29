@@ -8,3 +8,6 @@ publish.workspace = true
 indexmap = { version = "2", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 toml_edit = { version = "0.22", features = ["serde"] }
+
+[dev-dependencies]
+proptest = "1.12.0"

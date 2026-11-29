@@ -1,0 +1,501 @@
+//! The editing session: working copies of the Project's files, the undo and
+//! redo stacks, and the command transaction.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use indexmap::IndexMap;
+use toml_edit::{DocumentMut, Item};
+
+use super::edit::diag;
+use super::{codes, slugify, Command};
+use crate::diagnostic::{Diagnostic, Severity};
+use crate::model::Group;
+use crate::project::{self, Project, MANIFEST_FILE};
+use crate::split::GROUP_FILE;
+
+/// The new content of one file; `None` means the file does not exist.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilePatch {
+    /// Path relative to the Project folder, `/` separated.
+    pub path: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
+/// A change to a set of files and, by swapping, its inverse.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Patch {
+    pub files: Vec<FilePatch>,
+}
+
+impl Patch {
+    pub fn inverse(&self) -> Patch {
+        Patch {
+            files: self
+                .files
+                .iter()
+                .map(|f| FilePatch {
+                    path: f.path.clone(),
+                    before: f.after.clone(),
+                    after: f.before.clone(),
+                })
+                .collect(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.files.is_empty()
+    }
+}
+
+/// What a successful command did.
+#[derive(Debug)]
+pub struct Applied {
+    /// Ids of the Objects (or Groups) whose content changed.
+    pub changed_ids: Vec<String>,
+    /// Files that changed, relative to the Project folder.
+    pub files: Vec<String>,
+    /// Warnings the edit introduced (never blocking).
+    pub warnings: Vec<Diagnostic>,
+}
+
+/// A command that was refused; the Project is unchanged.
+#[derive(Debug)]
+pub struct Rejected {
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+/// Where Baselines and Layouts still refer to an Id. Layouts (#26) and
+/// Baselines (#39) implement this; until then [`NoReservations`] is used.
+pub trait IdReservations {
+    /// Human-readable descriptions of what still refers to `id`, e.g.
+    /// `Layout "billing"`. Empty when nothing does.
+    fn references(&self, id: &str) -> Vec<String>;
+}
+
+/// No Baselines or Layouts exist yet.
+pub struct NoReservations;
+
+impl IdReservations for NoReservations {
+    fn references(&self, _id: &str) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+struct Entry {
+    patch: Patch,
+}
+
+/// An open Project being edited. Holds the files in memory; nothing reaches
+/// the disk until [`Session::save`].
+pub struct Session {
+    dir: PathBuf,
+    manifest_file: String,
+    split: bool,
+    /// Working copy of every Project file.
+    texts: BTreeMap<String, String>,
+    project: Project,
+    diagnostics: Vec<Diagnostic>,
+    undo: Vec<Entry>,
+    redo: Vec<Entry>,
+    reservations: Box<dyn IdReservations>,
+}
+
+/// The pieces of the Project path: its folder and manifest file name.
+fn locate(path: &Path) -> (PathBuf, String) {
+    if path.is_dir() {
+        (path.to_path_buf(), MANIFEST_FILE.to_string())
+    } else {
+        (
+            path.parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(Path::new("."))
+                .to_path_buf(),
+            path.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| MANIFEST_FILE.into()),
+        )
+    }
+}
+
+fn io_diag(path: &str, e: &std::io::Error) -> Diagnostic {
+    let mut d = diag(codes::IO, format!("cannot read {path}: {e}"), None);
+    d.file = Some(path.to_string());
+    d
+}
+
+/// Read the manifest and every `group.toml` under it.
+fn read_files(dir: &Path, manifest: &str) -> Result<BTreeMap<String, String>, Diagnostic> {
+    let mut texts = BTreeMap::new();
+    let read = |rel: &str| fs::read_to_string(dir.join(rel)).map_err(|e| io_diag(rel, &e));
+    texts.insert(manifest.to_string(), read(manifest)?);
+    fn walk(
+        dir: &Path,
+        chain: &[String],
+        texts: &mut BTreeMap<String, String>,
+        read: &dyn Fn(&str) -> Result<String, Diagnostic>,
+    ) -> Result<(), Diagnostic> {
+        let here = chain.iter().fold(dir.to_path_buf(), |p, s| p.join(s));
+        for name in crate::split::group_dirs(&here) {
+            if chain.contains(&name) {
+                continue;
+            }
+            let mut path = chain.to_vec();
+            path.push(name);
+            let rel = format!("{}/{GROUP_FILE}", path.join("/"));
+            texts.insert(rel.clone(), read(&rel)?);
+            walk(dir, &path, texts, read)?;
+        }
+        Ok(())
+    }
+    walk(dir, &[], &mut texts, &read)?;
+    Ok(texts)
+}
+
+/// Open the Project held by `texts`.
+fn open_texts(texts: &BTreeMap<String, String>, manifest: &str) -> project::Opened {
+    project::open_source(manifest, &texts[manifest])
+}
+
+/// Errors as comparable keys (file and line move when text is edited).
+fn error_keys(diags: &[Diagnostic]) -> BTreeMap<(String, String, Option<String>), usize> {
+    let mut m = BTreeMap::new();
+    for d in diags.iter().filter(|d| d.is_error()) {
+        *m.entry((d.code.to_string(), d.message.clone(), d.id_path.clone()))
+            .or_insert(0) += 1;
+    }
+    m
+}
+
+fn warning_keys(diags: &[Diagnostic]) -> BTreeSet<(String, String, Option<String>)> {
+    diags
+        .iter()
+        .filter(|d| !d.is_error())
+        .map(|d| (d.code.to_string(), d.message.clone(), d.id_path.clone()))
+        .collect()
+}
+
+fn group_path(groups: &IndexMap<String, Group>, gid: &str, prefix: &str) -> Option<String> {
+    for (id, g) in groups {
+        let here = if prefix.is_empty() {
+            id.clone()
+        } else {
+            format!("{prefix}/{id}")
+        };
+        if id == gid {
+            return Some(here);
+        }
+        if let Some(p) = group_path(&g.groups, gid, &here) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn all_group_ids(groups: &IndexMap<String, Group>, out: &mut Vec<String>) {
+    for (id, g) in groups {
+        out.push(id.clone());
+        all_group_ids(&g.groups, out);
+    }
+}
+
+impl Session {
+    /// Open the Project at `path` (a folder holding `kpdb.toml`, or the
+    /// manifest file). Fails with the Diagnostics when it cannot be read into
+    /// a model; a Project with validation errors still opens, so that edits
+    /// can fix it.
+    pub fn open(path: &Path) -> Result<Session, Vec<Diagnostic>> {
+        let (dir, manifest_file) = locate(path);
+        let texts = read_files(&dir, &manifest_file).map_err(|d| vec![d])?;
+        let opened = open_texts(&texts, &manifest_file);
+        let Some(project) = opened.project else {
+            return Err(opened.diagnostics);
+        };
+        let split = texts.keys().any(|k| k.ends_with(GROUP_FILE));
+        Ok(Session {
+            dir,
+            manifest_file,
+            split,
+            texts,
+            project,
+            diagnostics: opened.diagnostics,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            reservations: Box::new(NoReservations),
+        })
+    }
+
+    pub fn project(&self) -> &Project {
+        &self.project
+    }
+
+    /// Diagnostics of the current in-memory state.
+    pub fn diagnostics(&self) -> &[Diagnostic] {
+        &self.diagnostics
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// The working text of a Project file.
+    pub fn file_text(&self, path: &str) -> Option<&str> {
+        self.texts.get(path).map(String::as_str)
+    }
+
+    /// Plug in where Baselines and Layouts refer to Ids.
+    pub fn set_reservations(&mut self, r: Box<dyn IdReservations>) {
+        self.reservations = r;
+    }
+
+    /// An Id for a new Object derived from `text` (a db name), made unique
+    /// among the Project's Object and Group Ids.
+    pub fn suggest_id(&self, text: &str) -> String {
+        suggest_id(&self.project, text)
+    }
+
+    /// Apply a command. On success the edit is held in memory and can be
+    /// undone; on rejection nothing changed.
+    pub fn apply(&mut self, cmd: &dyn Command) -> Result<Applied, Rejected> {
+        let mut tx = Tx {
+            texts: &self.texts,
+            docs: BTreeMap::new(),
+            project: &self.project,
+            manifest_file: &self.manifest_file,
+            split: self.split,
+            reservations: self.reservations.as_ref(),
+            warnings: Vec::new(),
+        };
+        let changed_ids = cmd
+            .apply(&mut tx)
+            .map_err(|d| Rejected { diagnostics: vec![d] })?;
+        let warnings = std::mem::take(&mut tx.warnings);
+        let edited: Vec<(String, String)> = tx
+            .docs
+            .into_iter()
+            .map(|(p, d)| (p, d.to_string()))
+            .filter(|(p, t)| self.texts.get(p) != Some(t))
+            .collect();
+
+        let mut next = self.texts.clone();
+        let mut patch = Patch::default();
+        for (path, after) in edited {
+            patch.files.push(FilePatch {
+                before: self.texts.get(&path).cloned(),
+                path: path.clone(),
+                after: Some(after.clone()),
+            });
+            next.insert(path, after);
+        }
+
+        let opened = open_texts(&next, &self.manifest_file);
+        let before = error_keys(&self.diagnostics);
+        let mut introduced: Vec<Diagnostic> = Vec::new();
+        let mut seen: BTreeMap<_, usize> = BTreeMap::new();
+        for d in opened.diagnostics.iter().filter(|d| d.is_error()) {
+            let k = (d.code.to_string(), d.message.clone(), d.id_path.clone());
+            let n = seen.entry(k.clone()).or_insert(0);
+            *n += 1;
+            if *n > before.get(&k).copied().unwrap_or(0) {
+                introduced.push(d.clone());
+            }
+        }
+        let Some(project) = opened.project else {
+            return Err(Rejected {
+                diagnostics: opened.diagnostics,
+            });
+        };
+        if !introduced.is_empty() {
+            return Err(Rejected {
+                diagnostics: introduced,
+            });
+        }
+
+        let old_warnings = warning_keys(&self.diagnostics);
+        let mut warnings = warnings;
+        warnings.extend(opened.diagnostics.iter().filter(|d| {
+            !d.is_error()
+                && !old_warnings.contains(&(d.code.to_string(), d.message.clone(), d.id_path.clone()))
+        }).cloned());
+
+        let files = patch.files.iter().map(|f| f.path.clone()).collect();
+        if !patch.is_empty() {
+            self.undo.push(Entry { patch });
+            self.redo.clear();
+        }
+        self.texts = next;
+        self.project = project;
+        self.diagnostics = opened.diagnostics;
+        Ok(Applied {
+            changed_ids,
+            files,
+            warnings,
+        })
+    }
+}
+
+fn suggest_id(project: &Project, text: &str) -> String {
+    let base = slugify(text);
+    let mut taken: Vec<String> = project
+        .manifest
+        .objects()
+        .into_iter()
+        .map(|(id, _)| id.to_string())
+        .collect();
+    all_group_ids(&project.manifest.groups, &mut taken);
+    let mut id = base.clone();
+    let mut n = 2;
+    while taken.contains(&id) {
+        id = format!("{base}_{n}");
+        n += 1;
+    }
+    id
+}
+
+/// The working state a command edits. Documents are parsed on first use;
+/// after the command returns, every document whose text differs becomes part
+/// of the [`Patch`].
+pub struct Tx<'a> {
+    texts: &'a BTreeMap<String, String>,
+    docs: BTreeMap<String, DocumentMut>,
+    project: &'a Project,
+    manifest_file: &'a str,
+    split: bool,
+    reservations: &'a dyn IdReservations,
+    warnings: Vec<Diagnostic>,
+}
+
+impl Tx<'_> {
+    /// The Project as it was before this command.
+    pub fn project(&self) -> &Project {
+        self.project
+    }
+
+    pub fn manifest_file(&self) -> &str {
+        self.manifest_file
+    }
+
+    pub fn is_split(&self) -> bool {
+        self.split
+    }
+
+    /// The editable document of a Project file.
+    pub fn doc_mut(&mut self, path: &str) -> Result<&mut DocumentMut, Diagnostic> {
+        if !self.docs.contains_key(path) {
+            let text = self.texts.get(path).ok_or_else(|| {
+                diag(codes::NOT_FOUND, format!("no such file `{path}`"), None)
+            })?;
+            let doc = text.parse::<DocumentMut>().map_err(|e| {
+                diag(codes::UNSUPPORTED_SHAPE, format!("{path}: {e}"), None)
+            })?;
+            self.docs.insert(path.to_string(), doc);
+        }
+        Ok(self.docs.get_mut(path).expect("just inserted"))
+    }
+
+    /// Report a non-blocking warning with the result.
+    pub fn warn(&mut self, id_path: &str, code: &'static str, message: String) {
+        self.warnings.push(Diagnostic {
+            severity: Severity::Warning,
+            code,
+            message,
+            file: None,
+            line: None,
+            id_path: Some(id_path.to_string()),
+        });
+    }
+
+    /// Warn when a Baseline or Layout still refers to `id`.
+    pub fn check_reserved(&mut self, id: &str) {
+        let refs = self.reservations.references(id);
+        if !refs.is_empty() {
+            self.warn(
+                id,
+                codes::ID_STILL_REFERENCED,
+                format!("Id `{id}` is still referred to by {}", refs.join(", ")),
+            );
+        }
+    }
+
+    pub fn suggest_id(&self, text: &str) -> String {
+        suggest_id(self.project, text)
+    }
+
+    /// The file that holds Objects of `group` (`None`: the Project root). In
+    /// a single-file Project that is always the manifest.
+    pub fn group_file(&self, group: Option<&str>) -> Result<String, Diagnostic> {
+        if !self.split {
+            if let Some(g) = group {
+                let mut ids = Vec::new();
+                all_group_ids(&self.project.manifest.groups, &mut ids);
+                if !ids.iter().any(|i| i == g) {
+                    return Err(not_found_group(g));
+                }
+            }
+            return Ok(self.manifest_file.to_string());
+        }
+        match group {
+            None => Ok(self.manifest_file.to_string()),
+            Some(g) => group_path(&self.project.manifest.groups, g, "")
+                .map(|p| format!("{p}/{GROUP_FILE}"))
+                .ok_or_else(|| not_found_group(g)),
+        }
+    }
+
+    /// The file holding an existing Table.
+    pub fn table_file(&self, id: &str) -> Result<String, Diagnostic> {
+        let t = self.project.manifest.tables.get(id).ok_or_else(|| {
+            diag(
+                codes::NOT_FOUND,
+                format!("no Table with Id `{id}`"),
+                Some(id.to_string()),
+            )
+        })?;
+        self.group_file(t.group.as_deref())
+    }
+
+    /// Keep the manifest's `[order]` list for `section` in step with a new Object.
+    pub fn order_add(&mut self, section: &str, id: &str) -> Result<(), Diagnostic> {
+        let manifest = self.manifest_file.to_string();
+        let doc = self.doc_mut(&manifest)?;
+        if let Some(arr) = order_list(doc, section) {
+            arr.push(id);
+        }
+        Ok(())
+    }
+
+    /// Drop a removed Object from the `[order]` list.
+    pub fn order_remove(&mut self, section: &str, id: &str) -> Result<(), Diagnostic> {
+        let manifest = self.manifest_file.to_string();
+        let doc = self.doc_mut(&manifest)?;
+        if let Some(arr) = order_list(doc, section) {
+            let found = arr.iter().position(|v| v.as_str() == Some(id));
+            if let Some(i) = found {
+                arr.remove(i);
+            }
+        }
+        Ok(())
+    }
+}
+
+fn order_list<'d>(doc: &'d mut DocumentMut, section: &str) -> Option<&'d mut toml_edit::Array> {
+    let item = doc
+        .as_table_mut()
+        .get_mut(crate::split::ORDER_KEY)?
+        .as_table_like_mut()?
+        .get_mut(section)?;
+    match item {
+        Item::Value(v) => v.as_array_mut().filter(|a| !a.is_empty()),
+        _ => None,
+    }
+}
+
+fn not_found_group(g: &str) -> Diagnostic {
+    diag(
+        codes::NOT_FOUND,
+        format!("no Group with Id `{g}`"),
+        Some(g.to_string()),
+    )
+}
