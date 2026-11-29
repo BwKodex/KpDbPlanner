@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::Command;
 
 use kpdb_core::import::SqlFile;
+use kpdb_core::tool::run_checked;
 use kpdb_core::Diagnostic;
 
 use crate::codes::SQLMIGRATE_FAILED;
@@ -61,17 +62,13 @@ pub fn run(root: &Path, opts: &SqlMigrate) -> Result<Vec<SqlFile>, Vec<Diagnosti
     }
     let mut files = Vec::new();
     for (app, migration) in list {
-        let out = Command::new(&opts.python)
-            .args(["manage.py", "sqlmigrate", &app, &migration])
-            .current_dir(root)
-            .output()
-            .map_err(|e| fail(format!("cannot run `{}`: {e}", opts.python)))?;
-        if !out.status.success() {
-            return Err(fail(format!(
-                "`sqlmigrate {app} {migration}` failed: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
-            )));
-        }
+        let out = run_checked(
+            Command::new(&opts.python)
+                .args(["manage.py", "sqlmigrate", &app, &migration])
+                .current_dir(root),
+            &format!("{} manage.py sqlmigrate {app} {migration}", opts.python),
+        )
+        .map_err(|e| fail(e.to_string()))?;
         files.push(SqlFile {
             path: format!("{app}/migrations/{migration}.py (sqlmigrate)"),
             text: String::from_utf8_lossy(&out.stdout).into_owned(),

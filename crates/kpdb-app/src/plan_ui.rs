@@ -45,6 +45,7 @@ use kpdb_core::import::ReadResult;
 use kpdb_core::merge::Resolution;
 use kpdb_core::plan::{Change, Decisions, Plan};
 use kpdb_core::sync::{Preferences, Side};
+use kpdb_core::tool::ToolError;
 use kpdb_core::Diagnostic;
 use kpdb_ef::tools::ToolRunner;
 use kpdb_introspect::{CancelToken, Control, IntrospectError, Progress};
@@ -132,7 +133,7 @@ struct StoredPlan {
 /// Runs the project's tools once per Plan, however often it is re-planned.
 struct CachedRunner {
     inner: Runner,
-    cache: Mutex<Option<Result<String, String>>>,
+    cache: Mutex<Option<Result<String, ToolError>>>,
 }
 
 impl ToolRunner for CachedRunner {
@@ -140,7 +141,7 @@ impl ToolRunner for CachedRunner {
         &self,
         project_dir: &std::path::Path,
         source_dir: &std::path::Path,
-    ) -> Result<String, String> {
+    ) -> Result<String, ToolError> {
         let mut cache = self.cache.lock().unwrap();
         cache
             .get_or_insert_with(|| self.inner.script(project_dir, source_dir))

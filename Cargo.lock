@@ -2687,6 +2687,7 @@ dependencies = [
  "indexmap 2.14.2",
  "kpdb-core",
  "serde",
+ "tempfile",
  "tree-sitter",
  "tree-sitter-c-sharp",
 ]

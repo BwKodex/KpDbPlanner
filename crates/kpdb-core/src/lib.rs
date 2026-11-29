@@ -21,6 +21,7 @@ pub mod project;
 pub mod schema;
 pub mod split;
 pub mod sync;
+pub mod tool;
 mod validate;
 pub mod view;
 

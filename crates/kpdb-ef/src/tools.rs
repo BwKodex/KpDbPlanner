@@ -3,12 +3,13 @@
 //! user's project (`dotnet ef` runs application code at design time), so it
 //! never happens by default and only with explicit confirmation.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use kpdb_core::command::Session;
 use kpdb_core::import::{self, ReadResult, SqlFile};
 use kpdb_core::plan::{import as planner, Decisions, Plan};
+use kpdb_core::tool::{run_checked, ToolError};
 use kpdb_core::{Diagnostic, Severity};
 
 use crate::codes;
@@ -24,7 +25,7 @@ a project you trust, with the .NET SDK and the `dotnet-ef` tool installed.";
 pub trait ToolRunner {
     /// The SQL script of all migrations. `project_dir` is the Project
     /// folder; `source_dir` the folder of the Source's C# code.
-    fn script(&self, project_dir: &Path, source_dir: &Path) -> Result<String, String>;
+    fn script(&self, project_dir: &Path, source_dir: &Path) -> Result<String, ToolError>;
 }
 
 /// `dotnet ef migrations script`, run in the Source's folder. The program
@@ -32,35 +33,24 @@ pub trait ToolRunner {
 pub struct DotnetEf;
 
 impl ToolRunner for DotnetEf {
-    fn script(&self, _project_dir: &Path, source_dir: &Path) -> Result<String, String> {
-        let out: PathBuf = std::env::temp_dir().join(format!(
-            "kpdb-ef-script-{}-{}.sql",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_nanos())
-        ));
+    fn script(&self, _project_dir: &Path, source_dir: &Path) -> Result<String, ToolError> {
+        // A private (0700) folder made exclusively: nobody else can plant or
+        // read the script file, and it is removed when `dir` drops.
+        let dir = tempfile::Builder::new()
+            .prefix("kpdb-ef-script-")
+            .tempdir()
+            .map_err(|e| ToolError::Output(format!("cannot create a temporary folder: {e}")))?;
+        let out = dir.path().join("script.sql");
         let program = std::env::var("KPDB_DOTNET").unwrap_or_else(|_| "dotnet".into());
-        let output = Command::new(&program)
-            .args(["ef", "migrations", "script", "--output"])
-            .arg(&out)
-            .current_dir(source_dir)
-            .output()
-            .map_err(|e| format!("could not run `{program}`: {e}"))?;
-        if !output.status.success() {
-            let err = String::from_utf8_lossy(&output.stderr);
-            let tail: Vec<&str> = err.lines().rev().take(5).collect();
-            let _ = std::fs::remove_file(&out);
-            return Err(format!(
-                "`{program} ef migrations script` failed ({}): {}",
-                output.status,
-                tail.into_iter().rev().collect::<Vec<_>>().join(" ")
-            ));
-        }
-        let text = std::fs::read_to_string(&out)
-            .map_err(|e| format!("the EF tools wrote no readable script: {e}"));
-        let _ = std::fs::remove_file(&out);
-        text
+        run_checked(
+            Command::new(&program)
+                .args(["ef", "migrations", "script", "--output"])
+                .arg(&out)
+                .current_dir(source_dir),
+            &format!("{program} ef migrations script"),
+        )?;
+        std::fs::read_to_string(&out)
+            .map_err(|e| ToolError::Output(format!("the EF tools wrote no readable script: {e}")))
     }
 }
 
@@ -121,7 +111,7 @@ pub fn plan_via_tools_with(
     };
     let script = runner
         .script(session.dir(), &source_dir)
-        .map_err(|e| vec![diag(Severity::Error, codes::TOOLS_FAILED, e)])?;
+        .map_err(|e| vec![diag(Severity::Error, codes::TOOLS_FAILED, e.to_string())])?;
     let mut result: ReadResult = read(&[SqlFile {
         path: "(EF tools script)".into(),
         text: script,

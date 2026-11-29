@@ -8,5 +8,6 @@ publish.workspace = true
 kpdb-core = { path = "../kpdb-core" }
 indexmap = { version = "2", features = ["serde"] }
 serde = { version = "1.0.229", features = ["derive"] }
+tempfile = "3"
 tree-sitter = "0.25"
 tree-sitter-c-sharp = "0.23"
