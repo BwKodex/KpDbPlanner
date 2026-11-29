@@ -5,7 +5,7 @@
 
 
 use sqlparser::ast::{
-    AlterTableOperation, ColumnDef, CommentObject, ColumnOption, Expr, Ident, ObjectName, Statement, TableConstraint, UnaryOperator,
+    AlterTableOperation, ColumnDef, SequenceOptions, UserDefinedTypeRepresentation, CommentObject, ColumnOption, Expr, Ident, ObjectName, Statement, TableConstraint, UnaryOperator,
     Value,
 };
 use sqlparser::dialect::PostgreSqlDialect;
@@ -60,6 +60,9 @@ pub fn read(files: &[SqlFile]) -> ReadResult {
 #[derive(Default)]
 struct Reader {
     schema: String,
+    /// Columns of a type the mapping does not know: (table, column, file,
+    /// line, type text). An enum defined in the files settles them.
+    pending_types: Vec<(QualName, String, String, u32, String)>,
     objects: Vec<SourceObject>,
     diagnostics: Vec<Diagnostic>,
 }
@@ -120,6 +123,7 @@ impl Reader {
             self.schema = schema.clone();
             self.amend(file, *line, st);
         }
+        self.settle_types();
         ReadResult {
             model: SourceModel {
                 objects: self.objects,
@@ -143,6 +147,53 @@ impl Reader {
     }
 
     fn define(&mut self, file: &str, line: u32, st: &Statement) {
+        match st {
+            Statement::CreateType {
+                name,
+                representation: Some(UserDefinedTypeRepresentation::Enum { labels }),
+            } => {
+                self.objects.push(SourceObject {
+                    name: self.qual(name),
+                    comment: None,
+                    body: ObjectBody::Enum {
+                        values: labels.iter().map(|l| l.value.clone()).collect(),
+                    },
+                });
+                return;
+            }
+            Statement::CreateSequence {
+                name,
+                sequence_options,
+                ..
+            } => {
+                let num = |e: &Expr| e.to_string().parse::<i64>().ok();
+                let (mut start, mut increment, mut min_value, mut max_value, mut cycle) =
+                    (None, None, None, None, None);
+                for o in sequence_options {
+                    match o {
+                        SequenceOptions::StartWith(e, _) => start = num(e),
+                        SequenceOptions::IncrementBy(e, _) => increment = num(e),
+                        SequenceOptions::MinValue(e) => min_value = e.as_ref().and_then(num),
+                        SequenceOptions::MaxValue(e) => max_value = e.as_ref().and_then(num),
+                        SequenceOptions::Cycle(no) => cycle = Some(!*no),
+                        _ => {}
+                    }
+                }
+                self.objects.push(SourceObject {
+                    name: self.qual(name),
+                    comment: None,
+                    body: ObjectBody::Sequence {
+                        start,
+                        increment,
+                        min_value,
+                        max_value,
+                        cycle,
+                    },
+                });
+                return;
+            }
+            _ => {}
+        }
         if let Statement::CreateTable(ct) = st {
             if ct.query.is_some() || ct.like.is_some() || ct.partition_of.is_some() {
                 self.unmodelled(file, line, "CREATE TABLE ... AS / LIKE / PARTITION OF");
@@ -161,6 +212,43 @@ impl Reader {
                 comment: None,
                 body: ObjectBody::Table(table),
             });
+        }
+    }
+
+    fn settle_types(&mut self) {
+        for (table, col, file, line, ty_text) in std::mem::take(&mut self.pending_types) {
+            let user = self
+                .table_mut(&table)
+                .and_then(|t| t.columns.get(&col))
+                .and_then(|c| c.user_type.clone());
+            let is_enum = user.as_ref().is_some_and(|u| {
+                self.objects
+                    .iter()
+                    .any(|o| &o.name == u && matches!(o.body, ObjectBody::Enum { .. }))
+            });
+            let column = self
+                .table_mut(&table)
+                .and_then(|t| t.columns.get_mut(&col));
+            if is_enum {
+                if let Some(c) = column {
+                    c.ty = "enum".into();
+                    c.native = None;
+                }
+            } else {
+                if let Some(c) = column {
+                    c.user_type = None;
+                }
+                self.diagnostics.push(diag(
+                    Severity::Warning,
+                    codes::UNKNOWN_TYPE,
+                    format!(
+                        "type `{ty_text}` is not modelled; imported as a string with the native type"
+                    ),
+                    &file,
+                    line,
+                    Some(format!("{}.{col}", table.name)),
+                ));
+            }
         }
     }
 
@@ -275,15 +363,25 @@ impl Reader {
         let mapped = map_type(&ty_text);
         mapped.apply(&mut col);
         if mapped.unknown {
-            self.diagnostics.push(diag(
-                Severity::Warning,
-                codes::UNKNOWN_TYPE,
-                format!(
-                    "type `{ty_text}` is not modelled; imported as a string with the native type"
-                ),
-                file,
+            // Might be an enum defined later in the files: settled in `finish`.
+            let plain = !ty_text.is_empty()
+                && ty_text
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || c == '_' || c == '.');
+            if plain {
+                let mut parts = ty_text.rsplitn(2, '.');
+                let n = parts.next().unwrap_or_default().to_lowercase();
+                let sch = parts
+                    .next()
+                    .map_or_else(|| self.schema.clone(), str::to_lowercase);
+                col.user_type = Some(QualName::new(Some(&sch), &n));
+            }
+            self.pending_types.push((
+                tname.clone(),
+                cname.clone(),
+                file.to_string(),
                 line,
-                Some(format!("{}.{cname}", tname.name)),
+                ty_text.clone(),
             ));
         }
         for o in &c.options {
@@ -324,6 +422,19 @@ impl Reader {
     }
 
     fn column_default(&self, e: &Expr) -> SourceDefault {
+        let text = e.to_string();
+        if text.to_lowercase().starts_with("nextval(") {
+            if let Some(name) = text.split('\'').nth(1) {
+                let mut parts = name.rsplitn(2, '.');
+                let n = parts.next().unwrap_or_default().trim_matches('"').to_string();
+                let sch = parts
+                    .next()
+                    .map_or_else(|| self.schema.clone(), |s| s.trim_matches('"').to_string());
+                return SourceDefault::Sequence {
+                    name: QualName::new(Some(&sch), &n),
+                };
+            }
+        }
         match e {
             Expr::Value(v) => value_default(&v.value).unwrap_or_else(|| expression(e)),
             Expr::UnaryOp {

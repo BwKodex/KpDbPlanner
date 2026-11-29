@@ -204,6 +204,46 @@ fn enums_sequences_and_nextval_defaults() {
 }
 
 #[test]
+fn views_depend_on_tables_and_unmodelled_statements_are_reported() {
+    let r = read(
+        "CREATE TABLE a (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY);
+         CREATE TABLE b (id integer);
+         CREATE VIEW v AS SELECT a.id FROM a JOIN public.b ON b.id = a.id;
+         CREATE EXTENSION IF NOT EXISTS pgcrypto;
+         CREATE FUNCTION f() RETURNS integer AS $$ BEGIN RETURN 1; END; $$ LANGUAGE plpgsql;
+         COPY a (id) FROM stdin;
+         1
+         2;3
+         \\.
+         GRANT SELECT ON a TO bob;
+         CREATE TABLE c (id integer);",
+    );
+    let names: Vec<_> = r.model.objects.iter().map(|o| o.name.name.as_str()).collect();
+    assert_eq!(names, ["a", "b", "v", "c"]);
+    assert!(table(&r, "a").columns["id"].identity);
+    match &r.model.objects[2].body {
+        ObjectBody::View(v) => {
+            assert_eq!(
+                v.depends_on,
+                vec![
+                    QualName::new(Some("public"), "a"),
+                    QualName::new(Some("public"), "b")
+                ]
+            );
+            assert!(v.definition.as_deref().unwrap().starts_with("SELECT"));
+        }
+        b => panic!("{b:?}"),
+    }
+    let codes: Vec<_> = r.diagnostics.iter().map(|d| (d.code, d.line)).collect();
+    assert_eq!(
+        codes,
+        [("KP1101", Some(4)), ("KP1101", Some(5)), ("KP1101", Some(10))],
+        "{:?}",
+        r.diagnostics
+    );
+}
+
+#[test]
 fn a_failing_statement_is_reported_with_file_and_line_and_others_import() {
     let r = read(
         "-- header comment; with a semicolon\n\
