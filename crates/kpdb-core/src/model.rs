@@ -44,6 +44,17 @@ pub struct Manifest {
     pub sequences: IndexMap<String, Sequence>,
     #[serde(default)]
     pub enums: IndexMap<String, Enum>,
+    /// Per-Target export settings (`[targets.ef]`, ...).
+    #[serde(default)]
+    pub targets: Targets,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// The `[targets]` section: one optional sub-section per Target.
+#[derive(Debug, Default, Deserialize)]
+pub struct Targets {
+    pub ef: Option<crate::export::ef::EfSettings>,
     #[serde(flatten)]
     pub extra: Extra,
 }

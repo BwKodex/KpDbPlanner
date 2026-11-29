@@ -4,6 +4,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use kpdb_core::convert::{ConvertError, Storage};
 use kpdb_core::diagnostic::code;
+use kpdb_core::export::ef::code as ef_code;
 use kpdb_core::model::{Literal, ObjectKind};
 use kpdb_core::view::{DefaultView, FieldView, Head, Listing, Shown};
 use kpdb_core::{Diagnostic, Opened, Project, Severity};
@@ -54,9 +55,27 @@ enum Command {
         #[command(flatten)]
         common: Common,
     },
+    /// Export the Project to a Target format.
+    Export {
+        #[command(subcommand)]
+        target: ExportTarget,
+    },
     /// Show one Object, Group or Field (`table.field`) by Id.
     Show {
         id: String,
+        #[command(flatten)]
+        common: Common,
+    },
+}
+
+/// One variant per Target; siblings add `Django` and `JsonSchema`.
+#[derive(Subcommand)]
+enum ExportTarget {
+    /// Generate EF Core entities, configuration and a DbContext.
+    Ef {
+        /// Output folder, relative to the current directory.
+        #[arg(long, default_value = "ef")]
+        out: PathBuf,
         #[command(flatten)]
         common: Common,
     },
@@ -200,6 +219,9 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Command::Export { target } => match target {
+            ExportTarget::Ef { out, common } => export_ef(&out, &common),
+        },
         Command::Show { id, common } => {
             let Some((project, _warnings)) = open_clean(&common) else {
                 return exit(EXIT_ERRORS);
@@ -228,6 +250,44 @@ fn main() -> ExitCode {
             }
         }
     }
+}
+
+fn export_ef(out: &std::path::Path, common: &Common) -> ExitCode {
+    let Some((project, _warnings)) = open_clean(common) else {
+        return exit(EXIT_ERRORS);
+    };
+    let output = kpdb_core::export::ef::generate(&project);
+    let (mut written, mut unchanged) = (Vec::new(), 0);
+    for f in &output.files {
+        let path = out.join(&f.path);
+        if std::fs::read_to_string(&path).is_ok_and(|old| old == f.content) {
+            unchanged += 1;
+            continue;
+        }
+        let result = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&path, &f.content));
+        if let Err(e) = result {
+            let d = Diagnostic {
+                severity: Severity::Error,
+                code: ef_code::EXPORT_IO,
+                message: format!("cannot write {}: {e}", path.display()),
+                file: None,
+                line: None,
+                id_path: None,
+            };
+            print_diagnostics(&[d], common.json, false);
+            return exit(EXIT_ERRORS);
+        }
+        written.push(f.path.clone());
+    }
+    println!(
+        "Exported EF Core model to {}: {} files written, {unchanged} unchanged",
+        out.display(),
+        written.len()
+    );
+    exit(EXIT_OK)
 }
 
 fn print_listing(l: &Listing) {
