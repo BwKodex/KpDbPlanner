@@ -3,9 +3,12 @@
 //! [`SourceModel`] for the Plan engine plus a report of everything it could
 //! not map.
 
+mod files;
 mod models;
 mod pyast;
 mod resolve;
+
+pub use files::collect_py_files;
 
 use std::collections::BTreeMap;
 

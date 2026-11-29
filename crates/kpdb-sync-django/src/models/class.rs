@@ -50,6 +50,39 @@ fn looks_like_model(body: Node, src: &str, bases: &[String]) -> bool {
         })
 }
 
+/// The Id rule of the Project format.
+fn valid_id(id: &str) -> bool {
+    let mut chars = id.chars();
+    matches!(chars.next(), Some(c) if c.is_ascii_lowercase() || c.is_ascii_digit())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+}
+
+/// `pk = models.CompositePrimaryKey("a", "b")`: the attribute names.
+fn composite_pk(stmt: &[Node], src: &str) -> Option<Vec<String>> {
+    let right = stmt
+        .iter()
+        .find(|c| c.kind() == "assignment")?
+        .child_by_field_name("right")?;
+    match expr(right, src) {
+        Py::Call(c) if c.func_name() == "CompositePrimaryKey" => Some(
+            c.args
+                .iter()
+                .filter_map(|a| a.as_str().map(String::from))
+                .collect(),
+        ),
+        _ => None,
+    }
+}
+
+/// The `kpdb:<id>` marker in the comment after `offset` on `line` (1-based).
+pub(super) fn marker_after(src: &str, line: u32, offset: usize) -> Option<String> {
+    let text = src.lines().nth(line as usize - 1)?;
+    let rest = text.get(offset..)?;
+    let at = rest.find("# kpdb:")?;
+    let id = rest[at + "# kpdb:".len()..].split_whitespace().next()?;
+    Some(id.to_string())
+}
+
 /// A call that is meant to declare a model field.
 fn is_field_like(call: &pyast::PyCall) -> bool {
     let name = call.func_name();
@@ -58,8 +91,12 @@ fn is_field_like(call: &pyast::PyCall) -> bool {
 
 impl Walk<'_> {
     fn unmapped(&mut self, node: Node, message: String) {
+        self.unmapped_code(crate::codes::UNMAPPED, node, message);
+    }
+
+    fn unmapped_code(&mut self, code: &'static str, node: Node, message: String) {
         self.diagnostics.push(super::diag(
-            crate::codes::UNMAPPED,
+            code,
             message,
             &self.file.path,
             line(node),
@@ -101,6 +138,7 @@ impl Walk<'_> {
         let mut explicit_pk = Vec::new();
         let mut meta_node = None;
         let mut docstring = None;
+        let mut composite = None;
         for (i, stmt) in children(body).into_iter().enumerate() {
             if stmt.kind() == "class_definition"
                 && stmt.child_by_field_name("name").map(|n| text(n, src)) == Some("Meta")
@@ -122,11 +160,29 @@ impl Walk<'_> {
                     continue;
                 }
             }
+            if let Some(attrs) = composite_pk(&inner, src) {
+                composite = Some(attrs);
+                continue;
+            }
             if let Some((col, pk)) = self.field(&inner) {
                 if pk {
                     explicit_pk.push(col.name.clone());
                 }
                 cols.push(col);
+            }
+        }
+        if let Some(attrs) = composite {
+            let mapped: Vec<String> = attrs
+                .iter()
+                .filter_map(|a| cols.iter().find(|c| &c.attr == a).map(|c| c.name.clone()))
+                .collect();
+            if mapped.len() == attrs.len() {
+                explicit_pk = mapped;
+            } else {
+                self.unmapped(
+                    node,
+                    format!("the composite primary key of `{name}` names fields that were not found; ignored"),
+                );
             }
         }
         if explicit_pk.is_empty() {
@@ -163,6 +219,20 @@ impl Walk<'_> {
             );
             return;
         }
+        let colon = {
+            let mut c = node.walk();
+            let found = node.children(&mut c).find(|n| n.kind() == ":");
+            found
+        };
+        let mut marker = colon
+            .and_then(|c| marker_after(src, line(c), c.end_position().column));
+        if let Some(m) = marker.take_if(|m| !valid_id(m)) {
+            self.unmapped_code(
+                crate::codes::BAD_MARKER,
+                node,
+                format!("the marker `kpdb:{m}` of `{name}` is not a valid Id; ignored"),
+            );
+        }
         let app = meta.app_label.unwrap_or_else(|| self.app.clone());
         let table = meta
             .db_table
@@ -179,6 +249,7 @@ impl Walk<'_> {
             unique: meta.unique,
             indexes: meta.indexes,
             checks: meta.checks,
+            marker,
         });
     }
 

@@ -71,7 +71,17 @@ pub fn build(models: Vec<Model>, out: &mut DjangoRead) {
                 ));
                 continue;
             };
-            if let Some(k) = key_col(*ti) {
+            let to_col = rel.to_field.as_ref().and_then(|f| {
+                models[*ti]
+                    .cols
+                    .iter()
+                    .find(|tc| &tc.attr == f || &tc.name == f)
+            });
+            let key = match to_col {
+                Some(tc) => Some(tc.column.clone()),
+                None => key_col(*ti),
+            };
+            if let Some(k) = key {
                 let col = t.columns.get_mut(&c.name).expect("column inserted");
                 let nullable = col.nullable;
                 *col = SourceColumn {
@@ -87,7 +97,7 @@ pub fn build(models: Vec<Model>, out: &mut DjangoRead) {
                     name: None,
                     columns: vec![c.name.clone()],
                     references: QualName::new(None, &models[*ti].table),
-                    references_columns: Vec::new(),
+                    references_columns: to_col.map(|tc| vec![tc.name.clone()]).unwrap_or_default(),
                     on_delete: rel.on_delete.clone(),
                     on_update: None,
                 });
@@ -114,6 +124,10 @@ pub fn build(models: Vec<Model>, out: &mut DjangoRead) {
         tables.push(t);
     }
     for (m, t) in models.iter().zip(tables) {
+        if let Some(id) = &m.marker {
+            out.marker_ids
+                .insert(QualName::new(None, &m.table), id.clone());
+        }
         out.model.objects.push(SourceObject {
             name: QualName::new(None, &m.table),
             comment: m.comment.clone(),

@@ -46,6 +46,8 @@ pub struct Model {
     pub unique: Vec<SourceUnique>,
     pub indexes: Vec<SourceIndex>,
     pub checks: Vec<SourceCheck>,
+    /// The Id of a `# kpdb:<id>` marker on the class line.
+    pub marker: Option<String>,
 }
 
 /// The app label of a `models.py` (or `models/<x>.py`): its folder's name.
