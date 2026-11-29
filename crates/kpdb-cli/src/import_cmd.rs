@@ -62,6 +62,14 @@ pub struct ImportArgs {
     /// Settle every conflict not named by `--resolve` with the Project's value.
     #[arg(long)]
     pub keep_project: bool,
+    /// A live-database Source: the database location (URL, or a SQLite
+    /// file). Otherwise it is looked up in `KPDB_URL_<NAME>`, `KPDB_URL` or
+    /// the `PG*` variables; it is never stored in the manifest.
+    #[arg(long)]
+    pub url: Option<String>,
+    /// A live-database Source: tables read per round (default 500).
+    #[arg(long, hide = true)]
+    pub batch_size: Option<usize>,
     /// Django Sources only: run `manage.py sqlmigrate` and import its SQL
     /// instead of reading the models statically. This RUNS PROJECT CODE and
     /// asks for confirmation first.
@@ -94,6 +102,10 @@ fn make_plan(
     args: &ImportArgs,
     decisions: &Decisions,
 ) -> Result<Plan, Vec<Diagnostic>> {
+    // a live database goes through the introspection readers
+    if let Some(planned) = crate::live::plan(session, args, decisions) {
+        return planned;
+    }
     let kind = session
         .project()
         .manifest

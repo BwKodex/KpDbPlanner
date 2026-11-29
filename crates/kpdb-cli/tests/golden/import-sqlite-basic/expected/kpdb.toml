@@ -1,0 +1,121 @@
+format_version = 1
+name = "Shop"
+dialects = ["sqlite"]
+
+[sources.shop]
+kind = "ddl"
+dialect = "sqlite"
+path = "db"
+
+[tables.customer]
+db_name = "customer"
+primary_key = ["id"]
+
+[tables.customer.source]
+source = "shop"
+dialect = "sqlite"
+db_name = "customer"
+
+[tables.customer.fields.id]
+type = "integer"
+bits = 64
+identity = true
+db_name = "id"
+
+[tables.customer.fields.email]
+type = "string"
+db_name = "email"
+
+[tables.customer.fields.name]
+type = "string"
+length = 80
+nullable = true
+db_name = "name"
+
+[tables.customer.fields.credit]
+type = "decimal"
+precision = 12
+scale = 2
+db_name = "credit"
+
+[tables.customer.fields.credit.default]
+value = 0
+
+[tables.customer.fields.vip]
+type = "boolean"
+db_name = "vip"
+
+[tables.customer.fields.vip.default]
+value = false
+
+[tables.customer.fields.created]
+type = "datetime"
+timezone = false
+nullable = true
+db_name = "created"
+
+[tables.customer.fields.created.native]
+sqlite = "datetime"
+
+[tables.customer.fields.created.default]
+expression = "CURRENT_TIMESTAMP"
+
+[tables.customer.fields.big]
+type = "integer"
+bits = 64
+nullable = true
+db_name = "big"
+
+[tables.customer.fields.big.native]
+sqlite = "bigint"
+
+[tables.customer.unique.uq_email]
+fields = ["email"]
+
+[tables.customer.checks.ck_1]
+expression = "credit >= 0"
+
+[tables.order]
+db_name = "order"
+primary_key = ["id"]
+
+[tables.order.source]
+source = "shop"
+dialect = "sqlite"
+db_name = "order"
+
+[tables.order.fields.id]
+type = "integer"
+bits = 64
+identity = true
+db_name = "id"
+
+[tables.order.fields.customer_id]
+type = "integer"
+bits = 64
+db_name = "customer_id"
+
+[tables.order.fields.total]
+type = "decimal"
+db_name = "total"
+
+[tables.order.indexes.ix_order_customer]
+fields = ["customer_id", "total"]
+unique = true
+db_name = "ix_order_customer"
+
+[tables.order.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "customer"
+references_fields = ["id"]
+on_delete = "cascade"
+
+[views.open_orders]
+db_name = "open_orders"
+depends_on = ["order"]
+definition = 'SELECT id, total FROM "order"'
+
+[views.open_orders.source]
+source = "shop"
+dialect = "sqlite"
+db_name = "open_orders"
