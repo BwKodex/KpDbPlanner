@@ -99,10 +99,16 @@ fn comment(key: &str, v: &str) -> Attr {
 fn moving_several_nodes_is_one_undo_step() {
     let app = project();
     let a = (node(&app, "customer").rel_x, node(&app, "order").rel_x);
-    app.move_nodes(&[mv("customer", 200.0, 40.0), mv("order", 400.0, 40.0)], true)
-        .unwrap();
-    app.move_nodes(&[mv("customer", 240.0, 80.0), mv("order", 440.0, 80.0)], true)
-        .unwrap();
+    app.move_nodes(
+        &[mv("customer", 200.0, 40.0), mv("order", 400.0, 40.0)],
+        true,
+    )
+    .unwrap();
+    app.move_nodes(
+        &[mv("customer", 240.0, 80.0), mv("order", 440.0, 80.0)],
+        true,
+    )
+    .unwrap();
     app.end_drag().unwrap();
     assert_eq!(node(&app, "customer").rel_x, 240.0);
     assert_eq!(node(&app, "order").rel_x, 440.0);
@@ -137,7 +143,10 @@ fn dropping_a_table_into_a_group_ends_the_drag_in_one_undo_step() {
     let back = node(&app, "customer");
     assert_eq!(back.parent.as_deref(), Some("sales"));
     assert_eq!((back.x, back.y), (before.x, before.y));
-    assert!(!app.summary().unwrap().status.can_undo, "drag and drop were one step");
+    assert!(
+        !app.summary().unwrap().status.can_undo,
+        "drag and drop were one step"
+    );
 }
 
 #[test]
@@ -242,7 +251,12 @@ fn bulk_set_a_field_property_across_tables() {
     .unwrap();
     let t = app.inspector("order").unwrap().table.unwrap();
     assert_eq!(
-        t.fields.iter().find(|f| f.id == "note").unwrap().comment.as_deref(),
+        t.fields
+            .iter()
+            .find(|f| f.id == "note")
+            .unwrap()
+            .comment
+            .as_deref(),
         Some("free text")
     );
 }

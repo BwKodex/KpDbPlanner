@@ -14,12 +14,11 @@
 //!
 //! * [`WatchEvent::Unreliable`] is delivered when the OS watcher reports an
 //!   error (overflowed queue, removed root, no inotify watches left).
-//!   Today the shell only forwards it; #32 should flip the app to its
-//!   degraded mode there and fall back to checking `changed_on_disk` on
-//!   window focus.
+//!   `AppCore::handle_watch_event` turns it into the `watch-degraded` event
+//!   (#32); the frontend then also checks the disk on window focus.
 //! * `handle_disk_change` returns a [`DiskChange`](crate::DiskChange) saying
 //!   what was found and whether the Project was reloaded; the dirty case
-//!   (`reloaded == false`) is where #32 adds its conflict UI.
+//!   (`reloaded == false`) lists `conflicts` for the per-file UI (#32).
 //! * Our own saves also fire events; they are harmless because the Session
 //!   records what it wrote, so `changed_on_disk` is then empty.
 

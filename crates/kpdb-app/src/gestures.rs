@@ -48,7 +48,10 @@ fn drag_key(moves: &[NodeMove]) -> String {
         [one] => format!("move/{}", one.id),
         many => format!(
             "move-many/{}",
-            many.iter().map(|m| m.id.as_str()).collect::<Vec<_>>().join(",")
+            many.iter()
+                .map(|m| m.id.as_str())
+                .collect::<Vec<_>>()
+                .join(",")
         ),
     }
 }
@@ -57,8 +60,12 @@ fn move_commands(layout: &str, moves: &[NodeMove]) -> Vec<Box<dyn Command>> {
     moves
         .iter()
         .map(|m| {
-            Box::new(MoveNode::new(layout, &m.id, m.x.round() as i64, m.y.round() as i64))
-                as Box<dyn Command>
+            Box::new(MoveNode::new(
+                layout,
+                &m.id,
+                m.x.round() as i64,
+                m.y.round() as i64,
+            )) as Box<dyn Command>
         })
         .collect()
 }

@@ -38,13 +38,7 @@ pub struct AddPlaced {
 }
 
 impl AddPlaced {
-    pub fn new(
-        add: Box<dyn Command>,
-        layout: &str,
-        parent: Option<&str>,
-        x: i64,
-        y: i64,
-    ) -> Self {
+    pub fn new(add: Box<dyn Command>, layout: &str, parent: Option<&str>, x: i64, y: i64) -> Self {
         AddPlaced {
             add,
             layout: layout.into(),

@@ -22,6 +22,8 @@ export interface FrameInput {
   fields: Map<string, FieldRow[]>;
   /** Also draw this many screen px beyond the canvas edge (default 0). */
   margin?: number;
+  /** Objects changed externally (#32): drawn with `changed-ext` for a moment. */
+  highlight?: ReadonlySet<string>;
 }
 
 export interface Frame {
@@ -129,7 +131,11 @@ export function drawFrame(input: FrameInput): Frame {
       if (level === "fields" && t.kind === "table" && !rows && needFields.length < MAX_FIELD_REQUESTS) {
         needFields.push(t.id);
       }
+<<<<<<< HEAD
       out.push(drawObject(t, scene, level, t.id === selectedId || !!input.selectedIds?.has(t.id), rows));
+=======
+      out.push(drawObject(t, scene, level, t.id === selectedId, rows, input.highlight?.has(t.id) ?? false));
+>>>>>>> integration/kpdbplanner-v1
     }
   }
   return { html: out.join(""), drawn, links: linkCount, level, needFields };
@@ -176,8 +182,9 @@ function drawObject(
   level: DetailLevel,
   selected: boolean,
   rows: FieldRow[] | undefined,
+  changed = false,
 ): string {
-  const cls = `node table${t.kind === "table" ? "" : " " + esc(t.kind)}${selected ? " selected" : ""}`;
+  const cls = `node table${t.kind === "table" ? "" : " " + esc(t.kind)}${selected ? " selected" : ""}${changed ? " changed-ext" : ""}`;
   const fill = t.fill ? ` fill="${esc(t.fill)}"` : "";
   if (level === "boxes") {
     // thousands of these are on screen at once: a bare rect, no wrapper

@@ -30,6 +30,16 @@
 //!   `delete_terminal_preset`), never Project files. The shell watches the
 //!   Project folder; real changes on disk emit `files-changed` ([`DiskChange`])
 //!   and, if the Project was reloaded, `project-changed` with `reset`.
+//! * External changes, degraded mode and recovery (KP1570-KP1589, see
+//!   `external.rs`, `recovery.rs`): `files-changed` carries a [`DiskChange`]
+//!   with `changed_ids`/`removed_ids` (the "changed externally" list),
+//!   `conflicts` (files awaiting `resolve_conflicts`, per file keep mine or
+//!   take theirs) and `load_errors`; `watch-degraded` ([`WatchDegraded`])
+//!   means the watcher is unreliable, so call `check_disk` on window focus.
+//!   `pending_recovery` / `restore_recovery` / `discard_recovery` handle the
+//!   snapshots in the app's data directory. `KP1570` changed files cannot
+//!   be loaded, `KP1571` file not awaiting a decision, `KP1572` snapshot not
+//!   written, `KP1573` no snapshot, `KP1574` snapshot does not load.
 //! * Positions in `move_node` are relative to the parent Group (ADR 0006).
 //!
 //! The TypeScript types for every payload are generated from [`dto`]; see
@@ -41,8 +51,11 @@ pub mod canvas_dto;
 mod core;
 pub mod dto;
 pub mod dto_edit;
+pub mod dto_external;
 mod edit;
+mod external;
 mod gestures;
+pub mod recovery;
 pub mod settings;
 pub mod terminal;
 pub mod watcher;
@@ -54,4 +67,5 @@ pub use crate::core::AppCore;
 pub use canvas_dto::*;
 pub use dto::*;
 pub use dto_edit::*;
+pub use dto_external::*;
 pub use gestures::{gesture_typescript_files, NodeMove};
