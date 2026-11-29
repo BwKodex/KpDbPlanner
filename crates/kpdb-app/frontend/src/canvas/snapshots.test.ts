@@ -33,12 +33,17 @@ describe.skipIf(!dir || !scenePath)("snapshot pages", () => {
         tx: size.w / 2 - (tbl.x + tbl.w / 2) * s,
         ty: size.h / 2 - (tbl.y + tbl.h / 2) * s,
       });
+      const tile = scene.nodes.find((n) => n.collapsed);
       const views: [string, ReturnType<typeof at>][] = [
         ["1-fit", fit],
         ["2-boxes", at(Math.max(0.1, fit.scale * 2.4))],
         ["3-names", at(0.35)],
         ["4-fields", at(0.9)],
       ];
+      if (tile) {
+        const s = 1.6;
+        views.push(["5-tile", { scale: s, tx: size.w / 2 - (tile.x + tile.w / 2) * s, ty: size.h / 2 - (tile.y + tile.h / 2) * s }]);
+      }
       for (const [name, viewport] of views) {
         const f = drawFrame({ scene, viewport, size, selectedId: null, fields });
         const html = `<!doctype html><html lang="en" data-theme="${theme}"><head><meta charset="utf-8"><style>${css}
