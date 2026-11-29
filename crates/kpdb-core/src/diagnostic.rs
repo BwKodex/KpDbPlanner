@@ -68,6 +68,7 @@ pub mod code {
     pub const DJANGO_UNSUPPORTED_OBJECT: &str = "KP0731";
     pub const DJANGO_VERSION_LIMIT: &str = "KP0732";
     pub const DJANGO_BAD_VERSION: &str = "KP0738";
+    pub const DJANGO_UNKNOWN_APP_GROUP: &str = "KP0739";
     pub const DJANGO_NO_PRIMARY_KEY: &str = "KP0733";
     pub const DJANGO_VIEW_NO_COLUMNS: &str = "KP0737";
     pub const DJANGO_UNSUPPORTED_KEY: &str = "KP0734";

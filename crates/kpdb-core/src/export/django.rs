@@ -202,9 +202,26 @@ pub fn generate(project: &Project) -> Export {
             };
         }
     };
+    let mut unmapped = Vec::new();
+    if let Some(c) = cfg {
+        let mut known = HashMap::new();
+        map_apps(&m.groups, &IndexMap::new(), Some(""), &mut known);
+        for id in c.apps.keys().filter(|id| !known.contains_key(*id)) {
+            unmapped.push(Diagnostic {
+                severity: Severity::Warning,
+                code: code::DJANGO_UNKNOWN_APP_GROUP,
+                message: format!(
+                    "[targets.django.apps] maps `{id}`, which is not a Group; the mapping is ignored"
+                ),
+                file: Some(project.file.clone()),
+                line: None,
+                id_path: Some(id.clone()),
+            });
+        }
+    }
     let mut g = Gen {
         project,
-        diags: Vec::new(),
+        diags: unmapped,
         version,
         gated: BTreeMap::new(),
         group_app,

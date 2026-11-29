@@ -1,0 +1,3 @@
+Exported Django models to out
+warning[KP0739]: [targets.django.apps] maps `ghost`, which is not a Group; the mapping is ignored
+  --> kpdb.toml (ghost)
