@@ -138,6 +138,33 @@ describe("dragging a Group header", () => {
     expect(api.endDrag).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the Group and everything drawn inside it at the new place at once, before the core answers", async () => {
+    scene = {
+      ...scene,
+      nodes: [
+        ...scene.nodes,
+        node({ id: "s", kind: "group", parent: "g", label: "Sub", x: 300, y: 48, w: 300, h: 200, rel_x: 300, rel_y: 48 }),
+        node({ id: "u", parent: "s", label: "Deep", x: 316, y: 96, rel_x: 16, rel_y: 48 }),
+        node({ id: "other", label: "Elsewhere", x: 820, y: 0, rel_x: 820, rel_y: 0 }),
+      ],
+    };
+    // the core never answers
+    (api.moveNode as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise(() => undefined));
+    view.redraw();
+    const h = el('[data-id="g"] .hdr');
+    h.dispatchEvent(ev("pointerdown", 300, 10));
+    h.dispatchEvent(ev("pointermove", 340, 50)); // +40, +40
+    const moved = (id: string) => el(`[data-id="${id}"]`).getAttribute("transform");
+    expect(moved("g")).toBe("translate(40 40)");
+    expect(moved("t")).toBe("translate(40 40)");
+    expect(moved("s")).toBe("translate(40 40)");
+    expect(moved("u")).toBe("translate(40 40)");
+    expect(el(`[data-id="other"]`).getAttribute("transform")).toBeNull(); // not inside the Group
+    // a redraw (the next scene) keeps the preview until the drag ends
+    view.redraw();
+    expect(moved("u")).toBe("translate(40 40)");
+  });
+
   it("pans, not moves, when the Group body is dragged", async () => {
     // a point inside the Group but not on its header or a Table
     wrap.querySelector("svg")!.dispatchEvent(ev("pointerdown", 600, 400));
