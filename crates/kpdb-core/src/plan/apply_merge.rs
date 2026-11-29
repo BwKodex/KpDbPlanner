@@ -157,7 +157,7 @@ fn update(tx: &mut Tx<'_>, id: &str, edits: &[Edit]) -> Result<(), Diagnostic> {
                 let (parent, key) = element_path(section, id, element)?;
                 let Some(key) = key else { continue };
                 let refs: Vec<&str> = parent.iter().map(String::as_str).collect();
-                    if let Some(t) = table_at_mut(tx.doc_mut(&file)?, &refs) {
+                if let Some(t) = table_at_mut(tx.doc_mut(&file)?, &refs) {
                     t.remove(&key);
                 }
             }

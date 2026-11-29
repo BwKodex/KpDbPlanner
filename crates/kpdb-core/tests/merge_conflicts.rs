@@ -30,7 +30,8 @@ fn the_same_attribute_changed_on_both_sides_is_a_conflict_until_resolved() {
     let m = merge_object("t", Some(&base), Some(&project), Some(&source), &r);
     assert!(m.conflicts.is_empty());
     assert_eq!(m.edits.len(), 1);
-    r.by_key.insert("t/field:x/type".into(), Resolution::Project);
+    r.by_key
+        .insert("t/field:x/type".into(), Resolution::Project);
     let m = merge_object("t", Some(&base), Some(&project), Some(&source), &r);
     assert!(m.conflicts.is_empty() && m.edits.is_empty());
 }
@@ -45,14 +46,23 @@ fn both_sides_making_the_same_change_is_not_a_conflict() {
 
 #[test]
 fn elements_added_and_removed_in_the_source_follow_the_project() {
-    let base = state(&[("field:a", "type", "integer"), ("field:b", "type", "integer")]);
-    let source = state(&[("field:a", "type", "integer"), ("field:c", "type", "string")]);
+    let base = state(&[
+        ("field:a", "type", "integer"),
+        ("field:b", "type", "integer"),
+    ]);
+    let source = state(&[
+        ("field:a", "type", "integer"),
+        ("field:c", "type", "string"),
+    ]);
     let m = merge_object("t", Some(&base), Some(&base), Some(&source), &none());
     assert_eq!(m.edits.len(), 2);
     assert!(matches!(&m.edits[0], Edit::RemoveElement { element } if element == "field:b"));
     assert!(matches!(&m.edits[1], Edit::AddElement { element, .. } if element == "field:c"));
     // the Project edited field b: removing it is a conflict
-    let project = state(&[("field:a", "type", "integer"), ("field:b", "type", "string")]);
+    let project = state(&[
+        ("field:a", "type", "integer"),
+        ("field:b", "type", "string"),
+    ]);
     let m = merge_object("t", Some(&base), Some(&project), Some(&source), &none());
     assert_eq!(m.conflicts.len(), 1);
     assert_eq!(m.conflicts[0].key, "t/field:b");

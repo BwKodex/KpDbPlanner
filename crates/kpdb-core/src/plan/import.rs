@@ -18,9 +18,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::baseline::Baseline;
 use crate::command::slugify;
 use crate::diagnostic::{Diagnostic, Severity};
-use crate::import::{codes, merge_codes};
 use crate::import::model::*;
 use crate::import::ReadResult;
+use crate::import::{codes, merge_codes};
 use crate::merge::{merge_object, state_of, Action};
 use crate::model::{Literal, SourceConfig};
 use crate::project::Project;
@@ -175,10 +175,8 @@ pub fn plan_with(
     // Which Id each Source Object has: by Baseline, else by the `source`
     // the Project recorded.
     let refs = reimport::project_refs(project, source);
-    let base_name: BTreeMap<&QualName, &String> = base_objs
-        .iter()
-        .map(|(id, o)| (&o.name, id))
-        .collect();
+    let base_name: BTreeMap<&QualName, &String> =
+        base_objs.iter().map(|(id, o)| (&o.name, id)).collect();
     let mut matched: Vec<Option<String>> = vec![None; src.len()];
     let mut claimed: BTreeSet<String> = BTreeSet::new();
     for (i, o) in src.iter().enumerate() {
@@ -332,7 +330,8 @@ pub fn plan_with(
         }
     }
 
-    let src_kinds: BTreeMap<&QualName, &ObjectBody> = src.iter().map(|o| (&o.name, &o.body)).collect();
+    let src_kinds: BTreeMap<&QualName, &ObjectBody> =
+        src.iter().map(|o| (&o.name, &o.body)).collect();
     let base_kinds: BTreeMap<&QualName, &ObjectBody> =
         base_objs.values().map(|o| (&o.name, &o.body)).collect();
     let mut src_diags: Vec<Diagnostic> = Vec::new();
@@ -357,7 +356,12 @@ pub fn plan_with(
         .filter_map(|(i, m)| m.as_deref().map(|id| (id, i)))
         .collect();
     let mut order: Vec<String> = matched.iter().flatten().cloned().collect();
-    order.extend(base_objs.keys().filter(|id| !claimed.contains(*id)).cloned());
+    order.extend(
+        base_objs
+            .keys()
+            .filter(|id| !claimed.contains(*id))
+            .cloned(),
+    );
     let mut conflicts = Vec::new();
     let mut updates: Vec<(String, Vec<crate::merge::Edit>)> = Vec::new();
     let mut removals: Vec<String> = Vec::new();
@@ -379,7 +383,13 @@ pub fn plan_with(
         let bs = b.map(|b| state_of(&new_object(&mut cxb, id, b, None, None), dialect));
         let ss = s.map(|s| state_of(&new_object(&mut cxs, id, s, None, None), dialect));
         let ps = proj.as_ref().map(|p| state_of(p, dialect));
-        let m = merge_object(id, bs.as_ref(), ps.as_ref(), ss.as_ref(), &decisions.resolutions);
+        let m = merge_object(
+            id,
+            bs.as_ref(),
+            ps.as_ref(),
+            ss.as_ref(),
+            &decisions.resolutions,
+        );
         let held = !m.conflicts.is_empty();
         for c in &m.conflicts {
             diagnostics.push(warn(
@@ -431,13 +441,14 @@ pub fn plan_with(
     let doomed: BTreeSet<String> = removals.iter().cloned().collect();
     let mut confirmed: Vec<String> = Vec::new();
     for id in removals {
-        let blockers: Vec<String> = crate::command::impact(project, &crate::command::NoReservations, &id)
-            .into_iter()
-            .filter(|r| r.kind != crate::command::ReferenceKind::Layout)
-            .filter(|r| !doomed.contains(&r.owner))
-            .filter(|r| !dropped_by_updates(&updates, r, &id))
-            .map(|r| r.from)
-            .collect();
+        let blockers: Vec<String> =
+            crate::command::impact(project, &crate::command::NoReservations, &id)
+                .into_iter()
+                .filter(|r| r.kind != crate::command::ReferenceKind::Layout)
+                .filter(|r| !doomed.contains(&r.owner))
+                .filter(|r| !dropped_by_updates(&updates, r, &id))
+                .map(|r| r.from)
+                .collect();
         if blockers.is_empty() {
             confirmed.push(id);
         } else {
@@ -573,7 +584,9 @@ fn dropped_by_updates(
                 Edit::RemoveElement { element } => *element == key,
                 Edit::Set {
                     element, attr, to, ..
-                } => *element == key && attr == "references" && *to != Some(Val::Str(removed.into())),
+                } => {
+                    *element == key && attr == "references" && *to != Some(Val::Str(removed.into()))
+                }
                 _ => false,
             })
         }
@@ -661,7 +674,10 @@ impl Cx<'_> {
         let field_ids = self.fids.get(name).cloned().unwrap_or_default();
         let mut fields = Vec::new();
         for (name, c) in &t.columns {
-            let fid = field_ids.get(name).cloned().unwrap_or_else(|| slugify(name));
+            let fid = field_ids
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| slugify(name));
             fields.push(self.field(&fid, name, c));
         }
         let map = |cols: &[String]| -> Option<Vec<String>> {

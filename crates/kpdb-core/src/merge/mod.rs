@@ -154,6 +154,9 @@ pub struct ObjectMerge {
     pub conflicts: Vec<Conflict>,
 }
 
+/// Attributes that only make sense for a particular `type`.
+const TYPE_DEPENDENT: &[&str] = &["bits", "length", "precision", "scale", "timezone", "enum"];
+
 fn show(v: Option<&Val>) -> Option<String> {
     v.map(ToString::to_string)
 }
@@ -268,7 +271,9 @@ fn merge_elements(
             }
         };
         match (b, p, s) {
-            (_, Some(_), None) if p == b => out.edits.push(Edit::RemoveElement { element: e.clone() }),
+            (_, Some(_), None) if p == b => {
+                out.edits.push(Edit::RemoveElement { element: e.clone() })
+            }
             (_, None, Some(s)) if p == b => out.edits.push(Edit::AddElement {
                 element: e.clone(),
                 attrs: s.clone(),
@@ -289,7 +294,13 @@ fn merge_elements(
             (_, Some(pa), Some(sa)) => {
                 let none = Attrs::new();
                 let ba = b.unwrap_or(&none);
-                let attrs: BTreeSet<&String> = ba.keys().chain(pa.keys()).chain(sa.keys()).collect();
+                let attrs: BTreeSet<&String> =
+                    ba.keys().chain(pa.keys()).chain(sa.keys()).collect();
+                // Attributes of one element depend on each other (a length
+                // means nothing on a changed type), so an unresolved
+                // conflict holds back the element's other edits too.
+                let (edits_before, conflicts_before) = (out.edits.len(), out.conflicts.len());
+                let mut kept_type = false;
                 for a in attrs {
                     let (bv, pv, sv) = (ba.get(a), pa.get(a), sa.get(a));
                     if sv == bv || pv == sv {
@@ -328,8 +339,25 @@ fn merge_elements(
                     };
                     match res.get(&c.key) {
                         Some(Resolution::Source) => out.edits.push(edit),
-                        Some(Resolution::Project) => {}
+                        Some(Resolution::Project) => {
+                            kept_type |= a == "type";
+                        }
                         None => out.conflicts.push(c),
+                    }
+                }
+                if out.conflicts.len() > conflicts_before {
+                    out.edits.truncate(edits_before);
+                } else if kept_type {
+                    // the Project keeps its type: the Source's changes to
+                    // what only makes sense for another type do not apply
+                    let mut i = edits_before;
+                    while i < out.edits.len() {
+                        match &out.edits[i] {
+                            Edit::Set { attr, .. } if TYPE_DEPENDENT.contains(&attr.as_str()) => {
+                                out.edits.remove(i);
+                            }
+                            _ => i += 1,
+                        }
                     }
                 }
             }

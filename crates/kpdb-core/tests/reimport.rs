@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use kpdb_core::command::{EditField, FieldEdit, Session};
 use kpdb_core::import::model::QualName;
-use kpdb_core::merge::Resolution;
 use kpdb_core::import::plan_source;
+use kpdb_core::merge::Resolution;
 use kpdb_core::plan::{Change, Decisions, Plan};
 
 const MANIFEST: &str = r#"format_version = 1
@@ -61,7 +61,11 @@ fn re_importing_an_unchanged_source_gives_an_empty_plan() {
 fn apply(dir: &Path, plan: &Plan) -> String {
     let mut s = Session::open(dir).unwrap();
     plan.apply(&mut s).unwrap();
-    assert!(s.diagnostics().iter().all(|d| !d.is_error()), "{:?}", s.diagnostics());
+    assert!(
+        s.diagnostics().iter().all(|d| !d.is_error()),
+        "{:?}",
+        s.diagnostics()
+    );
     s.save().unwrap();
     common::read(dir, "kpdb.toml")
 }
@@ -122,7 +126,14 @@ fn project_only_data_survives_a_re_import() {
     let p = replan(&dir);
     assert!(p.conflicts.is_empty(), "{:?}", p.conflicts);
     let text = apply(&dir, &p);
-    for kept in ["display_name = \"Customer\"", "Age in years", "self reported", "My notes", "[tables.scratch]", "Scratch"] {
+    for kept in [
+        "display_name = \"Customer\"",
+        "Age in years",
+        "self reported",
+        "My notes",
+        "[tables.scratch]",
+        "Scratch",
+    ] {
         assert!(text.contains(kept), "lost `{kept}`:\n{text}");
     }
     assert_eq!(common::read(&dir, "layouts/mine.toml"), layout);
@@ -164,7 +175,10 @@ fn a_change_on_both_sides_is_a_conflict_until_resolved() {
     assert!(plan.conflicts.is_empty());
     apply(&dir, &plan);
     let s = Session::open(&dir).unwrap();
-    assert_eq!(s.project().manifest.tables["customer"].fields["age"].ty, "string");
+    assert_eq!(
+        s.project().manifest.tables["customer"].fields["age"].ty,
+        "string"
+    );
     assert!(replan(&dir).is_empty());
 }
 
@@ -215,8 +229,17 @@ fn a_renamed_table_shows_as_removed_plus_new_with_a_suggested_match() {
     let dir = imported(V1);
     set_source(&dir, RENAMED);
     let p = replan(&dir);
-    assert!(p.changes.iter().any(|c| matches!(c, Change::RemoveObject { id } if id == "customer")), "{}", p.render());
-    assert!(p.changes.iter().any(|c| matches!(c, Change::AddObject(o) if o.id == "client")));
+    assert!(
+        p.changes
+            .iter()
+            .any(|c| matches!(c, Change::RemoveObject { id } if id == "customer")),
+        "{}",
+        p.render()
+    );
+    assert!(p
+        .changes
+        .iter()
+        .any(|c| matches!(c, Change::AddObject(o) if o.id == "client")));
     assert_eq!(p.renames.len(), 1);
     assert_eq!(p.renames[0].id, "customer");
     assert_eq!(p.renames[0].to, QualName::new(Some("public"), "client"));
@@ -246,11 +269,14 @@ fn accepting_a_rename_keeps_the_id_comments_and_layout_entry() {
 
     // accepted: the Id stays, nothing is removed or added
     let mut d = Decisions::default();
-    d.renames.insert("customer".into(), QualName::new(Some("public"), "client"));
+    d.renames
+        .insert("customer".into(), QualName::new(Some("public"), "client"));
     let s = Session::open(&dir).unwrap();
     let p = kpdb_core::import::plan_source_with(&s, "main", &d).unwrap();
     assert!(
-        !p.changes.iter().any(|c| matches!(c, Change::RemoveObject { .. } | Change::AddObject(_))),
+        !p.changes
+            .iter()
+            .any(|c| matches!(c, Change::RemoveObject { .. } | Change::AddObject(_))),
         "{}",
         p.render()
     );
@@ -261,21 +287,43 @@ fn accepting_a_rename_keeps_the_id_comments_and_layout_entry() {
     assert!(!m.tables.contains_key("client"));
     let t = &m.tables["customer"];
     assert_eq!(t.db_name.as_deref(), Some("client"));
-    assert_eq!(t.source.as_ref().unwrap().db_name.as_deref(), Some("client"));
-    assert_eq!(t.fields["name"].comment.as_deref(), Some("legal name"), "{text}");
+    assert_eq!(
+        t.source.as_ref().unwrap().db_name.as_deref(),
+        Some("client")
+    );
+    assert_eq!(
+        t.fields["name"].comment.as_deref(),
+        Some("legal name"),
+        "{text}"
+    );
     assert_eq!(common::read(&dir, "layouts/mine.toml"), layout);
     // the foreign key of orders follows the Id, so it is untouched
-    assert_eq!(m.tables["orders"].foreign_keys.values().next().unwrap().references, "customer");
+    assert_eq!(
+        m.tables["orders"]
+            .foreign_keys
+            .values()
+            .next()
+            .unwrap()
+            .references,
+        "customer"
+    );
     assert!(replan(&dir).is_empty());
 }
 
 #[test]
 fn unmodelled_features_are_still_reported_on_a_re_import() {
     let dir = imported(V1);
-    set_source(&dir, &format!("{V1}\nCREATE FUNCTION f() RETURNS int AS 'select 1' LANGUAGE sql;"));
+    set_source(
+        &dir,
+        &format!("{V1}\nCREATE FUNCTION f() RETURNS int AS 'select 1' LANGUAGE sql;"),
+    );
     let p = replan(&dir);
     assert!(p.is_empty());
-    assert!(p.diagnostics.iter().any(|d| d.code == "KP1101"), "{:?}", p.diagnostics);
+    assert!(
+        p.diagnostics.iter().any(|d| d.code == "KP1101"),
+        "{:?}",
+        p.diagnostics
+    );
 }
 
 #[test]
@@ -300,15 +348,25 @@ CREATE TABLE public.orders (
     let mut s = Session::open(&dir).unwrap();
     let before = s.project().manifest.tables["customer"].fields.len();
     p.apply(&mut s).unwrap();
-    assert!(s.diagnostics().iter().all(|d| !d.is_error()), "{:?}", s.diagnostics());
+    assert!(
+        s.diagnostics().iter().all(|d| !d.is_error()),
+        "{:?}",
+        s.diagnostics()
+    );
     let f = &s.project().manifest.tables["customer"].fields;
     assert_eq!(f.len(), before + 2);
     assert_eq!(f["status"].length, Some(10));
-    assert_eq!(f["status"].default.as_ref().unwrap().value, Some(kpdb_core::model::Literal::Str("new".into())));
+    assert_eq!(
+        f["status"].default.as_ref().unwrap().value,
+        Some(kpdb_core::model::Literal::Str("new".into()))
+    );
     assert_eq!(f["qty"].precision, Some(8));
     assert!(s.undo().unwrap());
     assert_eq!(s.project().manifest.tables["customer"].fields.len(), before);
-    assert!(s.project().manifest.tables["orders"].fields.get("placed").is_none());
+    assert!(s.project().manifest.tables["orders"]
+        .fields
+        .get("placed")
+        .is_none());
     assert!(!s.is_dirty());
     p.apply(&mut s).unwrap();
     s.save().unwrap();
@@ -318,14 +376,24 @@ CREATE TABLE public.orders (
 #[test]
 fn accepting_a_rename_into_another_schema_moves_the_table_to_that_schemas_group() {
     let dir = imported(V1);
-    set_source(&dir, &RENAMED.replace("public.client", "crm.client").replace("public.orders", "public.orders"));
+    set_source(&dir, &RENAMED.replace("public.client", "crm.client"));
     let mut d = Decisions::default();
-    d.renames.insert("customer".into(), QualName::new(Some("crm"), "client"));
+    d.renames
+        .insert("customer".into(), QualName::new(Some("crm"), "client"));
     let s = Session::open(&dir).unwrap();
     let p = kpdb_core::import::plan_source_with(&s, "main", &d).unwrap();
-    assert!(p.changes.iter().any(|c| matches!(c, Change::AddGroup { id, .. } if id == "crm")), "{}", p.render());
+    assert!(
+        p.changes
+            .iter()
+            .any(|c| matches!(c, Change::AddGroup { id, .. } if id == "crm")),
+        "{}",
+        p.render()
+    );
     apply(&dir, &p);
     let s = Session::open(&dir).unwrap();
-    assert_eq!(s.project().manifest.tables["customer"].group.as_deref(), Some("crm"));
+    assert_eq!(
+        s.project().manifest.tables["customer"].group.as_deref(),
+        Some("crm")
+    );
     assert!(replan(&dir).is_empty());
 }

@@ -18,14 +18,19 @@ pub(super) fn project_refs(
 ) -> BTreeMap<QualName, (String, &'static str)> {
     let m = &project.manifest;
     let mut out = BTreeMap::new();
-    let mut add =
-        |id: &String, kind, s: &Option<model::ObjectSource>, db: &Option<String>| {
-            if let Some(s) = s.as_ref().filter(|s| s.source.as_deref() == Some(source)) {
-                if let Some(n) = s.db_name.clone().or_else(|| db.clone()) {
-                    out.insert(QualName { schema: s.schema.clone(), name: n }, (id.clone(), kind));
-                }
+    let mut add = |id: &String, kind, s: &Option<model::ObjectSource>, db: &Option<String>| {
+        if let Some(s) = s.as_ref().filter(|s| s.source.as_deref() == Some(source)) {
+            if let Some(n) = s.db_name.clone().or_else(|| db.clone()) {
+                out.insert(
+                    QualName {
+                        schema: s.schema.clone(),
+                        name: n,
+                    },
+                    (id.clone(), kind),
+                );
             }
-        };
+        }
+    };
     for (id, t) in &m.tables {
         add(id, "table", &t.source, &t.db_name);
     }
@@ -58,11 +63,13 @@ fn new_default(d: &model::Default) -> Option<NewDefault> {
     if let Some(v) = &d.value {
         Some(NewDefault::Value { value: v.clone() })
     } else if let Some(e) = &d.expression {
-        Some(NewDefault::Expression { expression: e.clone() })
+        Some(NewDefault::Expression {
+            expression: e.clone(),
+        })
     } else {
-        d.sequence
-            .as_ref()
-            .map(|s| NewDefault::Sequence { sequence: s.clone() })
+        d.sequence.as_ref().map(|s| NewDefault::Sequence {
+            sequence: s.clone(),
+        })
     }
 }
 
@@ -271,13 +278,7 @@ pub(super) fn similarity(a: &SourceObject, b: &SourceObject) -> u32 {
                 0
             }
         }
-        (x @ ObjectBody::Sequence { .. }, y @ ObjectBody::Sequence { .. }) => {
-            if x == y {
-                100
-            } else {
-                0
-            }
-        }
+        (x @ ObjectBody::Sequence { .. }, y @ ObjectBody::Sequence { .. }) if x == y => 100,
         _ => 0,
     }
 }

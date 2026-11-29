@@ -149,9 +149,14 @@ pub enum Change {
     AddObject(Box<NewObject>),
     /// Edits to an Object the Plan's Source also describes: what changed in
     /// the Source and not in the Project (see [`crate::merge`]).
-    UpdateObject { id: String, edits: Vec<Edit> },
+    UpdateObject {
+        id: String,
+        edits: Vec<Edit>,
+    },
     /// The Source no longer has the Object and the Project never changed it.
-    RemoveObject { id: String },
+    RemoveObject {
+        id: String,
+    },
     /// An accepted rename: the Object keeps its Id (and so its comments and
     /// Layout entries) and points at its new place in the Source; moved to
     /// `group` when `move_group`.
@@ -205,7 +210,11 @@ impl Change {
             },
             Change::UpdateObject { id, edits } => format!(
                 "update `{id}`: {}",
-                edits.iter().map(Edit::describe).collect::<Vec<_>>().join("; ")
+                edits
+                    .iter()
+                    .map(Edit::describe)
+                    .collect::<Vec<_>>()
+                    .join("; ")
             ),
             Change::RemoveObject { id } => format!("remove `{id}` (gone from the Source)"),
             Change::RelinkObject { id, source, .. } => format!(
@@ -275,6 +284,19 @@ pub struct Plan {
 }
 
 impl Plan {
+    /// A Plan with nothing in it.
+    pub fn empty() -> Plan {
+        Plan {
+            source: String::new(),
+            dialect: String::new(),
+            changes: Vec::new(),
+            conflicts: Vec::new(),
+            renames: Vec::new(),
+            diagnostics: Vec::new(),
+            baseline: Baseline::new("", ""),
+        }
+    }
+
     /// Whether the Plan changes nothing (conflicts and suggestions are
     /// reported but are not changes).
     pub fn is_empty(&self) -> bool {
