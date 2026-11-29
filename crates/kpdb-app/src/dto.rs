@@ -40,6 +40,7 @@ pub fn typescript_files() -> Vec<(String, String)> {
         TerminalPreset,
         DiskChange,
     ]);
+    out.extend(crate::gestures::gesture_typescript_files());
     out
 }
 
