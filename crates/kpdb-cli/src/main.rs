@@ -1,4 +1,5 @@
 mod django_cmd;
+mod import_cmd;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -71,6 +72,8 @@ enum Command {
         #[command(flatten)]
         common: Common,
     },
+    /// Import a Source (SQL DDL) as a Plan; apply it on confirmation.
+    Import(import_cmd::ImportArgs),
     /// Work with Layouts.
     Layout {
         #[command(subcommand)]
@@ -252,6 +255,7 @@ fn main() -> ExitCode {
         Command::Init(args) => lifecycle::init(args),
         Command::Schema(args) => lifecycle::schema(args),
         Command::Migrate(args) => lifecycle::migrate(args),
+        Command::Import(args) => import_cmd::run(args),
         Command::Layout { command } => layout_cmd::run(command),
         Command::Export {
             target: ExportTarget::Ef { out, common },

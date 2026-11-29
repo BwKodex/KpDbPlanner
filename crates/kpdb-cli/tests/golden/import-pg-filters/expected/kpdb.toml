@@ -1,0 +1,140 @@
+format_version = 1
+name = "Shop"
+dialects = ["postgresql"]
+
+[sources.shop]
+kind = "ddl"
+dialect = "postgresql"
+path = "db"
+include = ["public.*"]
+exclude = ["*.open_orders", "public.ticket_seq"]
+
+[groups.public]
+display_name = "public"
+
+[enums.order_status]
+group = "public"
+db_name = "order_status"
+
+[enums.order_status.source]
+source = "shop"
+dialect = "postgresql"
+schema = "public"
+db_name = "order_status"
+
+[enums.order_status.values.new]
+
+[enums.order_status.values.paid]
+
+[enums.order_status.values.shipped]
+
+[tables.customer]
+group = "public"
+db_name = "customer"
+comment = "People who buy things."
+primary_key = ["id"]
+
+[tables.customer.source]
+source = "shop"
+dialect = "postgresql"
+schema = "public"
+db_name = "customer"
+
+[tables.customer.fields.id]
+type = "integer"
+bits = 32
+identity = true
+db_name = "id"
+
+[tables.customer.fields.email]
+type = "string"
+length = 255
+db_name = "email"
+comment = "Login and contact address."
+
+[tables.customer.fields.name]
+type = "string"
+nullable = true
+db_name = "name"
+
+[tables.customer.fields.created_at]
+type = "datetime"
+timezone = true
+db_name = "created_at"
+
+[tables.customer.fields.created_at.default]
+expression = "now()"
+
+[tables.customer.unique.customer_email_key]
+fields = ["email"]
+db_name = "customer_email_key"
+
+[tables.order]
+group = "public"
+db_name = "Order"
+primary_key = ["id"]
+
+[tables.order.source]
+source = "shop"
+dialect = "postgresql"
+schema = "public"
+db_name = "Order"
+
+[tables.order.fields.id]
+type = "integer"
+bits = 64
+identity = true
+db_name = "id"
+
+[tables.order.fields.customer_id]
+type = "integer"
+bits = 32
+db_name = "customer_id"
+
+[tables.order.fields.status]
+type = "enum"
+enum = "order_status"
+db_name = "status"
+
+[tables.order.fields.status.default]
+value = "new"
+
+[tables.order.fields.ticket]
+type = "integer"
+bits = 32
+nullable = true
+db_name = "ticket"
+
+[tables.order.fields.ticket.default]
+expression = "nextval('public.ticket_seq'::regclass)"
+
+[tables.order.fields.total]
+type = "decimal"
+precision = 12
+scale = 2
+db_name = "total"
+
+[tables.order.fields.total.default]
+value = 0
+
+[tables.order.fields.meta]
+type = "json"
+nullable = true
+db_name = "meta"
+
+[tables.order.fields.meta.native]
+postgresql = "jsonb"
+
+[tables.order.indexes.order_customer_idx]
+fields = ["customer_id"]
+db_name = "order_customer_idx"
+
+[tables.order.checks.order_total_positive]
+expression = "total >= 0"
+db_name = "order_total_positive"
+
+[tables.order.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "customer"
+references_fields = ["id"]
+on_delete = "cascade"

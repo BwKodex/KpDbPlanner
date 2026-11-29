@@ -1,0 +1,10 @@
+Plan for source `shop` (postgresql): 4 changes
+  add group `public`
+  add enum `order_status` in group `public` [public.order_status]: 3 values
+  add table `customer` in group `public` [public.customer]: 4 fields, primary key (id), 1 other constraints
+  add table `order` in group `public` [public.Order]: 6 fields, primary key (id), 2 other constraints, 1 foreign keys
+Imported source `shop`: 4 changes
+  wrote kpdb.toml
+  wrote sync/shop.baseline.toml
+warning[KP1101]: CREATE EXTENSION is not imported (the model cannot express it)
+  --> db/schema.sql:50

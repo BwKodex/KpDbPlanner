@@ -2,15 +2,18 @@
 //! Depends on nothing of ours and does no network or UI work.
 
 pub mod auto_arrange;
+pub mod baseline;
 pub mod color;
 pub mod command;
 pub mod convert;
 pub mod diagnostic;
 pub mod export;
+pub mod import;
 pub mod layout;
 pub mod lifecycle;
 pub mod migrate;
 pub mod model;
+pub mod plan;
 pub mod project;
 pub mod schema;
 pub mod split;

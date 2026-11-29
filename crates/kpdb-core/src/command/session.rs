@@ -268,6 +268,7 @@ impl Session {
         let mut texts = read_files(&dir, &manifest_file).map_err(|d| vec![d])?;
         let (layouts, load_diags) = crate::layout::read_dir(&dir);
         texts.extend(layouts);
+        texts.extend(crate::baseline::read_dir(&dir).0);
         let opened = open_texts(&texts, &manifest_file);
         let Some(project) = opened.project else {
             return Err(opened.diagnostics);
@@ -456,6 +457,7 @@ impl Session {
         let mut texts = read_files(&self.dir, &self.manifest_file).map_err(|d| vec![d])?;
         let (layouts, load_diags) = crate::layout::read_dir(&self.dir);
         texts.extend(layouts);
+        texts.extend(crate::baseline::read_dir(&self.dir).0);
         let opened = open_texts(&texts, &self.manifest_file);
         let Some(project) = opened.project else {
             return Err(opened.diagnostics);
@@ -488,7 +490,9 @@ impl Session {
     /// (from the plugged-in [`IdReservations`]). Show this before a delete.
     pub fn impact(&self, id: &str) -> Vec<super::Reference> {
         let layouts = crate::layout::LayoutReservations::new(&self.texts);
-        let reservations = crate::layout::Both(&layouts, self.reservations.as_ref());
+        let baselines = crate::baseline::BaselineReservations::new(&self.texts);
+        let files = crate::layout::Both(&layouts, &baselines);
+        let reservations = crate::layout::Both(&files, self.reservations.as_ref());
         super::delete::impact(&self.project, &reservations, id)
     }
 
@@ -513,7 +517,9 @@ impl Session {
 
     fn apply_keyed(&mut self, cmd: &dyn Command, key: Option<&str>) -> Result<Applied, Rejected> {
         let layout_reservations = crate::layout::LayoutReservations::new(&self.texts);
-        let reservations = crate::layout::Both(&layout_reservations, self.reservations.as_ref());
+        let baseline_reservations = crate::baseline::BaselineReservations::new(&self.texts);
+        let file_reservations = crate::layout::Both(&layout_reservations, &baseline_reservations);
+        let reservations = crate::layout::Both(&file_reservations, self.reservations.as_ref());
         let mut tx = Tx {
             texts: &self.texts,
             docs: BTreeMap::new(),
