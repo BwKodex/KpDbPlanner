@@ -12,6 +12,7 @@ use crate::drilldown_dto::{DrillDown, ViewMode};
 use crate::dto::*;
 use crate::dto_edit::*;
 use crate::dto_external::*;
+use crate::gestures::NodeMove;
 use crate::terminal::TerminalEvent;
 use crate::watcher::WatchEvent;
 use crate::AppCore;
@@ -241,6 +242,72 @@ fn impact(core: State<AppCore>, id: String) -> Reply<Impact> {
     core.impact(&id)
 }
 
+// ---- canvas editing gestures (#35) ------------------------------------------
+
+#[tauri::command(async)]
+fn move_nodes(
+    app: AppHandle,
+    core: State<AppCore>,
+    moves: Vec<NodeMove>,
+    drag: bool,
+) -> Reply<ChangeEvent> {
+    broadcast(&app, core.move_nodes(&moves, drag))
+}
+
+#[tauri::command(async)]
+fn drop_into_group(
+    app: AppHandle,
+    core: State<AppCore>,
+    moves: Vec<NodeMove>,
+    to: Option<String>,
+) -> Reply<ChangeEvent> {
+    broadcast(&app, core.drop_into_group(&moves, to.as_deref()))
+}
+
+#[tauri::command(async)]
+fn add_table_at(
+    app: AppHandle,
+    core: State<AppCore>,
+    group: Option<String>,
+    x: f64,
+    y: f64,
+) -> Reply<ChangeEvent> {
+    broadcast(
+        &app,
+        core.add_table_at(group.as_deref(), x.round() as i64, y.round() as i64),
+    )
+}
+
+#[tauri::command(async)]
+fn add_group_at(
+    app: AppHandle,
+    core: State<AppCore>,
+    id: String,
+    parent: Option<String>,
+    x: f64,
+    y: f64,
+) -> Reply<ChangeEvent> {
+    broadcast(
+        &app,
+        core.add_group_at(&id, parent.as_deref(), x.round() as i64, y.round() as i64),
+    )
+}
+
+#[tauri::command(async)]
+fn set_collapsed_many(
+    app: AppHandle,
+    core: State<AppCore>,
+    ids: Vec<String>,
+    collapsed: bool,
+) -> Reply<ChangeEvent> {
+    broadcast(&app, core.set_collapsed_many(&ids, collapsed))
+}
+
+#[tauri::command(async)]
+fn impact_many(core: State<AppCore>, ids: Vec<String>) -> Reply<Impact> {
+    core.impact_many(&ids)
+}
+
 #[tauri::command(async)]
 fn changed_on_disk(core: State<AppCore>) -> Reply<Vec<String>> {
     core.changed_on_disk()
@@ -384,6 +451,12 @@ pub fn run() {
             edit,
             inspector,
             impact,
+            move_nodes,
+            drop_into_group,
+            add_table_at,
+            add_group_at,
+            set_collapsed_many,
+            impact_many,
             changed_on_disk,
             save_overwriting,
             get_setting,

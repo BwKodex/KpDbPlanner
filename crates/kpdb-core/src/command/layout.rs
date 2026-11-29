@@ -126,7 +126,7 @@ pub(super) fn entry_mut<'d>(
 }
 
 /// Write a position (snapped to the grid) and the parent it is relative to.
-fn write_position(t: &mut Table, parent: Option<&str>, x: i64, y: i64) {
+pub(super) fn write_position(t: &mut Table, parent: Option<&str>, x: i64, y: i64) {
     set_value(t, "parent", Value::from(parent.unwrap_or("")));
     set_value(t, "x", Value::from(layout::snap(x)));
     set_value(t, "y", Value::from(layout::snap(y)));

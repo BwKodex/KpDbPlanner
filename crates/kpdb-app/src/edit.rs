@@ -10,7 +10,9 @@ use kpdb_core::command::{
     EditField, EditForeignKey, EditGroup, EditObject, FieldEdit, GroupContents, GroupEdit,
     MoveObject, ObjectAttr, ReferenceKind, SetEnumValue, SetPrimaryKey,
 };
-use kpdb_core::command::{Command, Session};
+use kpdb_core::command::{
+    BulkDeleteObjects, BulkEditFields, BulkEditObjects, BulkMoveObjects, Command, Session,
+};
 use kpdb_core::model::{Literal, ObjectKind};
 use kpdb_core::view::Shown;
 
@@ -332,6 +334,22 @@ fn command(req: EditRequest) -> Result<Box<dyn Command>, CommandError> {
                 GroupContents::MoveToParent
             },
         }),
+        R::BulkEditObjects { ids, attrs } => Box::new(BulkEditObjects {
+            ids,
+            attrs: object_attrs(&attrs)?,
+        }),
+        R::BulkEditFields { targets, attrs } => Box::new(BulkEditFields {
+            targets: targets.into_iter().map(|t| (t.table, t.field)).collect(),
+            edits: field_edits(&attrs)?,
+        }),
+        R::BulkMoveObjects { ids, to } => Box::new(BulkMoveObjects { ids, to }),
+        R::BulkDeleteObjects {
+            ids,
+            remove_references,
+        } => Box::new(BulkDeleteObjects {
+            ids,
+            remove_references,
+        }),
     })
 }
 
@@ -570,7 +588,7 @@ fn inspector(s: &Session, id: &str) -> Option<Inspector> {
     })
 }
 
-fn reference_kind(k: ReferenceKind) -> &'static str {
+pub(crate) fn reference_kind(k: ReferenceKind) -> &'static str {
     match k {
         ReferenceKind::ForeignKey => "foreign_key",
         ReferenceKind::ViewDependency => "view_dependency",

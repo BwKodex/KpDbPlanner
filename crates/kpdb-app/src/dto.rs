@@ -48,6 +48,7 @@ pub fn typescript_files() -> Vec<(String, String)> {
         crate::arrange_ui::ArrangeProgress,
         crate::arrange_ui::ArrangeOutcome,
     ]);
+    out.extend(crate::gestures::gesture_typescript_files());
     out
 }
 

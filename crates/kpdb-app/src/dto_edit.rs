@@ -18,6 +18,7 @@ pub fn edit_typescript_files() -> Vec<(String, String)> {
     }
     files![
         Attr,
+        FieldTarget,
         EditRequest,
         AttrValue,
         FieldInspector,
@@ -176,6 +177,35 @@ pub enum EditRequest {
         delete_contents: bool,
         remove_references: bool,
     },
+    /// The same Object attributes on many Objects (`Attr` keys of an
+    /// Object), one undo step, all or nothing.
+    BulkEditObjects {
+        ids: Vec<String>,
+        attrs: Vec<Attr>,
+    },
+    /// The same Field attributes on many Fields (`Attr` keys of a Field).
+    BulkEditFields {
+        targets: Vec<FieldTarget>,
+        attrs: Vec<Attr>,
+    },
+    /// Move many Objects into one Group (`null`: the root).
+    BulkMoveObjects {
+        ids: Vec<String>,
+        to: Option<String>,
+    },
+    /// Delete many Objects; references among them do not count. Show
+    /// `impact_many` first.
+    BulkDeleteObjects {
+        ids: Vec<String>,
+        remove_references: bool,
+    },
+}
+
+/// A Field named by its Table.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct FieldTarget {
+    pub table: String,
+    pub field: String,
 }
 
 /// A kind-specific attribute of an Object, ready for a form input.

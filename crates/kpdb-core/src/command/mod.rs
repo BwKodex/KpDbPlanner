@@ -9,6 +9,7 @@
 //! ([`Session::save`]).
 
 mod arrange;
+mod batch;
 mod bulk;
 mod chunks;
 mod color;
@@ -26,6 +27,7 @@ mod table;
 mod tree;
 
 pub use arrange::{ArrangeLayout, ArrangedEntry};
+pub use batch::{AddPlaced, Batch};
 pub use bulk::{BulkEditFields, BulkEditObjects};
 pub use color::{SetGroupColor, SetLayoutColor};
 pub use constraint::{
