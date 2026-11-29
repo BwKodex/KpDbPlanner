@@ -249,6 +249,13 @@ fn config_file(cx: &Cx, id: &str, t: &Table) -> GeneratedFile {
     if let Some(c) = nonblank(&t.comment) {
         table_body.push(format!("t.HasComment({});", cs_string(c.trim_end())));
     }
+    for (cid, c) in &t.checks {
+        table_body.push(format!(
+            "t.HasCheckConstraint({}, {});",
+            cs_string(c.db_name.as_deref().unwrap_or(cid)),
+            cs_string(&c.expression)
+        ));
+    }
     if table_body.is_empty() {
         s.push_str(&format!("        builder.ToTable({});\n", cs_string(table)));
     } else {
@@ -302,6 +309,22 @@ fn config_file(cx: &Cx, id: &str, t: &Table) -> GeneratedFile {
             "            {};\n",
             chain.join("\n            ")
         ));
+    }
+    let uniques = t
+        .unique
+        .iter()
+        .map(|(uid, u)| (uid, &u.fields, &u.db_name, true));
+    let indexes = t
+        .indexes
+        .iter()
+        .map(|(iid, i)| (iid, &i.fields, &i.db_name, i.unique));
+    for (iid, fields, db_name, unique) in uniques.chain(indexes) {
+        s.push_str(&format!(
+            "\n        builder.HasIndex({}, {})",
+            key_lambda("e", fields),
+            cs_string(db_name.as_deref().unwrap_or(iid))
+        ));
+        s.push_str(if unique { "\n            .IsUnique();\n" } else { ";\n" });
     }
     s.push_str("\n        ConfigureExtra(builder);\n    }\n\n");
     s.push_str(&format!(
