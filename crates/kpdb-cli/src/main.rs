@@ -98,6 +98,8 @@ enum Command {
 enum SyncTarget {
     /// Sync with the models of a Django project.
     Django(sync_cmd::SyncArgs),
+    /// Sync with the EF Core entities of a .NET project.
+    Ef(sync_cmd::SyncArgs),
 }
 
 #[derive(Subcommand)]
@@ -273,7 +275,10 @@ fn main() -> ExitCode {
         Command::Layout { command } => layout_cmd::run(command),
         Command::Sync {
             target: SyncTarget::Django(args),
-        } => sync_cmd::run(args),
+        } => sync_cmd::run_django(args),
+        Command::Sync {
+            target: SyncTarget::Ef(args),
+        } => sync_cmd::run_ef(args),
         Command::Export {
             target: ExportTarget::Ef { out, common },
         } => export_ef(&out, &common),

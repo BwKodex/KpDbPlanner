@@ -3,7 +3,7 @@
 //! (see `tests/generated_types.rs`). Numbers are `f64`/`u32` so they become
 //! TypeScript `number`, not `bigint`.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// `(file name, TypeScript source)` for every payload type, one file each.
@@ -17,7 +17,8 @@ pub fn typescript_files() -> Vec<(String, String)> {
             )),*]
         };
     }
-    files![
+    let mut out = crate::dto_edit::edit_typescript_files();
+    out.extend(files![
         ThemeName,
         GroupNode,
         ObjectHeader,
@@ -33,7 +34,13 @@ pub fn typescript_files() -> Vec<(String, String)> {
         crate::canvas_dto::HiddenItem,
         crate::canvas_dto::SceneLink,
         crate::canvas_dto::TableFields,
-    ]
+        TerminalInfo,
+        TerminalOutput,
+        TerminalExit,
+        TerminalPreset,
+        DiskChange,
+    ]);
+    out
 }
 
 /// Which palette the canvas colours are computed for.
@@ -187,4 +194,51 @@ pub struct ChangeEvent {
 #[derive(Debug, Clone, Serialize, TS)]
 pub struct CommandError {
     pub diagnostics: Vec<DiagnosticDto>,
+}
+
+/// A terminal tab that was started.
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct TerminalInfo {
+    pub id: u32,
+    /// The program that runs in it.
+    pub shell: String,
+    /// Its working directory: the Project root.
+    pub cwd: String,
+}
+
+/// Event `terminal-output`: text a terminal printed.
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct TerminalOutput {
+    pub id: u32,
+    pub data: String,
+}
+
+/// Event `terminal-exit`: the shell of a terminal ended.
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct TerminalExit {
+    pub id: u32,
+    pub code: Option<u32>,
+}
+
+/// A named command the user runs in a terminal tab. Saved in app settings,
+/// never in the Project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct TerminalPreset {
+    pub name: String,
+    pub command: String,
+}
+
+/// Event `files-changed` (and the result of the disk-change handler): the
+/// Project's files changed on disk outside the app.
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct DiskChange {
+    /// Files whose content on disk differs from what the app loaded.
+    /// Empty: nothing relevant changed (our own save, an unrelated file).
+    pub files: Vec<String>,
+    /// The Project was re-read (it had no unsaved edits). When false and
+    /// `files` is not empty, the user has unsaved edits and the disk
+    /// version was not loaded.
+    pub reloaded: bool,
+    /// The `project-changed` payload for the reload, if one happened.
+    pub event: Option<ChangeEvent>,
 }

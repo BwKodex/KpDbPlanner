@@ -139,6 +139,16 @@ export class CanvasView {
     this.redraw();
   }
 
+  /** Centre the view on a node (when the problems panel navigates to it). */
+  reveal(id: string) {
+    const n = this.deps.scene()?.nodes.find((x) => x.id === id);
+    if (!n) return;
+    const { w, h } = this.size();
+    const v = this.viewport;
+    this.viewport = { ...v, tx: w / 2 - (n.x + n.w / 2) * v.scale, ty: h / 2 - (n.y + n.h / 2) * v.scale };
+    this.redraw();
+  }
+
   setSelected(id: string | null) {
     this.selectedId = id;
     this.redraw();

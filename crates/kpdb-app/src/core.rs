@@ -23,6 +23,8 @@ pub const SAVE_CONFLICT: &str = "KP1502";
 pub struct AppCore {
     session: Mutex<Option<Session>>,
     revision: AtomicU32,
+    /// Terminal tabs, app settings and the file watcher: see `app_terminal.rs`.
+    pub(crate) extras: crate::app_terminal::Extras,
 }
 
 impl Default for AppCore {
@@ -31,7 +33,7 @@ impl Default for AppCore {
     }
 }
 
-fn error(code: &str, message: &str) -> CommandError {
+pub(crate) fn error(code: &str, message: &str) -> CommandError {
     CommandError {
         diagnostics: vec![DiagnosticDto {
             severity: "error".into(),
@@ -44,7 +46,20 @@ fn error(code: &str, message: &str) -> CommandError {
     }
 }
 
-fn dto(d: &Diagnostic) -> DiagnosticDto {
+/// A refused save as a command error: `KP1502` when files changed on disk.
+pub(crate) fn save_error(e: SaveError) -> CommandError {
+    match e {
+        SaveError::ChangedOnDisk(files) => error(
+            SAVE_CONFLICT,
+            &format!("changed on disk since it was loaded: {}", files.join(", ")),
+        ),
+        SaveError::Io(d) => CommandError {
+            diagnostics: vec![dto(&d)],
+        },
+    }
+}
+
+pub(crate) fn dto(d: &Diagnostic) -> DiagnosticDto {
     DiagnosticDto {
         severity: d.severity.as_str().into(),
         code: d.code.into(),
@@ -55,7 +70,7 @@ fn dto(d: &Diagnostic) -> DiagnosticDto {
     }
 }
 
-fn status(s: &Session) -> Status {
+pub(crate) fn status(s: &Session) -> Status {
     let errors = s.diagnostics().iter().filter(|d| d.is_error()).count();
     Status {
         dirty: s.is_dirty(),
@@ -262,9 +277,15 @@ impl AppCore {
     }
 
     pub fn new() -> AppCore {
+        Self::with_settings(crate::settings::Settings::open_default())
+    }
+
+    /// An AppCore whose app settings live in `settings` (tests use a temp file).
+    pub fn with_settings(settings: crate::settings::Settings) -> AppCore {
         AppCore {
             session: Mutex::new(None),
             revision: AtomicU32::new(0),
+            extras: crate::app_terminal::Extras::new(settings),
         }
     }
 
@@ -376,15 +397,7 @@ impl AppCore {
     /// was loaded.
     pub fn save(&self) -> Result<ChangeEvent, CommandError> {
         self.with(|s| {
-            s.save().map_err(|e| match e {
-                SaveError::ChangedOnDisk(files) => error(
-                    SAVE_CONFLICT,
-                    &format!("changed on disk since it was loaded: {}", files.join(", ")),
-                ),
-                SaveError::Io(d) => CommandError {
-                    diagnostics: vec![dto(&d)],
-                },
-            })?;
+            s.save().map_err(save_error)?;
             Ok(self.event(s, Vec::new(), false))
         })?
     }
