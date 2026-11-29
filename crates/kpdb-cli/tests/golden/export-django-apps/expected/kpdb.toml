@@ -1,0 +1,64 @@
+format_version = 1
+name = "apps"
+
+[targets.django]
+framework_version = "5.2"
+default_app = "core"
+
+[targets.django.apps]
+billing = "billing_app"
+sales = "sales"
+
+[groups.billing]
+
+[groups.billing.groups.invoicing]
+
+[groups.sales]
+
+[groups.misc]
+
+[tables.invoice]
+group = "invoicing"
+primary_key = ["id"]
+
+[tables.invoice.fields.id]
+type = "integer"
+identity = true
+
+[tables.invoice.fields.order_id]
+type = "integer"
+
+[tables.invoice.foreign_keys.fk_order]
+fields = ["order_id"]
+references = "order"
+
+[tables.order]
+group = "sales"
+primary_key = ["id"]
+
+[tables.order.fields.id]
+type = "integer"
+identity = true
+
+[tables.order.fields.invoice_id]
+type = "integer"
+nullable = true
+
+[tables.order.foreign_keys.fk_invoice]
+fields = ["invoice_id"]
+references = "invoice"
+
+[tables.tag]
+group = "misc"
+primary_key = ["id"]
+
+[tables.tag.fields.id]
+type = "integer"
+identity = true
+
+[tables.loose]
+primary_key = ["id"]
+
+[tables.loose.fields.id]
+type = "integer"
+identity = true

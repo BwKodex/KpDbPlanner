@@ -1,0 +1,26 @@
+format_version = 1
+name = "objects"
+
+[tables.invoice]
+primary_key = ["id"]
+
+[tables.invoice.fields.id]
+type = "integer"
+identity = true
+
+[views.open_invoice]
+db_name = "v_open_invoice"
+depends_on = ["invoice"]
+definition = "select * from invoice"
+
+[procedures.close_month]
+definition = "call close_month()"
+
+[triggers.invoice_audit]
+table = "invoice"
+timing = "after"
+events = ["insert"]
+definition = "insert into audit values (new.id)"
+
+[sequences.invoice_no]
+start = 100

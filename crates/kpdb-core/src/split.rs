@@ -297,6 +297,7 @@ impl Loader<'_> {
                 generator: None,
                 name: None,
                 dialects: Vec::new(),
+                default_layout: None,
                 groups: IndexMap::new(),
                 tables: gf.tables,
                 views: gf.views,
@@ -304,6 +305,7 @@ impl Loader<'_> {
                 triggers: gf.triggers,
                 sequences: gf.sequences,
                 enums: gf.enums,
+                targets: Default::default(),
                 extra: IndexMap::new(),
             };
             self.check_membership(&mut own, idx, Some(&name));

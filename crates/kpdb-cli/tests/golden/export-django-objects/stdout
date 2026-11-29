@@ -1,0 +1,10 @@
+Exported Django models to out
+  wrote out/core/models.py
+warning[KP0737]: view `open_invoice` has no column list in the Project; its unmanaged model has no fields, so Django will assume an `id` column
+  --> kpdb.toml (open_invoice)
+warning[KP0731]: procedure `close_month` is not supported by Django and was not exported
+  --> kpdb.toml (close_month)
+warning[KP0731]: trigger `invoice_audit` is not supported by Django and was not exported
+  --> kpdb.toml (invoice_audit)
+warning[KP0731]: sequence `invoice_no` is not supported by Django and was not exported
+  --> kpdb.toml (invoice_no)

@@ -8,6 +8,7 @@ use toml_edit::{value, DocumentMut, Table, Value};
 use super::delete::delete_objects;
 use super::edit::{diag, insert_table, table_at_mut, unsupported};
 use super::field::set_or_remove;
+use super::layout::rebase_layouts;
 use super::move_object::move_object;
 use super::tree::{put_tree, take_tree};
 use super::{codes, Command, Tx};
@@ -259,6 +260,8 @@ impl Command for DeleteGroup {
                             &[&to_parent],
                         )?;
                     }
+                    let active = tx.active_layout().map(String::from);
+                    rebase_layouts(tx, child, parent_id.as_deref(), active.as_deref())?;
                     changed.push(child.clone());
                 }
             }

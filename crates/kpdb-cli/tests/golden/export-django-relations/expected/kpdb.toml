@@ -1,0 +1,78 @@
+format_version = 1
+name = "relations"
+
+[tables.customer]
+primary_key = ["id"]
+
+[tables.customer.fields.id]
+type = "integer"
+identity = true
+
+[tables.customer.fields.code]
+type = "string"
+length = 10
+
+[tables.customer.unique.uq_code]
+fields = ["code"]
+
+[tables.invoice]
+primary_key = ["id"]
+
+[tables.invoice.fields.id]
+type = "integer"
+identity = true
+
+[tables.invoice.fields.customer_id]
+type = "integer"
+
+[tables.invoice.fields.billing_contact]
+type = "integer"
+nullable = true
+
+[tables.invoice.fields.ref_code]
+type = "string"
+length = 10
+
+[tables.invoice.foreign_keys.fk_customer]
+fields = ["customer_id"]
+references = "customer"
+on_delete = "cascade"
+on_update = "cascade"
+
+[tables.invoice.foreign_keys.fk_billing]
+fields = ["billing_contact"]
+references = "customer"
+on_delete = "set_null"
+
+[tables.invoice.foreign_keys.fk_ref]
+fields = ["ref_code"]
+references = "customer"
+references_fields = ["code"]
+on_delete = "restrict"
+
+[tables.pair]
+primary_key = ["a", "b"]
+
+[tables.pair.fields.a]
+type = "integer"
+
+[tables.pair.fields.b]
+type = "integer"
+
+[tables.pair_ref]
+primary_key = ["id"]
+
+[tables.pair_ref.fields.id]
+type = "integer"
+identity = true
+
+[tables.pair_ref.fields.x]
+type = "integer"
+
+[tables.pair_ref.fields.y]
+type = "integer"
+
+[tables.pair_ref.foreign_keys.fk_pair]
+fields = ["x", "y"]
+references = "pair"
+references_fields = ["a", "b"]

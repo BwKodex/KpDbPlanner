@@ -90,6 +90,10 @@ pub(crate) fn validate(m: &Manifest, loc: &Locator) -> Vec<Diagnostic> {
         out: Vec::new(),
     };
     cx.unknown_keys(&m.extra, &[], "");
+    cx.unknown_keys(&m.targets.extra, &["targets"], "");
+    if let Some(d) = &m.targets.django {
+        cx.unknown_keys(&d.extra, &["targets", "django"], "");
+    }
     for d in &m.dialects {
         if DIALECTS.contains(&d.as_str()) {
             cx.dialects.push(d);

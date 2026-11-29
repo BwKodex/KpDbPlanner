@@ -1,0 +1,9 @@
+format_version = 1
+
+[targets.django]
+framework_version = "5.2"
+framework-version = "5.1"
+x-note = "ignored"
+
+[targets.flask]
+foo = 1

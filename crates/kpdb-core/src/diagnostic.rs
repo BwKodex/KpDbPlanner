@@ -63,6 +63,16 @@ pub mod code {
     pub const FK_TYPE_MISMATCH: &str = "KP0400";
     pub const UNKNOWN_ID: &str = "KP0200";
     pub const UNKNOWN_KEY: &str = "KP0900";
+    /// Django export (KP0730-KP0759).
+    pub const DJANGO_RENAMED: &str = "KP0730";
+    pub const DJANGO_UNSUPPORTED_OBJECT: &str = "KP0731";
+    pub const DJANGO_VERSION_LIMIT: &str = "KP0732";
+    pub const DJANGO_BAD_VERSION: &str = "KP0738";
+    pub const DJANGO_UNKNOWN_APP_GROUP: &str = "KP0739";
+    pub const DJANGO_NO_PRIMARY_KEY: &str = "KP0733";
+    pub const DJANGO_VIEW_NO_COLUMNS: &str = "KP0737";
+    pub const DJANGO_UNSUPPORTED_KEY: &str = "KP0734";
+    pub const DJANGO_UNSUPPORTED_FK: &str = "KP0735";
     /// Export could not write its output (KP0700-KP0729: json-schema export).
     pub const EXPORT_IO: &str = "KP0700";
 }

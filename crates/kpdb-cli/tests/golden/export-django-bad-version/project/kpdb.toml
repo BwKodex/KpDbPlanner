@@ -1,0 +1,4 @@
+format_version = 1
+
+[targets.django]
+framework_version = "3.0"

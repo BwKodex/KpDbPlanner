@@ -1,0 +1,10 @@
+Exported Django models to out
+  wrote out/core/models.py
+warning[KP0732]: framework_version 4.1 predates Django 4.2: comments on 1 field(s) are not exported (note.body)
+  --> kpdb.toml
+warning[KP0732]: framework_version 4.1 predates Django 4.2: db_table_comment is omitted for 1 table(s); the comment stays in the docstring (note)
+  --> kpdb.toml
+warning[KP0732]: framework_version 4.1 predates Django 5.0: db_default is omitted for 1 field(s) (note.created)
+  --> kpdb.toml
+warning[KP0732]: framework_version 4.1 predates Django 5.2: the composite primary key of 1 table(s) is exported as a unique constraint, and Django will assume an `id` column (pair)
+  --> kpdb.toml

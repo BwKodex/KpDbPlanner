@@ -1,0 +1,11 @@
+Exported EF Core model to ef: 10 files written, 0 unchanged
+warning[KP0762]: foreign key `invoice.fk_customer`: on_delete `set_default` has no EF Core equivalent and was omitted
+  --> kpdb.toml (invoice.fk_customer)
+warning[KP0762]: foreign key `invoice.fk_customer`: on_update `cascade` cannot be expressed in EF Core and was omitted
+  --> kpdb.toml (invoice.fk_customer)
+warning[KP0763]: table `log_entry` has no primary key and is mapped as a keyless entity (read-only in EF Core)
+  --> kpdb.toml (log_entry)
+warning[KP0761]: view `open_invoice` is mapped as a keyless entity without properties; declare its columns in a separate partial class file
+  --> kpdb.toml (open_invoice)
+warning[KP0760]: stored procedure `close_month` has no EF Core equivalent and was not exported
+  --> kpdb.toml (close_month)

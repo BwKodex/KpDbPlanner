@@ -1,6 +1,7 @@
 //! Moving Objects between Groups.
 
 use super::edit::{set_value, table_at_mut, unsupported};
+use super::layout::rebase_layouts;
 use super::object::{locate, no_object};
 use super::tree::{put_tree, take_tree};
 use super::{Command, Tx};
@@ -23,6 +24,8 @@ pub(super) fn move_object(tx: &mut Tx<'_>, id: &str, to: Option<&str>) -> Result
         return Ok(());
     }
     let section = kind.section();
+    let active = tx.active_layout().map(String::from);
+    rebase_layouts(tx, id, to, active.as_deref())?;
     if tx.is_split() {
         let src = tx.group_file(from.as_deref())?;
         let tree = take_tree(tx.doc_mut(&src)?, &[section], id)?;

@@ -15,6 +15,7 @@ mod edit;
 mod field;
 mod foreign_key;
 mod group;
+mod layout;
 mod move_object;
 mod object;
 mod session;
@@ -29,6 +30,9 @@ pub use delete::{BulkDeleteObjects, DeleteObject, Reference, ReferenceKind};
 pub use field::{AddField, DeleteField, EditField, FieldEdit};
 pub use foreign_key::{AddForeignKey, EditForeignKey};
 pub use group::{AddGroup, DeleteGroup, EditGroup, GroupContents, GroupEdit};
+pub use layout::{
+    rebase_layouts, MoveIntoGroup, MoveNode, SetCollapsed, SetDefaultLayout, SetHidden,
+};
 pub use move_object::{BulkMoveObjects, MoveObject};
 pub use object::{AddObject, DeleteEnumValue, EditObject, ObjectAttr, SetEnumValue};
 pub use session::{

@@ -1,3 +1,5 @@
+mod django_cmd;
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -77,6 +79,22 @@ enum Command {
 
 #[derive(Subcommand)]
 enum ExportTarget {
+    /// Generate EF Core entities, configuration and a DbContext.
+    Ef {
+        /// Output folder, relative to the current directory.
+        #[arg(long, default_value = "ef")]
+        out: PathBuf,
+        #[command(flatten)]
+        common: Common,
+    },
+    /// Generate Django models (one `models.py` per app).
+    Django {
+        /// Folder to write `<app>/models.py` files into.
+        #[arg(long, default_value = "export/django")]
+        out: PathBuf,
+        #[command(flatten)]
+        common: Common,
+    },
     /// Write draft 2020-12 JSON Schema (one file, or one per Group when split).
     Jsonschema {
         /// Folder to write into.
@@ -229,6 +247,12 @@ fn main() -> ExitCode {
         Command::Schema(args) => lifecycle::schema(args),
         Command::Migrate(args) => lifecycle::migrate(args),
         Command::Export {
+            target: ExportTarget::Ef { out, common },
+        } => export_ef(&out, &common),
+        Command::Export {
+            target: ExportTarget::Django { out, common },
+        } => django_cmd::run(&out, &common),
+        Command::Export {
             target: ExportTarget::Jsonschema { out, common },
         } => export_jsonschema(&out, &common),
         Command::Show { id, common } => {
@@ -288,6 +312,66 @@ fn write_export(
         ));
     }
     Ok(shown)
+}
+
+#[derive(Serialize)]
+struct EfExportOk<'a> {
+    ok: bool,
+    out: String,
+    written: &'a [String],
+    unchanged: usize,
+    report: &'a [Diagnostic],
+}
+
+fn export_ef(out: &std::path::Path, common: &Common) -> ExitCode {
+    let Some((project, _warnings)) = open_clean(common) else {
+        return exit(EXIT_ERRORS);
+    };
+    let output = kpdb_core::export::ef::generate(&project);
+    let (mut written, mut unchanged) = (Vec::new(), 0);
+    for f in &output.files {
+        let path = out.join(&f.path);
+        if std::fs::read_to_string(&path).is_ok_and(|old| old == f.content) {
+            unchanged += 1;
+            continue;
+        }
+        let result = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&path, &f.content));
+        if let Err(e) = result {
+            let d = Diagnostic {
+                severity: Severity::Error,
+                code: code::EXPORT_IO,
+                message: format!("cannot write {}: {e}", path.display()),
+                file: None,
+                line: None,
+                id_path: None,
+            };
+            print_diagnostics(&[d], common.json, false);
+            return exit(EXIT_ERRORS);
+        }
+        written.push(f.path.clone());
+    }
+    if common.json {
+        print_json(EfExportOk {
+            ok: true,
+            out: out.display().to_string(),
+            written: &written,
+            unchanged,
+            report: &output.report,
+        });
+    } else {
+        println!(
+            "Exported EF Core model to {}: {} files written, {unchanged} unchanged",
+            out.display(),
+            written.len()
+        );
+        for d in &output.report {
+            print!("{}", d.render());
+        }
+    }
+    exit(EXIT_OK)
 }
 
 fn export_jsonschema(out: &std::path::Path, common: &Common) -> ExitCode {
