@@ -24,7 +24,7 @@ function fakeApi() {
     async scene(theme: ThemeName) {
       calls.push(`scene ${theme}`);
       sceneNo += 1;
-      return { layout: `#${sceneNo}`, nodes: [], label_color: "#000000" } as Scene;
+      return { layout: `#${sceneNo}`, nodes: [], label_color: "#000000", hidden: [], links: [] } as Scene;
     },
     async objectDetails(id) {
       calls.push(`details ${id}`);
