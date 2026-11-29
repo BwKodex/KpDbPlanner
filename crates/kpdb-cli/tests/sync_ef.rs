@@ -336,6 +336,67 @@ fn a_table_deleted_in_the_project_has_its_files_removed_with_allow_delete() {
     assert!(!read(&dir, "Customer.g.cs").contains("Invoice"));
 }
 
+#[test]
+fn unmapped_constructs_are_reported_and_their_objects_never_altered_or_removed() {
+    let dir = synced();
+    edit_code(
+        &dir,
+        "InvoiceConfiguration.g.cs",
+        "        ConfigureExtra(builder);",
+        "        builder.HasDiscriminator<string>(\"Kind\");\n\n        ConfigureExtra(builder);",
+    );
+    let invoice = (read(&dir, "Invoice.g.cs"), read(&dir, "InvoiceConfiguration.g.cs"));
+    // another change goes through meanwhile, even with deletions allowed
+    edit_project(&dir, "length = 40", "length = 50");
+    let (out, err, status) = sync(&dir, &["--yes", "--allow-delete"]);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(out.contains("KP1410"), "inheritance is reported: {out}");
+    assert!(out.contains("KP1467"), "the Object is kept: {out}");
+    assert!(read(&dir, "CustomerConfiguration.g.cs").contains("HasMaxLength(50)"));
+    assert_eq!(
+        (read(&dir, "Invoice.g.cs"), read(&dir, "InvoiceConfiguration.g.cs")),
+        invoice,
+        "unmapped files are never rewritten"
+    );
+    assert!(manifest(&dir).contains("[tables.invoice]"), "never removed");
+    // the Baseline still knows it, so it keeps being left alone
+    let baseline = fs::read_to_string(dir.join("sync/ef.sync.toml")).unwrap();
+    assert!(baseline.contains("invoice"), "{baseline}");
+}
+
+#[test]
+fn a_failed_apply_leaves_files_and_baseline_unchanged() {
+    let dir = synced();
+    let baseline = fs::read_to_string(dir.join("sync/ef.sync.toml")).unwrap();
+    // a Project change for the code, and a new Table in a Group whose folder
+    // cannot be created (a file is in the way)
+    let m = manifest(&dir).replace("length = 40", "length = 50")
+        + "\n[groups.extra]\n\n[tables.tag]\ngroup = \"extra\"\nprimary_key = [\"id\"]\n\n[tables.tag.fields.id]\ntype = \"integer\"\nidentity = true\n";
+    fs::write(dir.join("kpdb.toml"), &m).unwrap();
+    fs::write(dir.join("ef/Extra"), "i am a file").unwrap();
+    let before = (
+        read(&dir, "CustomerConfiguration.g.cs"),
+        read(&dir, "ShopDbContext.g.cs"),
+        manifest(&dir),
+    );
+    let (out, err, status) = sync(&dir, &["--yes"]);
+    assert_eq!(status, 1, "{out}{err}");
+    assert!(out.contains("KP1470"), "{out}{err}");
+    assert_eq!(
+        (
+            read(&dir, "CustomerConfiguration.g.cs"),
+            read(&dir, "ShopDbContext.g.cs"),
+            manifest(&dir)
+        ),
+        before
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("sync/ef.sync.toml")).unwrap(),
+        baseline
+    );
+    assert_eq!(read(&dir, "Extra"), "i am a file");
+}
+
 const HAND_WRITTEN: &str = "namespace Shop;\n\npublic partial class Customer\n{\n    // hand-written, not for kpdb\n    public string Label => Name + \" <\" + Email + \">\";\n}\n";
 
 #[test]
