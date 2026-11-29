@@ -19,14 +19,22 @@ import {
 /** More pages than this earns a warning. */
 export const WARN_PAGES = 50;
 
-export type PrintTheme = "light" | "dark";
+import type { ThemeName } from "../generated/ThemeName";
+
+/** `greyscale` is the light page with every colour turned to grey, for a black-and-white printer. */
+export type PrintTheme = "light" | "greyscale" | "dark";
+
+/** The canvas theme whose scene a print theme is drawn from (the core mixes node colours per theme). */
+export function sceneTheme(theme: PrintTheme): ThemeName {
+  return theme === "dark" ? "dark" : "light";
+}
 
 export interface PrintOptions {
   paper: Paper;
   orientation: Orientation;
   /** Paper px per world unit. */
   scale: number;
-  /** `light` is the print default; `dark` prints what the screen shows. */
+  /** `light` is the print default; `greyscale` is for black-and-white printers; `dark` prints what the screen shows. */
   theme: PrintTheme;
   overlap?: number;
 }

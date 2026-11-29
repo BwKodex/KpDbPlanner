@@ -9,7 +9,7 @@ import type { ProjectSummary } from "../generated/ProjectSummary";
 import type { Scene } from "../generated/Scene";
 import type { ThemeName } from "../generated/ThemeName";
 import { renderPages, type FieldSource, type PrintPage } from "./pages";
-import { planPrint, type PrintOptions, type PrintPlan, type PrintTheme } from "./plan";
+import { planPrint, sceneTheme, type PrintOptions, type PrintPlan, type PrintTheme } from "./plan";
 import { scopeScene, type PrintScope } from "./scope";
 import { PRINT_CSS, pageSizeRule } from "./style";
 import { suggestedScale, type Orientation, type Paper, type PrintDetail } from "./tiling";
@@ -73,7 +73,7 @@ export function initPrint(deps: PrintDeps): { open(): void } {
     [["fields", "Tables with Fields"], ["boxes", "Overview: Groups and Table boxes"]],
     state.detail,
   );
-  const themeSel = select([["light", "Light (paper-friendly)"], ["dark", "Dark (as on screen)"]], state.theme);
+  const themeSel = select([["light", "Light (paper-friendly)"], ["greyscale", "Greyscale (black-and-white printer)"], ["dark", "Dark (as on screen)"]], state.theme);
   const scaleIn = el("input", { type: "number", min: "2", max: "400", step: "1" });
   const suggest = el("button", { type: "button", className: "print-suggest", textContent: "Suggested" });
   suggest.title = "The scale at which the smallest printed text is 10 pt";
@@ -112,7 +112,8 @@ export function initPrint(deps: PrintDeps): { open(): void } {
 
   async function sceneFor(theme: PrintTheme): Promise<Scene> {
     // the canvas colours are mixed per theme in the core, so ask for the one printed
-    return (scenes[theme] ??= await deps.scene(theme));
+    const key = sceneTheme(theme);
+    return (scenes[key] ??= await deps.scene(key));
   }
 
   async function current(): Promise<{ scope: PrintScope; plan: PrintPlan }> {
