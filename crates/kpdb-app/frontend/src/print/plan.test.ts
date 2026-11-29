@@ -73,6 +73,15 @@ describe("print plan", () => {
     expect(planPrint(scope, opts).warnings.map((w) => w.code)).not.toContain("KP1712");
   });
 
+  it("plans a 5,000 Table Project in well under a second", () => {
+    const scope = scopeScene(bigScene(50, 10), null);
+    expect(scope.tables).toBe(5000);
+    const t = performance.now();
+    const p = planPrint(scope, opts);
+    expect(performance.now() - t).toBeLessThan(500);
+    expect(p.pageCount).toBeGreaterThan(WARN_PAGES);
+  });
+
   it("a smaller scale gives fewer pages and landscape A3 fewer than portrait A4", () => {
     const scope = scopeScene(bigScene(4, 6), null);
     const base = planPrint(scope, opts).pageCount;
