@@ -28,6 +28,7 @@ mod core;
 pub mod dto;
 pub mod settings;
 pub mod terminal;
+pub mod watcher;
 
 #[cfg(feature = "shell")]
 pub mod shell;
