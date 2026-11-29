@@ -55,8 +55,12 @@ fn pre(s: &Stmt) -> Pre {
         if let Some((cut, tail)) = split_partitioning(&s.text) {
             return Pre::Rewritten {
                 sql: cut,
-                notes: vec![format!(
-                    "sqlparser cannot read table partitioning; `{}` was cut off the statement (partitioning is not imported)",
+                notes: vec![
+                    "sqlparser cannot read table partitioning; the clause was cut off so the table imports"
+                        .to_string(),
+                ],
+                lost: vec![format!(
+                    "partitioning (`{}`)",
                     tail.split_whitespace().take(3).collect::<Vec<_>>().join(" ")
                 )],
             };

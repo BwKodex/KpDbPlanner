@@ -37,7 +37,12 @@ pub(super) enum Pre {
     Parse(String),
     /// Parse this rewritten text; each note says what was rewritten and why
     /// (a gap in `sqlparser`), and is reported.
-    Rewritten { sql: String, notes: Vec<String> },
+    Rewritten {
+        sql: String,
+        notes: Vec<String>,
+        /// Features the rewrite drops, reported as not imported.
+        lost: Vec<String>,
+    },
     /// Nothing to import and nothing to report (session settings, ...).
     Skip,
     /// The statement switches the default schema (`USE db`).
@@ -199,7 +204,10 @@ pub(super) fn read(spec: &Spec, files: &[SqlFile]) -> ReadResult {
                     continue;
                 }
                 Pre::Parse(sql) => sql,
-                Pre::Rewritten { sql, notes } => {
+                Pre::Rewritten { sql, notes, lost } => {
+                    for l in lost {
+                        cx.unmodelled(&s.file, s.line, &l);
+                    }
                     for n in notes {
                         cx.diagnostics.push(diag(
                             Severity::Warning,
@@ -645,7 +653,7 @@ impl Reader<'_> {
                 self.unmodelled(
                     file,
                     line,
-                    &format!("the {t} index type of index{label} (the index itself is imported)"),
+                    &format!("the {t} index type of index{label}"),
                 );
             }
         }
@@ -653,7 +661,7 @@ impl Reader<'_> {
             self.unmodelled(
                 file,
                 line,
-                &format!("the INCLUDE columns of index{label} (the index itself is imported)"),
+                &format!("the INCLUDE columns of index{label}"),
             );
         }
         match self.table_mut(&name) {
@@ -750,6 +758,7 @@ impl Reader<'_> {
                     col.nullable = false;
                     table.primary_key = vec![cname.clone()];
                 }
+                ColumnOption::Default(Expr::Value(v)) if matches!(v.value, Value::Null) => {}
                 ColumnOption::Default(e) => col.default = Some(column_default(e)),
                 ColumnOption::Comment(t) => col.comment = Some(t.clone()),
                 ColumnOption::Collation(n) => extra.push_str(&format!(" COLLATE {n}")),
@@ -813,7 +822,7 @@ impl Reader<'_> {
                 file,
                 line,
                 &format!(
-                    "the generated expression of column `{}.{cname}` (kept in the native type)",
+                    "the generated expression of column `{}.{cname}`",
                     tname.name
                 ),
             );
@@ -855,7 +864,7 @@ impl Reader<'_> {
                 }
             }
             TableConstraint::Unique(u) => table.unique.push(SourceUnique {
-                name: u.name.as_ref().map(ident),
+                name: u.name.as_ref().or(u.index_name.as_ref()).map(ident),
                 columns: cols(&u.columns),
             }),
             TableConstraint::Check(k) => table.checks.push(SourceCheck {
@@ -889,7 +898,8 @@ impl Reader<'_> {
                             file,
                             line,
                             &format!(
-                                "the `{text}` index type of index{label} of `{}` (the index itself is imported)",
+                                "the {} index type of index{label} of `{}`",
+                                text.to_uppercase().trim_start_matches("USING ").trim(),
                                 tname.name
                             ),
                         );
@@ -911,7 +921,7 @@ impl Reader<'_> {
                     file,
                     line,
                     &format!(
-                        "{kind} index{label} of `{}` (an engine-specific index type)",
+                        "{kind} index{label} of `{}`",
                         tname.name
                     ),
                 );

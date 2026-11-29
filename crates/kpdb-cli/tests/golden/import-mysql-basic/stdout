@@ -1,0 +1,22 @@
+Plan for source `shop` (mysql): 4 changes
+  add enum `customer_status` at the root [customer_status]: 3 values
+  add table `customer` at the root [customer]: 7 fields, primary key (id), 2 other constraints
+  add table `order` at the root [order]: 3 fields, primary key (id), 2 other constraints, 1 foreign keys
+  add view `open_orders` at the root [open_orders]: reads order
+Imported source `shop`: 4 changes
+  wrote kpdb.toml
+  wrote sync/shop.baseline.toml
+warning[KP1200]: storage options of table `customer` (ENGINE=InnoDB, DEFAULT CHARSET=utf8mb4, COLLATE=utf8mb4_0900_ai_ci) are not imported (the model cannot express them)
+  --> db/schema.sql:6 (customer)
+warning[KP1200]: FULLTEXT index `ft_customer_email` of `customer` is not imported (the model cannot express it)
+  --> db/schema.sql:6
+warning[KP1200]: partitioning (`PARTITION BY HASH`) is not imported (the model cannot express it)
+  --> db/schema.sql:21
+warning[KP1201]: sqlparser cannot read table partitioning; the clause was cut off so the table imports
+  --> db/schema.sql:21
+warning[KP1200]: storage options of table `order` (ENGINE=InnoDB, DEFAULT CHARSET=utf8mb4) are not imported (the model cannot express them)
+  --> db/schema.sql:21 (order)
+warning[KP1200]: trigger `order_bi` is not imported (the model cannot express it)
+  --> db/schema.sql:35
+warning[KP1200]: permissions (GRANT) is not imported (the model cannot express it)
+  --> db/schema.sql:40
