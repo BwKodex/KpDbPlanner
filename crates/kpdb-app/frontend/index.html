@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; frame-src 'none'; form-action 'none'" />
     <title>KpDbPlanner</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -25,6 +26,7 @@
       <button id="problems" type="button" title="Show or hide the problems panel"></button>
       <button id="theme" type="button" title="Theme: follows the system, or force light or dark"></button>
     </header>
+    <section id="external-panel" hidden aria-label="External changes"></section>
     <main>
       <div id="canvas-wrap"></div>
       <aside id="details" hidden></aside>
