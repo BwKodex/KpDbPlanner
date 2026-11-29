@@ -106,7 +106,10 @@ fn keep_existing_leaves_placed_nodes_alone() {
     let moved = before.iter().zip(&after).filter(|(a, b)| a != b).count();
     assert!(moved <= out.entries as usize, "{moved} moved");
     let full = app.arrange(&whole(), &|_| {}).unwrap();
-    assert!(full.entries > 60, "without keep-existing everything is placed");
+    assert!(
+        full.entries > 60,
+        "without keep-existing everything is placed"
+    );
 }
 
 #[test]
@@ -116,8 +119,13 @@ fn a_group_subtree_keeps_its_top_left_and_reports_siblings_it_now_overlaps() {
     let g00 = scene.nodes.iter().find(|n| n.id == "g00").unwrap();
     let (gx, gy) = (g00.x, g00.y);
     // Put a sibling Group right on top of g00, so the overlap is certain.
-    app.move_node("g01", g00.anchor_x as i64 + 1, g00.anchor_y as i64 + 1, false)
-        .unwrap();
+    app.move_node(
+        "g01",
+        g00.anchor_x as i64 + 1,
+        g00.anchor_y as i64 + 1,
+        false,
+    )
+    .unwrap();
     let outside: Vec<_> = boxes(&app)
         .into_iter()
         .filter(|(id, _, _)| !id.starts_with("g00") && !id.starts_with("t00"))
@@ -143,10 +151,18 @@ fn a_group_subtree_keeps_its_top_left_and_reports_siblings_it_now_overlaps() {
     for (id, x, y) in outside {
         if !id.starts_with("g00") {
             let n = after.nodes.iter().find(|n| n.id == id).unwrap();
-            assert_eq!((n.x as i64, n.y as i64), (x, y), "{id} is outside the subtree");
+            assert_eq!(
+                (n.x as i64, n.y as i64),
+                (x, y),
+                "{id} is outside the subtree"
+            );
         }
     }
-    assert!(out.overlaps.contains(&"g01".to_string()), "{:?}", out.overlaps);
+    assert!(
+        out.overlaps.contains(&"g01".to_string()),
+        "{:?}",
+        out.overlaps
+    );
     assert_eq!(out.parent, None, "g00 is top level");
 
     // A nested Group reports its parent, which is what the user can arrange.
@@ -166,9 +182,7 @@ fn a_group_subtree_keeps_its_top_left_and_reports_siblings_it_now_overlaps() {
 fn cancelling_stops_the_run_and_leaves_the_layout_untouched() {
     let (app, _dir) = open("cancel");
     let before = boxes(&app);
-    let out = app
-        .arrange(&whole(), &|_| app.cancel_arrange())
-        .unwrap();
+    let out = app.arrange(&whole(), &|_| app.cancel_arrange()).unwrap();
     assert_eq!(out.status, "cancelled");
     assert!(out.event.is_none());
     assert_eq!(boxes(&app), before);

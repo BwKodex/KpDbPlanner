@@ -1,0 +1,51 @@
+#arrange-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+}
+#arrange-dialog[hidden] {
+  display: none;
+}
+.arrange-card {
+  width: min(460px, 92vw);
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.3);
+}
+.arrange-card h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.arrange-scope {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.arrange-keep {
+  display: block;
+  margin: 8px 0;
+}
+.arrange-card progress {
+  width: 100%;
+}
+.arrange-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.arrange-buttons .primary {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}

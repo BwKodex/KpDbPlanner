@@ -98,7 +98,10 @@ impl Drop for Running<'_> {
 }
 
 fn cancelled() -> ArrangeOutcome {
-    notice_outcome("cancelled", "Arranging was cancelled; nothing changed.".into())
+    notice_outcome(
+        "cancelled",
+        "Arranging was cancelled; nothing changed.".into(),
+    )
 }
 
 fn notice_outcome(status: &str, notice: String) -> ArrangeOutcome {
@@ -136,19 +139,20 @@ impl AppCore {
         }
         let _running = Running(&self.arrange);
         self.arrange.cancel.store(false, Ordering::SeqCst);
-        let (print, plan) = self.with(|s| {
-            let layout = Self::edit_layout(s);
-            let resolved = s.resolve_layout(Some(&layout));
-            ArrangePlan::new(
-                s.project(),
-                &resolved,
-                &layout,
-                req.group.as_deref(),
-                req.keep_existing,
-            )
-            .map(|p| (fingerprint(s), p))
-        })?
-        .map_err(|d| diag(&d))?;
+        let (print, plan) = self
+            .with(|s| {
+                let layout = Self::edit_layout(s);
+                let resolved = s.resolve_layout(Some(&layout));
+                ArrangePlan::new(
+                    s.project(),
+                    &resolved,
+                    &layout,
+                    req.group.as_deref(),
+                    req.keep_existing,
+                )
+                .map(|p| (fingerprint(s), p))
+            })?
+            .map_err(|d| diag(&d))?;
         let mut report = |p: kpdb_core::auto_arrange::Progress| {
             on_progress(ArrangeProgress {
                 groups_done: p.groups_done as u32,
@@ -164,9 +168,7 @@ impl AppCore {
         let cmd = match plan.run(&mut opts) {
             Ok(c) if !cancel() => c,
             Ok(_) => return Ok(cancelled()),
-            Err(d) if d.code == kpdb_core::auto_arrange::codes::CANCELLED => {
-                return Ok(cancelled())
-            }
+            Err(d) if d.code == kpdb_core::auto_arrange::codes::CANCELLED => return Ok(cancelled()),
             Err(d) => return Err(diag(&d)),
         };
         let entries = cmd.entries.len() as u32;
