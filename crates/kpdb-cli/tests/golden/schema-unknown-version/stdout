@@ -1,0 +1,2 @@
+error[KP0503]: no schema for format_version 7; this kpdb knows versions 1 to 1
+  --> <project>

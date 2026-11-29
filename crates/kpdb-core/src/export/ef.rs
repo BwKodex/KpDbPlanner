@@ -25,12 +25,10 @@ pub mod code {
     pub const UNSUPPORTED_FEATURE: &str = "KP0762";
     /// A Table without a primary key is mapped keyless.
     pub const KEYLESS_TABLE: &str = "KP0763";
-    /// The output folder could not be written.
-    pub const EXPORT_IO: &str = "KP0769";
 }
 
 /// `[targets.ef]` in the manifest. Every key is optional.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
 pub struct EfSettings {
     /// Root C# namespace. Default: the Project name in PascalCase, or `Model`.
     pub namespace: Option<String>,

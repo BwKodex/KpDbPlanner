@@ -1,0 +1,16 @@
+format_version = 1
+name = "shop"
+
+[tables.audit_log]
+comment = "Lives at the Project root."
+
+[tables.audit_log.fields.id]
+type = "integer"
+
+[tables.audit_log.fields.invoice_id]
+type = "integer"
+nullable = true
+
+[tables.audit_log.foreign_keys.fk_invoice]
+fields = ["invoice_id"]
+references = "invoice"

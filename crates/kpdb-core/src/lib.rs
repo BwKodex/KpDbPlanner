@@ -1,11 +1,15 @@
 //! KpDbPlanner core: the Project model, validation and the TOML store.
 //! Depends on nothing of ours and does no network or UI work.
 
+pub mod command;
 pub mod convert;
 pub mod diagnostic;
 pub mod export;
+pub mod lifecycle;
+pub mod migrate;
 pub mod model;
 pub mod project;
+pub mod schema;
 pub mod split;
 mod validate;
 pub mod view;

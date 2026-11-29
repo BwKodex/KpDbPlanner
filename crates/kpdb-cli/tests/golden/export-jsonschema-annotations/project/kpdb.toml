@@ -1,0 +1,74 @@
+format_version = 1
+name = "billing"
+
+[tables.customer]
+db_name = "tbl_customer"
+primary_key = ["id"]
+
+[tables.customer.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.customer.fields.email]
+type = "string"
+length = 255
+db_name = "email_address"
+
+[tables.customer.fields.active]
+type = "boolean"
+default = { value = true }
+
+[tables.customer.fields.tier]
+type = "integer"
+default = { value = 1 }
+
+[tables.customer.fields.note]
+type = "string"
+nullable = true
+default = { value = "none" }
+native = { postgresql = "citext", mssql = "nvarchar(max)" }
+
+[tables.customer.fields.created]
+type = "datetime"
+default = { expression = "now()" }
+
+[tables.customer.fields.no]
+type = "integer"
+default = { sequence = "customer_no" }
+
+[tables.customer.unique.uq_email]
+fields = ["email"]
+db_name = "uq_customer_email"
+
+[tables.customer.indexes.ix_tier]
+fields = ["tier", "created"]
+
+[tables.customer.indexes.ix_no]
+fields = ["no"]
+unique = true
+db_name = "ix_customer_no"
+
+[tables.customer.checks.ck_email]
+expression = "email <> ''"
+db_name = "ck_customer_email"
+
+[tables.invoice]
+primary_key = ["id"]
+
+[tables.invoice.fields.id]
+type = "integer"
+
+[tables.invoice.fields.customer_id]
+type = "integer"
+bits = 64
+
+[tables.invoice.foreign_keys.fk_customer]
+fields = ["customer_id"]
+references = "customer"
+references_fields = ["id"]
+on_delete = "cascade"
+on_update = "no_action"
+db_name = "fk_invoice_customer"
+
+[sequences.customer_no]

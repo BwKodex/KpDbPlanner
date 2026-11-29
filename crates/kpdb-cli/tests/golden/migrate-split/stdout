@@ -1,0 +1,14 @@
+Migrating format_version 1 to 2
+  step: test step: rename `display_name` to `label`
+  kpdb.toml
+    2: - format_version = 1
+    2: + format_version = 2
+  sales/billing/group.toml
+    1: - display_name = "Billing"
+    1: + label = "Billing"
+  sales/group.toml
+    2: - display_name = "Sales"  # visible
+    2: + label = "Sales"  # visible
+    6: - display_name = "Order"
+    6: + label = "Order"
+Migrated 3 file(s)

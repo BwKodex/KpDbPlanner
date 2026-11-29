@@ -1,0 +1,71 @@
+format_version = 1
+name = "types"
+
+[tables.item]
+primary_key = ["id"]
+
+[tables.item.fields.id]
+type = "integer"
+bits = 64
+unsigned = true
+
+[tables.item.fields.flag]
+type = "boolean"
+
+[tables.item.fields.small]
+type = "integer"
+bits = 16
+
+[tables.item.fields.plain]
+type = "integer"
+
+[tables.item.fields.price]
+type = "decimal"
+precision = 10
+scale = 2
+nullable = true
+
+[tables.item.fields.ratio]
+type = "float"
+
+[tables.item.fields.name]
+type = "string"
+nullable = true
+
+[tables.item.fields.blob]
+type = "binary"
+
+[tables.item.fields.born]
+type = "date"
+
+[tables.item.fields.at]
+type = "time"
+
+[tables.item.fields.created]
+type = "datetime"
+timezone = true
+
+[tables.item.fields.ref]
+type = "uuid"
+nullable = true
+
+[tables.item.fields.meta]
+type = "json"
+nullable = true
+
+[tables.item.fields.status]
+type = "enum"
+enum = "item_status"
+nullable = true
+
+[tables.item.fields.kind]
+type = "enum"
+enum = "item_status"
+
+[enums.item_status]
+
+[enums.item_status.values.draft]
+
+[enums.item_status.values.published]
+value = "P"
+display_name = "Published"

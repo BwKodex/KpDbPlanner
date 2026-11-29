@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "billing",
+  "$defs": {
+    "customer": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807,
+          "x-kpdb-identity": true
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 255,
+          "x-kpdb-db-name": "email_address"
+        },
+        "active": {
+          "type": "boolean",
+          "default": true
+        },
+        "tier": {
+          "type": "integer",
+          "default": 1
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": "none",
+          "x-kpdb-native": {
+            "postgresql": "citext",
+            "mssql": "nvarchar(max)"
+          }
+        },
+        "created": {
+          "type": "string",
+          "format": "date-time",
+          "x-kpdb-default": {
+            "expression": "now()"
+          }
+        },
+        "no": {
+          "type": "integer",
+          "x-kpdb-default": {
+            "sequence": "customer_no"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "email",
+        "active",
+        "tier",
+        "created",
+        "no"
+      ],
+      "additionalProperties": false,
+      "x-kpdb-db-name": "tbl_customer",
+      "x-kpdb-primary-key": [
+        "id"
+      ],
+      "x-kpdb-unique": {
+        "uq_email": {
+          "fields": [
+            "email"
+          ],
+          "db_name": "uq_customer_email"
+        }
+      },
+      "x-kpdb-indexes": {
+        "ix_tier": {
+          "fields": [
+            "tier",
+            "created"
+          ],
+          "unique": false
+        },
+        "ix_no": {
+          "fields": [
+            "no"
+          ],
+          "unique": true,
+          "db_name": "ix_customer_no"
+        }
+      },
+      "x-kpdb-checks": {
+        "ck_email": {
+          "expression": "email <> ''",
+          "db_name": "ck_customer_email"
+        }
+      }
+    },
+    "invoice": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "customer_id": {
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807
+        }
+      },
+      "required": [
+        "id",
+        "customer_id"
+      ],
+      "additionalProperties": false,
+      "x-kpdb-primary-key": [
+        "id"
+      ],
+      "x-kpdb-foreign-keys": {
+        "fk_customer": {
+          "fields": [
+            "customer_id"
+          ],
+          "references": "customer",
+          "references_fields": [
+            "id"
+          ],
+          "on_delete": "cascade",
+          "on_update": "no_action",
+          "db_name": "fk_invoice_customer"
+        }
+      }
+    }
+  }
+}

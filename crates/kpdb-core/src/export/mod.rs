@@ -1,3 +1,4 @@
-//! Export Targets. Each Target lives in its own module.
+//! Exporters: one module per Target.
 
 pub mod ef;
+pub mod jsonschema;

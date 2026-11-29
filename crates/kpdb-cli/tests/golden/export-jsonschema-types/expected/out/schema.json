@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "types",
+  "$defs": {
+    "item": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "small": {
+          "type": "integer",
+          "minimum": -32768,
+          "maximum": 32767
+        },
+        "plain": {
+          "type": "integer"
+        },
+        "price": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "x-kpdb-precision": 10,
+          "x-kpdb-scale": 2
+        },
+        "ratio": {
+          "type": "number"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "blob": {
+          "type": "string",
+          "contentEncoding": "base64"
+        },
+        "born": {
+          "type": "string",
+          "format": "date"
+        },
+        "at": {
+          "type": "string",
+          "format": "time"
+        },
+        "created": {
+          "type": "string",
+          "format": "date-time",
+          "x-kpdb-timezone": true
+        },
+        "ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "meta": {},
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "draft",
+            "P",
+            null
+          ],
+          "x-kpdb-enum": "item_status"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "P"
+          ],
+          "x-kpdb-enum": "item_status"
+        }
+      },
+      "required": [
+        "id",
+        "flag",
+        "small",
+        "plain",
+        "ratio",
+        "blob",
+        "born",
+        "at",
+        "created",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "x-kpdb-primary-key": [
+        "id"
+      ]
+    }
+  }
+}
