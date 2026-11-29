@@ -111,9 +111,9 @@ struct JobInner {
 }
 
 enum Planned {
-    Import(Plan),
-    Django(kpdb_sync_django::sync::SyncPlan),
-    Ef(kpdb_ef::sync::SyncPlan),
+    Import(Box<Plan>),
+    Django(Box<kpdb_sync_django::sync::SyncPlan>),
+    Ef(Box<kpdb_ef::sync::SyncPlan>),
 }
 
 struct StoredPlan {
@@ -651,7 +651,7 @@ fn compute(
             allow_delete: req.allow_delete,
         };
         return if req.name == "django" {
-            kpdb_sync_django::sync::plan_sync(s, &opts).map(Planned::Django)
+            kpdb_sync_django::sync::plan_sync(s, &opts).map(|p| Planned::Django(Box::new(p)))
         } else {
             kpdb_ef::sync::plan_sync(
                 s,
@@ -661,7 +661,7 @@ fn compute(
                     allow_delete: opts.allow_delete,
                 },
             )
-            .map(Planned::Ef)
+            .map(|p| Planned::Ef(Box::new(p)))
         };
     }
     let name = req.name.as_str();
@@ -702,7 +702,7 @@ fn compute(
         }
         _ => kpdb_core::import::plan_source_with(s, name, decisions)?,
     };
-    Ok(Planned::Import(plan))
+    Ok(Planned::Import(Box::new(plan)))
 }
 
 /// Code files a sync may change, relative to the Project folder.

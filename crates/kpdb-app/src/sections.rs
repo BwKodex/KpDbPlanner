@@ -78,7 +78,7 @@ impl Command for SetSection {
             Some(body) => {
                 if root
                     .get(self.section)
-                    .map_or(true, |i| i.as_table().is_none())
+                    .is_none_or(|i| i.as_table().is_none())
                 {
                     let mut sec = Table::new();
                     sec.set_implicit(true);

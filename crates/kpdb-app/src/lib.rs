@@ -51,6 +51,8 @@ pub mod watcher;
 
 #[cfg(feature = "shell")]
 pub mod shell;
+#[cfg(feature = "shell")]
+pub mod shell_plans;
 
 pub use crate::core::AppCore;
 pub use dto::*;
