@@ -6,6 +6,8 @@ import type { CommandError } from "./generated/CommandError";
 import { runPerf } from "./canvas/smokePerf";
 import { CanvasView } from "./canvas/view";
 import { Editing } from "./editing";
+import { DrillView } from "./drilldown/view";
+import { ViewSwitch } from "./drilldown/switch";
 import {
   effectiveTheme,
   loadPreference,
@@ -28,6 +30,7 @@ let preference: ThemePreference = loadPreference(store);
 
 const controller = new Controller(api, effectiveTheme(preference, darkQuery.matches));
 let fitOnNextScene = false;
+let fitWhenShown = false;
 
 const editing = new Editing({
   api,
@@ -55,14 +58,56 @@ const canvas = new CanvasView(wrap, {
 });
 window.addEventListener("resize", () => canvas.redraw());
 
+// ---- drill-down (#34): the alternative view; its own module -------------
+
+const drillWrap = $("drill-wrap");
+let selection: string | null = null;
+const drill = new DrillView(drillWrap, {
+  api,
+  onSelect: (id) => {
+    canvas.setSelected(id);
+    void selectNode(id);
+  },
+  run: (p) => run(p),
+});
+const viewSwitch = new ViewSwitch(api, {
+  showCanvas: () => {
+    drillWrap.hidden = true;
+    wrap.hidden = false;
+    $("view-toggle").textContent = "Drill-down";
+    canvas.setSelected(selection);
+    if (fitWhenShown) {
+      fitWhenShown = false;
+      canvas.fit();
+    } else canvas.redraw();
+    const focus = selection ?? drill.group;
+    if (focus) reveal(focus);
+  },
+  showDrill: (group) => {
+    wrap.hidden = true;
+    drillWrap.hidden = false;
+    $("view-toggle").textContent = "Canvas";
+    drill.setSelected(selection);
+    void run(drill.show(group));
+  },
+});
+$("view-toggle").addEventListener("click", () =>
+  run(viewSwitch.toggle(selection, controller.state.scene?.nodes ?? [])),
+);
+
 let perfStarted = false;
 function drawScene() {
   const scene = controller.state.scene;
   empty.hidden = !!controller.state.summary;
-  if (scene && fitOnNextScene) {
+  if (scene && fitOnNextScene && wrap.hidden) {
+    // the canvas has no size while the drill-down is shown: fit when it returns
+    fitOnNextScene = false;
+    fitWhenShown = true;
+  } else if (scene && fitOnNextScene) {
     fitOnNextScene = false;
     canvas.fit();
   } else canvas.sceneChanged();
+  if (viewSwitch.mode === "drilldown" && controller.state.summary) void run(drill.refresh());
   if (scene && scene.nodes.length > 0 && !perfStarted) {
     perfStarted = true;
     api.smokeMode().then((m) => {
@@ -76,6 +121,7 @@ function drawScene() {
 }
 
 async function selectNode(id: string | null) {
+  selection = id;
   // The canvas draws its own selection (Groups too, for hide and collapse).
   await run(editing.inspect(id));
 }
@@ -128,7 +174,9 @@ darkQuery.addEventListener("change", () => run(controller.setTheme(applyTheme())
 async function openPath(path: string) {
   fitOnNextScene = true;
   canvas.setSelected(null);
+  selection = null;
   await run(Promise.all([controller.open(path), editing.inspect(null)]));
+  await run(viewSwitch.load(null, controller.state.scene?.nodes ?? []));
 }
 $("open").addEventListener("click", async () => {
   const dir = await pickFolder({ directory: true, title: "Open a KpDbPlanner Project folder" });
