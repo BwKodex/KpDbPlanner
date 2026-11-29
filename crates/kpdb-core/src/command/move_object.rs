@@ -28,10 +28,10 @@ pub(super) fn move_object(tx: &mut Tx<'_>, id: &str, to: Option<&str>) -> Result
     rebase_layouts(tx, id, to, active.as_deref())?;
     if tx.is_split() {
         let src = tx.group_file(from.as_deref())?;
-        let tree = take_tree(tx.doc_mut(&src)?, &[section], id)?;
-        put_tree(tx.doc_mut(&dest)?, &[section], id, tree, &[&[section]])?;
+        let tree = take_tree(tx.doc_at(&src, &[section, id])?, &[section], id)?;
+        put_tree(tx, &dest, &[section], id, tree, &[&[section]])?;
     } else {
-        let t = table_at_mut(tx.doc_mut(&dest)?, &[section, id])
+        let t = table_at_mut(tx.doc_at(&dest, &[section, id])?, &[section, id])
             .ok_or_else(|| unsupported(&format!("Object `{id}`")))?;
         match to {
             Some(g) => set_value(t, "group", toml_edit::Value::from(g)),

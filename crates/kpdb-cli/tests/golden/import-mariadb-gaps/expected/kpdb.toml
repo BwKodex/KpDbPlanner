@@ -1,0 +1,88 @@
+format_version = 1
+name = "Shop"
+dialects = ["mariadb"]
+
+[sources.shop]
+kind = "ddl"
+dialect = "mariadb"
+path = "db"
+
+[sequences.invoice_seq]
+db_name = "invoice_seq"
+start = 1000
+increment = 1
+min_value = 1
+max_value = 99999
+cycle = true
+
+[sequences.invoice_seq.source]
+source = "shop"
+dialect = "mariadb"
+db_name = "invoice_seq"
+
+[tables.account]
+db_name = "account"
+primary_key = ["id"]
+
+[tables.account.source]
+source = "shop"
+dialect = "mariadb"
+db_name = "account"
+
+[tables.account.fields.id]
+type = "integer"
+bits = 64
+identity = true
+db_name = "id"
+
+[tables.account.fields.public_id]
+type = "uuid"
+db_name = "public_id"
+
+[tables.account.fields.public_id.native]
+mariadb = "uuid"
+
+[tables.account.fields.last_ip]
+type = "string"
+nullable = true
+db_name = "last_ip"
+
+[tables.account.fields.last_ip.native]
+mariadb = "inet6"
+
+[tables.account.fields.invoice_no]
+type = "integer"
+bits = 64
+db_name = "invoice_no"
+
+[tables.account.fields.invoice_no.default]
+sequence = "invoice_seq"
+
+[tables.account.fields.note]
+type = "string"
+nullable = true
+db_name = "note"
+
+[tables.account.fields.note.native]
+mariadb = "longtext COLLATE utf8mb4_bin"
+
+[tables.account.unique.uq_account_public]
+fields = ["public_id"]
+db_name = "uq_account_public"
+
+[tables.account.checks.ck_1]
+expression = "json_valid(`note`)"
+
+[tables.plain]
+db_name = "plain"
+primary_key = ["id"]
+
+[tables.plain.source]
+source = "shop"
+dialect = "mariadb"
+db_name = "plain"
+
+[tables.plain.fields.id]
+type = "integer"
+bits = 32
+db_name = "id"

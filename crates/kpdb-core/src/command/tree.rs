@@ -2,7 +2,7 @@
 
 use toml_edit::{DocumentMut, Item, Table};
 
-use super::edit::{insert_table, table_at_mut, unsupported};
+use super::edit::{table_at_mut, unsupported};
 use crate::diagnostic::Diagnostic;
 
 /// A standard table and everything below it, flattened into header-by-header
@@ -65,7 +65,8 @@ pub(crate) fn take_tree(
 /// Insert a [`Tree`] as `parent_path.key`; the root goes after the last table
 /// under the first of `anchors` that has one.
 pub(crate) fn put_tree(
-    doc: &mut DocumentMut,
+    tx: &mut super::Tx<'_>,
+    file: &str,
     parent_path: &[&str],
     key: &str,
     tree: Tree,
@@ -75,12 +76,12 @@ pub(crate) fn put_tree(
     root.push(key);
     for (rel, table) in tree {
         if rel.is_empty() {
-            insert_table(doc, parent_path, key, table, anchors)?;
+            tx.insert_table(file, parent_path, key, table, anchors)?;
         } else {
             let mut parent = root.clone();
             parent.extend(rel[..rel.len() - 1].iter().map(String::as_str));
             let k = rel.last().expect("non-empty").as_str();
-            insert_table(doc, &parent, k, table, &[&parent, &root])?;
+            tx.insert_table(file, &parent, k, table, &[&parent, &root])?;
         }
     }
     Ok(())

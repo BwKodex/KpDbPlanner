@@ -2,7 +2,7 @@
 
 use toml_edit::{value, Table, Value};
 
-use super::edit::{diag, insert_table, table_at_mut, unsupported};
+use super::edit::{diag, table_at_mut, unsupported};
 use super::field::set_or_remove;
 use super::{codes, Command, Tx};
 use crate::diagnostic::Diagnostic;
@@ -17,7 +17,7 @@ pub struct DeleteTable {
 impl Command for DeleteTable {
     fn apply(&self, tx: &mut Tx<'_>) -> Result<Vec<String>, Diagnostic> {
         let file = tx.table_file(&self.id)?;
-        let tables = table_at_mut(tx.doc_mut(&file)?, &["tables"])
+        let tables = table_at_mut(tx.doc_at(&file, &["tables", &self.id])?, &["tables"])
             .ok_or_else(|| unsupported(&format!("Table `{}`", self.id)))?;
         tables.remove(&self.id);
         tx.order_remove("tables", &self.id)?;
@@ -43,8 +43,11 @@ pub struct EditTable {
 impl Command for EditTable {
     fn apply(&self, tx: &mut Tx<'_>) -> Result<Vec<String>, Diagnostic> {
         let file = tx.table_file(&self.id)?;
-        let t = table_at_mut(tx.doc_mut(&file)?, &["tables", &self.id])
-            .ok_or_else(|| unsupported(&format!("Table `{}`", self.id)))?;
+        let t = table_at_mut(
+            tx.doc_at(&file, &["tables", &self.id])?,
+            &["tables", &self.id],
+        )
+        .ok_or_else(|| unsupported(&format!("Table `{}`", self.id)))?;
         for e in &self.edits {
             let (key, v) = match e {
                 TableEdit::DbName(v) => ("db_name", v),
@@ -98,7 +101,7 @@ impl Command for AddTable {
         if let Some(n) = &self.display_name {
             t.insert("display_name", value(n.as_str()));
         }
-        insert_table(tx.doc_mut(&file)?, &["tables"], &id, t, &[&["tables"]])?;
+        tx.insert_table(&file, &["tables"], &id, t, &[&["tables"]])?;
         tx.order_add("tables", &id)?;
         tx.check_reserved(&id);
         Ok(vec![id])

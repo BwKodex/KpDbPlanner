@@ -10,6 +10,7 @@
 
 mod arrange;
 mod bulk;
+mod chunks;
 mod color;
 mod constraint;
 mod delete;
@@ -32,7 +33,7 @@ pub use constraint::{
 };
 pub(crate) use delete::impact;
 pub use delete::{BulkDeleteObjects, DeleteObject, Reference, ReferenceKind};
-pub(crate) use edit::{diag, insert_table, set_value, table_at_mut, unsupported};
+pub(crate) use edit::{diag, set_value, table_at_mut, unsupported};
 pub use field::{AddField, DeleteField, EditField, FieldEdit};
 pub use foreign_key::{AddForeignKey, EditForeignKey};
 pub use group::{AddGroup, DeleteGroup, EditGroup, GroupContents, GroupEdit};

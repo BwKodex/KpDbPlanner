@@ -123,7 +123,7 @@ pub struct DjangoTarget {
 }
 
 /// The kinds of Object, in the order `list` shows them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ObjectKind {
     Table,
     View,
@@ -290,7 +290,7 @@ pub struct EnumValue {
 pub const TRIGGER_TIMINGS: &[&str] = &["before", "after", "instead_of"];
 pub const TRIGGER_EVENTS: &[&str] = &["insert", "update", "delete"];
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct Group {
     pub display_name: Option<String>,
     pub comment: Option<String>,

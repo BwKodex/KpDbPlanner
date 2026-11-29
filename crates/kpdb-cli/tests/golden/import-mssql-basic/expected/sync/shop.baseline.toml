@@ -1,0 +1,170 @@
+format_version = 1
+source = "shop"
+dialect = "mssql"
+
+[groups]
+dbo = "dbo"
+billing = "billing"
+
+[objects.ticketseq]
+kind = "sequence"
+start = 1000
+increment = 1
+min_value = 1
+cycle = false
+
+[objects.ticketseq.name]
+schema = "dbo"
+name = "TicketSeq"
+
+[objects.customer]
+comment = "People who buy things"
+kind = "table"
+primary_key = ["Id"]
+
+[objects.customer.name]
+schema = "dbo"
+name = "Customer"
+
+[objects.customer.columns.Id]
+type = "integer"
+bits = 32
+identity = true
+
+[objects.customer.columns.Email]
+type = "string"
+length = 255
+native = "nvarchar(255)"
+comment = "Login address"
+
+[objects.customer.columns.Bio]
+type = "string"
+native = "nvarchar(max)"
+nullable = true
+
+[objects.customer.columns.Credit]
+type = "decimal"
+precision = 12
+scale = 2
+
+[objects.customer.columns.IsVip]
+type = "boolean"
+
+[objects.customer.columns.IsVip.default]
+kind = "bool"
+value = false
+
+[objects.customer.columns.PublicId]
+type = "uuid"
+
+[objects.customer.columns.PublicId.default]
+kind = "expression"
+text = "newid()"
+
+[objects.customer.columns.Created]
+type = "datetime"
+timezone = false
+native = "datetime2(7)"
+
+[objects.customer.columns.Created.default]
+kind = "expression"
+text = "sysutcdatetime()"
+
+[objects.customer.columns.Ticket]
+type = "integer"
+bits = 64
+nullable = true
+
+[objects.customer.columns.Ticket.default]
+kind = "sequence"
+
+[objects.customer.columns.Ticket.default.name]
+schema = "dbo"
+name = "TicketSeq"
+
+[objects.customer.columns.Upper]
+type = "string"
+native = "AS (upper([Email])) PERSISTED"
+nullable = true
+
+[[objects.customer.unique]]
+name = "UQ_Customer_Email"
+columns = ["Email"]
+
+[objects.order]
+kind = "table"
+primary_key = ["Id"]
+
+[objects.order.name]
+schema = "dbo"
+name = "Order"
+
+[objects.order.columns.Id]
+type = "integer"
+bits = 64
+identity = true
+
+[objects.order.columns.CustomerId]
+type = "integer"
+bits = 32
+
+[objects.order.columns.Total]
+type = "decimal"
+precision = 19
+scale = 4
+native = "money"
+
+[[objects.order.indexes]]
+name = "IX_Order_Customer"
+columns = ["CustomerId"]
+
+[[objects.order.checks]]
+name = "CK_Order_Total"
+expression = "([Total] >= (0))"
+
+[[objects.order.foreign_keys]]
+name = "FK_Order_Customer"
+columns = ["CustomerId"]
+references_columns = ["Id"]
+on_delete = "cascade"
+
+[objects.order.foreign_keys.references]
+schema = "dbo"
+name = "Customer"
+
+[objects.invoice]
+kind = "table"
+primary_key = ["Id"]
+
+[objects.invoice.name]
+schema = "billing"
+name = "Invoice"
+
+[objects.invoice.columns.Id]
+type = "integer"
+bits = 32
+
+[objects.invoice.columns.OrderId]
+type = "integer"
+bits = 64
+
+[[objects.invoice.foreign_keys]]
+name = "FK_Invoice_Order"
+columns = ["OrderId"]
+references_columns = ["Id"]
+
+[objects.invoice.foreign_keys.references]
+schema = "dbo"
+name = "Order"
+
+[objects.openorders]
+kind = "view"
+definition = "SELECT o.Id, o.Total FROM dbo.[Order] AS o"
+
+[objects.openorders.name]
+schema = "dbo"
+name = "OpenOrders"
+
+[[objects.openorders.depends_on]]
+schema = "dbo"
+name = "Order"

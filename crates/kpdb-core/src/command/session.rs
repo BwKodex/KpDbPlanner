@@ -8,20 +8,33 @@ use std::path::{Path, PathBuf};
 use indexmap::IndexMap;
 use toml_edit::{DocumentMut, Item};
 
+use super::chunks::{ChunkMeta, Chunking, FileChunks, CHUNK_BYTES};
 use super::edit::diag;
 use super::{codes, slugify, Command};
 use crate::diagnostic::{Diagnostic, Severity};
-use crate::model::Group;
+use crate::index::Index;
+use crate::model::{Group, ObjectKind};
 use crate::project::{self, Project, MANIFEST_FILE};
 use crate::split::{FileSource, GROUP_FILE};
+use crate::validate::Owner;
+
+mod incremental;
 
 /// The new content of one file; `None` means the file does not exist.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FilePatch {
     /// Path relative to the Project folder, `/` separated.
     pub path: String,
+    /// `None`: the whole file; `Some(n)`: only chunk `n` of a large file
+    /// (`before` and `after` are then that chunk's text), so undo history
+    /// of a big Project does not hold a copy of the whole file per step.
+    pub chunk: Option<usize>,
     pub before: Option<String>,
     pub after: Option<String>,
+    /// For a whole-file patch: how the file was cut into chunks before and
+    /// after, so that per-chunk patches recorded around it stay valid.
+    pub lens_before: Option<Vec<usize>>,
+    pub lens_after: Option<Vec<usize>>,
 }
 
 /// A change to a set of files and, by swapping, its inverse.
@@ -38,8 +51,11 @@ impl Patch {
                 .iter()
                 .map(|f| FilePatch {
                     path: f.path.clone(),
+                    chunk: f.chunk,
                     before: f.after.clone(),
                     after: f.before.clone(),
+                    lens_before: f.lens_after.clone(),
+                    lens_after: f.lens_before.clone(),
                 })
                 .collect(),
         }
@@ -108,9 +124,24 @@ pub struct Session {
     /// Working copy of every Project file (the manifest, `group.toml`s and
     /// the raw text of every Layout file).
     pub(super) texts: BTreeMap<String, String>,
+    /// Where Layouts still refer to an Id, kept up to date per file.
+    layout_index: crate::layout::LayoutIndex,
+    /// How big files are cut into chunks for editing.
+    chunking: Chunking,
+    chunk_bytes: usize,
     /// What each file held on disk when last read or written by us.
     disk: BTreeMap<String, String>,
     project: Project,
+    index: Index,
+    /// Diagnostics by the check that produced them, so a command only
+    /// recomputes what it can have changed.
+    store: incremental::Store,
+    /// False while the Project has Diagnostics from loading split storage;
+    /// then every edit re-reads the whole Project.
+    fast_ok: bool,
+    /// Whether the Project was read as split storage (some Group has a
+    /// directory), which decides how its files merge.
+    read_split: bool,
     diagnostics: Vec<Diagnostic>,
     undo: Vec<Entry>,
     redo: Vec<Entry>,
@@ -175,12 +206,15 @@ fn read_files(dir: &Path, manifest: &str) -> Result<BTreeMap<String, String>, Di
 }
 
 /// Open the Project held by `texts`.
-fn open_texts(texts: &BTreeMap<String, String>, manifest: &str) -> project::Opened {
+fn open_texts(
+    texts: &BTreeMap<String, String>,
+    manifest: &str,
+) -> (project::Opened, project::Tagged) {
     let mem = MemSource(texts);
     if mem.group_dirs(&[]).is_empty() {
-        project::open_source(manifest, &texts[manifest])
+        project::open_source_tagged(manifest, &texts[manifest])
     } else {
-        crate::split::open_split_from(&mem, manifest, &texts[manifest])
+        crate::split::open_split_tagged(&mem, manifest, &texts[manifest])
     }
 }
 
@@ -234,6 +268,51 @@ fn warning_keys(diags: &[Diagnostic]) -> BTreeSet<(String, String, Option<String
         .collect()
 }
 
+fn chunk_all(texts: &BTreeMap<String, String>, target: usize) -> Chunking {
+    texts
+        .iter()
+        .map(|(p, t)| (p.clone(), FileChunks::for_file(p, t, target)))
+        .collect()
+}
+
+/// Install `patch` (forwards: its `after` side) into `texts` and `chunking`.
+fn apply_patch(
+    texts: &mut BTreeMap<String, String>,
+    chunking: &mut Chunking,
+    patch: &Patch,
+    target: usize,
+) {
+    for f in &patch.files {
+        match (f.chunk, &f.after) {
+            (Some(i), Some(after)) => {
+                let fc = chunking.get_mut(&f.path).expect("chunked file");
+                let range = fc.range(i);
+                texts
+                    .get_mut(&f.path)
+                    .expect("chunked file")
+                    .replace_range(range, after);
+                fc.lens[i] = after.len();
+                fc.meta[i] = ChunkMeta::of_text(after);
+            }
+            (_, Some(after)) => {
+                let chunks = match &f.lens_after {
+                    Some(lens) if super::chunks::is_project_file(&f.path) => {
+                        FileChunks::from_lens(after, lens.clone())
+                    }
+                    Some(_) => FileChunks::opaque(after.len()),
+                    None => FileChunks::for_file(&f.path, after, target),
+                };
+                texts.insert(f.path.clone(), after.clone());
+                chunking.insert(f.path.clone(), chunks);
+            }
+            (_, None) => {
+                texts.remove(&f.path);
+                chunking.remove(&f.path);
+            }
+        }
+    }
+}
+
 fn group_path(groups: &IndexMap<String, Group>, gid: &str, prefix: &str) -> Option<String> {
     for (id, g) in groups {
         let here = if prefix.is_empty() {
@@ -264,23 +343,47 @@ impl Session {
     /// a model; a Project with validation errors still opens, so that edits
     /// can fix it.
     pub fn open(path: &Path) -> Result<Session, Vec<Diagnostic>> {
+        // KPDB_CHUNK_BYTES is a test hook: tiny chunks exercise the chunked
+        // paths on small Projects.
+        let chunk_bytes = std::env::var("KPDB_CHUNK_BYTES")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(CHUNK_BYTES);
+        Session::open_with_chunk_bytes(path, chunk_bytes)
+    }
+
+    /// Like [`Session::open`], cutting files into chunks of about
+    /// `chunk_bytes` (see `chunks`).
+    pub fn open_with_chunk_bytes(
+        path: &Path,
+        chunk_bytes: usize,
+    ) -> Result<Session, Vec<Diagnostic>> {
         let (dir, manifest_file) = locate(path);
         let mut texts = read_files(&dir, &manifest_file).map_err(|d| vec![d])?;
         let (layouts, load_diags) = crate::layout::read_dir(&dir);
         texts.extend(layouts);
         texts.extend(crate::baseline::read_dir(&dir).0);
-        let opened = open_texts(&texts, &manifest_file);
+        let (opened, tagged) = open_texts(&texts, &manifest_file);
         let Some(project) = opened.project else {
             return Err(opened.diagnostics);
         };
         let active_layout = super::layout::initial_layout(&project, &texts);
         let split = texts.keys().any(|k| k.ends_with(GROUP_FILE));
+        let chunking = chunk_all(&texts, chunk_bytes);
+        let layout_index = crate::layout::LayoutIndex::build(&texts);
         Ok(Session {
             dir,
             manifest_file,
             split,
             disk: texts.clone(),
             texts,
+            layout_index,
+            chunking,
+            chunk_bytes,
+            read_split: split,
+            fast_ok: !tagged.iter().any(|(o, _)| *o == Owner::Loader),
+            store: incremental::Store::from_tagged(tagged),
+            index: Index::build(&project.manifest),
             project,
             diagnostics: opened.diagnostics,
             undo: Vec::new(),
@@ -330,22 +433,23 @@ impl Session {
     /// linear, so the current text always equals the patch's `before`.
     fn replay(&mut self, patch: &Patch) -> Result<(), Rejected> {
         let mut next = self.texts.clone();
+        let mut chunking = self.chunking.clone();
         for f in &patch.files {
-            debug_assert_eq!(self.texts.get(&f.path), f.before.as_ref());
-            match &f.after {
-                Some(t) => next.insert(f.path.clone(), t.clone()),
-                None => next.remove(&f.path),
-            };
+            debug_assert_eq!(
+                match f.chunk {
+                    Some(i) => self
+                        .texts
+                        .get(&f.path)
+                        .map(|t| &t[self.chunking[&f.path].range(i)]),
+                    None => self.texts.get(&f.path).map(String::as_str),
+                },
+                f.before.as_deref()
+            );
         }
-        let opened = open_texts(&next, &self.manifest_file);
-        let Some(project) = opened.project else {
-            return Err(Rejected {
-                diagnostics: opened.diagnostics,
-            });
-        };
+        apply_patch(&mut next, &mut chunking, patch, self.chunk_bytes);
+        self.install_patch(patch, &next, &chunking, false)?;
         self.texts = next;
-        self.project = project;
-        self.diagnostics = opened.diagnostics;
+        self.chunking = chunking;
         Ok(())
     }
 
@@ -458,16 +562,17 @@ impl Session {
         let (layouts, load_diags) = crate::layout::read_dir(&self.dir);
         texts.extend(layouts);
         texts.extend(crate::baseline::read_dir(&self.dir).0);
-        let opened = open_texts(&texts, &self.manifest_file);
+        let (opened, tagged) = open_texts(&texts, &self.manifest_file);
         let Some(project) = opened.project else {
             return Err(opened.diagnostics);
         };
         self.split = texts.keys().any(|k| k.ends_with(GROUP_FILE));
         self.load_diags = load_diags;
         self.disk = texts.clone();
+        self.chunking = chunk_all(&texts, self.chunk_bytes);
+        self.layout_index = crate::layout::LayoutIndex::build(&texts);
+        self.install(project, tagged, opened.diagnostics, &texts);
         self.texts = texts;
-        self.project = project;
-        self.diagnostics = opened.diagnostics;
         self.undo.clear();
         self.redo.clear();
         self.open_key = None;
@@ -482,18 +587,17 @@ impl Session {
     /// An Id for a new Object derived from `text` (a db name), made unique
     /// among the Project's Object and Group Ids.
     pub fn suggest_id(&self, text: &str) -> String {
-        suggest_id(&self.project, text)
+        suggest_id(&self.project, &self.index, text)
     }
 
     /// Everything that refers to the Object `id`: foreign keys, view
     /// dependencies, triggers, enum and sequence uses, and Layout entries
     /// (from the plugged-in [`IdReservations`]). Show this before a delete.
     pub fn impact(&self, id: &str) -> Vec<super::Reference> {
-        let layouts = crate::layout::LayoutReservations::new(&self.texts);
         let baselines = crate::baseline::BaselineReservations::new(&self.texts);
-        let files = crate::layout::Both(&layouts, &baselines);
+        let files = crate::layout::Both(&self.layout_index, &baselines);
         let reservations = crate::layout::Both(&files, self.reservations.as_ref());
-        super::delete::impact(&self.project, &reservations, id)
+        super::delete::impact_indexed(&self.project, &self.index, &reservations, id)
     }
 
     /// Apply a command. On success the edit is held in memory and can be
@@ -516,15 +620,18 @@ impl Session {
     }
 
     fn apply_keyed(&mut self, cmd: &dyn Command, key: Option<&str>) -> Result<Applied, Rejected> {
-        let layout_reservations = crate::layout::LayoutReservations::new(&self.texts);
         let baseline_reservations = crate::baseline::BaselineReservations::new(&self.texts);
-        let file_reservations = crate::layout::Both(&layout_reservations, &baseline_reservations);
+        let file_reservations = crate::layout::Both(&self.layout_index, &baseline_reservations);
         let reservations = crate::layout::Both(&file_reservations, self.reservations.as_ref());
         let mut tx = Tx {
             texts: &self.texts,
+            chunking: &self.chunking,
             docs: BTreeMap::new(),
+            created: BTreeMap::new(),
+            inserted: BTreeSet::new(),
             removed: BTreeSet::new(),
             project: &self.project,
+            index: &self.index,
             manifest_file: &self.manifest_file,
             split: self.split,
             reservations: &reservations,
@@ -535,83 +642,93 @@ impl Session {
             diagnostics: vec![d],
         })?;
         let warnings = std::mem::take(&mut tx.warnings);
-        let removed = std::mem::take(&mut tx.removed);
-        let edited: Vec<(String, String)> = tx
-            .docs
-            .into_iter()
-            .map(|(p, d)| (p, d.to_string()))
-            .filter(|(p, t)| self.texts.get(p) != Some(t))
-            .collect();
+        let edits = tx.finish();
 
-        let mut next = self.texts.clone();
         let mut patch = Patch::default();
-        for (path, after) in edited {
+        for (path, chunk, after) in edits.chunks {
+            let fc = &self.chunking[&path];
+            let whole = &self.texts[&path];
+            let (chunk, before) = if fc.count() == 1 {
+                (None, whole.clone())
+            } else {
+                (Some(chunk), whole[fc.range(chunk)].to_string())
+            };
+            let (lens_before, lens_after) = if chunk.is_none() {
+                (Some(vec![before.len()]), Some(vec![after.len()]))
+            } else {
+                (None, None)
+            };
+            patch.files.push(FilePatch {
+                path,
+                chunk,
+                before: Some(before),
+                after: Some(after),
+                lens_before,
+                lens_after,
+            });
+        }
+        for (path, after) in edits.created {
+            let lens_after = FileChunks::for_file(&path, &after, self.chunk_bytes).lens;
             patch.files.push(FilePatch {
                 before: self.texts.get(&path).cloned(),
-                path: path.clone(),
-                after: Some(after.clone()),
+                lens_before: self.chunking.get(&path).map(|c| c.lens.clone()),
+                path,
+                chunk: None,
+                after: Some(after),
+                lens_after: Some(lens_after),
             });
-            next.insert(path, after);
         }
-        for path in removed {
+        for path in edits.removed {
             if let Some(before) = self.texts.get(&path) {
                 patch.files.push(FilePatch {
                     before: Some(before.clone()),
-                    path: path.clone(),
+                    lens_before: self.chunking.get(&path).map(|c| c.lens.clone()),
+                    path,
+                    chunk: None,
                     after: None,
+                    lens_after: None,
                 });
-                next.remove(&path);
             }
         }
+        let mut next = self.texts.clone();
+        let mut next_chunking = self.chunking.clone();
+        apply_patch(&mut next, &mut next_chunking, &patch, self.chunk_bytes);
 
-        let opened = open_texts(&next, &self.manifest_file);
-        let before = error_keys(&self.diagnostics);
-        let mut introduced: Vec<Diagnostic> = Vec::new();
-        let mut seen: BTreeMap<_, usize> = BTreeMap::new();
-        for d in opened.diagnostics.iter().filter(|d| d.is_error()) {
-            let k = (d.code.to_string(), d.message.clone(), d.id_path.clone());
-            let n = seen.entry(k.clone()).or_insert(0);
-            *n += 1;
-            if *n > before.get(&k).copied().unwrap_or(0) {
-                introduced.push(d.clone());
-            }
-        }
-        let Some(project) = opened.project else {
-            return Err(Rejected {
-                diagnostics: opened.diagnostics,
-            });
-        };
-        if !introduced.is_empty() {
-            return Err(Rejected {
-                diagnostics: introduced,
-            });
-        }
-
-        let old_warnings = warning_keys(&self.diagnostics);
         let mut warnings = warnings;
-        warnings.extend(
-            opened
-                .diagnostics
-                .iter()
-                .filter(|d| {
-                    !d.is_error()
-                        && !old_warnings.contains(&(
-                            d.code.to_string(),
-                            d.message.clone(),
-                            d.id_path.clone(),
-                        ))
-                })
-                .cloned(),
-        );
+        warnings.extend(self.install_patch(&patch, &next, &next_chunking, true)?);
 
-        let files = patch.files.iter().map(|f| f.path.clone()).collect();
+        let mut files: Vec<String> = Vec::new();
+        for f in &patch.files {
+            if !files.contains(&f.path) {
+                files.push(f.path.clone());
+            }
+        }
         if !patch.is_empty() {
-            let merge = key.is_some() && self.open_key.as_deref() == key && !self.undo.is_empty();
+            let mut merge =
+                key.is_some() && self.open_key.as_deref() == key && !self.undo.is_empty();
+            if merge {
+                // whole-file and per-chunk patches of one file do not merge
+                let last = self.undo.last().expect("checked non-empty");
+                merge = !patch.files.iter().any(|f| {
+                    last.patch
+                        .files
+                        .iter()
+                        .any(|o| o.path == f.path && o.chunk.is_some() != f.chunk.is_some())
+                });
+            }
             if merge {
                 let last = self.undo.last_mut().expect("checked non-empty");
                 for f in patch.files {
-                    match last.patch.files.iter_mut().find(|o| o.path == f.path) {
-                        Some(o) => o.after = f.after,
+                    match last
+                        .patch
+                        .files
+                        .iter_mut()
+                        .find(|o| o.path == f.path && o.chunk == f.chunk)
+                    {
+                        Some(o) => {
+                            o.after = f.after;
+                            o.lens_after = f.lens_after;
+                        }
                         None => last.patch.files.push(f),
                     }
                 }
@@ -625,8 +742,7 @@ impl Session {
         }
         self.open_key = key.map(String::from);
         self.texts = next;
-        self.project = project;
-        self.diagnostics = opened.diagnostics;
+        self.chunking = next_chunking;
         Ok(Applied {
             changed_ids,
             files,
@@ -635,37 +751,70 @@ impl Session {
     }
 }
 
-fn suggest_id(project: &Project, text: &str) -> String {
+fn suggest_id(project: &Project, index: &Index, text: &str) -> String {
     let base = slugify(text);
-    let mut taken: Vec<String> = project
-        .manifest
-        .objects()
-        .into_iter()
-        .map(|(id, _)| id.to_string())
-        .collect();
-    all_group_ids(&project.manifest.groups, &mut taken);
+    let taken =
+        |id: &str| crate::validate::is_object(&project.manifest, id) || index.groups().contains(id);
     let mut id = base.clone();
     let mut n = 2;
-    while taken.contains(&id) {
+    while taken(&id) {
         id = format!("{base}_{n}");
         n += 1;
     }
     id
 }
 
-/// The working state a command edits. Documents are parsed on first use;
-/// after the command returns, every document whose text differs becomes part
-/// of the [`Patch`].
+/// What a finished command changed, before it is turned into a [`Patch`].
+pub(super) struct Edits {
+    /// Edited chunks: (file, chunk, new text of the chunk).
+    pub chunks: Vec<(String, usize, String)>,
+    /// Files created or replaced whole: (path, new text).
+    pub created: Vec<(String, String)>,
+    pub removed: BTreeSet<String>,
+}
+
+/// The working state a command edits. Chunks are parsed on first use (see
+/// `chunks`); after the command returns, every chunk whose text differs
+/// becomes part of the [`Patch`].
 pub struct Tx<'a> {
     texts: &'a BTreeMap<String, String>,
-    docs: BTreeMap<String, DocumentMut>,
+    chunking: &'a Chunking,
+    docs: BTreeMap<(String, usize), DocumentMut>,
+    /// Files this command created (or re-created after removing them).
+    created: BTreeMap<String, DocumentMut>,
+    /// Documents an insert has already made non-empty and newline-ended.
+    inserted: BTreeSet<(String, usize)>,
     removed: BTreeSet<String>,
     project: &'a Project,
+    index: &'a Index,
     manifest_file: &'a str,
     split: bool,
     reservations: &'a dyn IdReservations,
     active_layout: Option<&'a str>,
     warnings: Vec<Diagnostic>,
+}
+
+fn parse_doc(path: &str, text: &str) -> Result<DocumentMut, Diagnostic> {
+    text.parse::<DocumentMut>()
+        .map_err(|e| diag(codes::UNSUPPORTED_SHAPE, format!("{path}: {e}"), None))
+}
+
+/// The header line a chunk after the first is parsed behind.
+const SENTINEL: &str = "[__kpdb_chunk__]\n";
+
+/// The text of an edited chunk, without its sentinel.
+fn render_chunk(idx: usize, doc: &DocumentMut) -> String {
+    let text = doc.to_string();
+    if idx > 0 {
+        if let Some(rest) = text.strip_prefix(SENTINEL) {
+            return rest.to_string();
+        }
+    }
+    text
+}
+
+fn no_file(path: &str) -> Diagnostic {
+    diag(codes::NOT_FOUND, format!("no such file `{path}`"), None)
 }
 
 impl Tx<'_> {
@@ -687,45 +836,179 @@ impl Tx<'_> {
         self.split
     }
 
-    /// The editable document of a Project file.
-    pub fn doc_mut(&mut self, path: &str) -> Result<&mut DocumentMut, Diagnostic> {
-        if !self.docs.contains_key(path) {
-            if self.removed.contains(path) {
-                return Err(diag(
-                    codes::NOT_FOUND,
-                    format!("no such file `{path}`"),
-                    None,
-                ));
-            }
-            let text = self
-                .texts
-                .get(path)
-                .ok_or_else(|| diag(codes::NOT_FOUND, format!("no such file `{path}`"), None))?;
-            let doc = text
-                .parse::<DocumentMut>()
-                .map_err(|e| diag(codes::UNSUPPORTED_SHAPE, format!("{path}: {e}"), None))?;
-            self.docs.insert(path.to_string(), doc);
+    fn chunk_count(&self, file: &str) -> usize {
+        self.chunking.get(file).map_or(1, FileChunks::count)
+    }
+
+    /// Run `f` on what chunk `idx` of `file` holds now, including edits made
+    /// so far (without copying the stored metadata).
+    fn with_meta<T>(&self, file: &str, idx: usize, f: impl FnOnce(&ChunkMeta) -> T) -> T {
+        if let Some(doc) = self.docs.get(&(file.to_string(), idx)) {
+            return f(&ChunkMeta::of_table(doc.as_table()));
         }
-        Ok(self.docs.get_mut(path).expect("just inserted"))
+        if let Some(Some(m)) = self.chunking.get(file).map(|fc| &fc.meta[idx]) {
+            return f(m);
+        }
+        let text = self.chunk_text(file, idx).unwrap_or_default();
+        f(&ChunkMeta::of_text(&text).unwrap_or_default())
+    }
+
+    /// The original text of a chunk.
+    fn chunk_text(&self, file: &str, idx: usize) -> Option<String> {
+        let text = self.texts.get(file)?;
+        Some(match self.chunking.get(file) {
+            Some(fc) => text[fc.range(idx)].to_string(),
+            None => text.clone(),
+        })
+    }
+
+    /// The chunk of `file` that holds what `path` addresses: the Object for
+    /// `[section, id, ...]`, else the chunk with that top-level key.
+    fn chunk_for_path(&self, file: &str, path: &[&str]) -> usize {
+        let n = self.chunk_count(file);
+        if n == 1 || path.is_empty() {
+            return 0;
+        }
+        let object = path.len() >= 2 && super::chunks::section_kind(path[0]).is_some();
+        (0..n)
+            .find(|&i| {
+                self.with_meta(file, i, |m| {
+                    if object {
+                        m.has_object(path[0], path[1])
+                    } else {
+                        m.tops.iter().any(|t| t == path[0])
+                    }
+                })
+            })
+            .unwrap_or(0)
+    }
+
+    /// The chunk a new table goes into: right after the last table under
+    /// the first of `anchors` that exists, else at the end of the file.
+    fn chunk_for_insert(&self, file: &str, anchors: &[&[&str]]) -> usize {
+        let n = self.chunk_count(file);
+        if n == 1 {
+            return 0;
+        }
+        for a in anchors {
+            let Some(first) = a.first() else { continue };
+            let object_section = super::chunks::section_kind(first).is_some();
+            let found = (0..n).rev().find(|&i| {
+                self.with_meta(file, i, |m| match (object_section, a.len()) {
+                    (true, 1) => m.objs.iter().any(|(k, _)| k.section() == *first),
+                    (true, _) => m.has_object(first, a[1]),
+                    (false, _) => m.tops.iter().any(|t| t == first),
+                })
+            });
+            if let Some(i) = found {
+                return i;
+            }
+        }
+        n - 1
+    }
+
+    fn chunk_doc(&mut self, file: &str, idx: usize) -> Result<&mut DocumentMut, Diagnostic> {
+        let key = (file.to_string(), idx);
+        if !self.docs.contains_key(&key) {
+            let text = self.chunk_text(file, idx).ok_or_else(|| no_file(file))?;
+            // A chunk after the first is parsed behind a sentinel table, so
+            // that toml_edit renders a table made explicit at its start with
+            // the blank line it would have in the middle of the whole file.
+            let text = if idx > 0 {
+                format!("{SENTINEL}{text}")
+            } else {
+                text
+            };
+            self.docs.insert(key.clone(), parse_doc(file, &text)?);
+        }
+        Ok(self.docs.get_mut(&key).expect("just inserted"))
+    }
+
+    /// The editable document at the end of `file`: where text appended to the
+    /// file goes. For a small file that is the whole file.
+    pub fn doc_at_end(&mut self, file: &str) -> Result<&mut DocumentMut, Diagnostic> {
+        if self.created.contains_key(file) {
+            return Ok(self.created.get_mut(file).expect("checked"));
+        }
+        if self.removed.contains(file) || !self.texts.contains_key(file) {
+            return Err(no_file(file));
+        }
+        let last = self.chunk_count(file) - 1;
+        self.chunk_doc(file, last)
+    }
+
+    /// The editable document that holds what `path` addresses in `file`:
+    /// the Object `[section, id, ...]`, a `groups` or `order` table, a
+    /// top-level key. For a small file that is the whole file.
+    pub fn doc_at(&mut self, file: &str, path: &[&str]) -> Result<&mut DocumentMut, Diagnostic> {
+        if self.created.contains_key(file) {
+            return Ok(self.created.get_mut(file).expect("checked"));
+        }
+        if self.removed.contains(file) || !self.texts.contains_key(file) {
+            return Err(no_file(file));
+        }
+        let idx = self.chunk_for_path(file, path);
+        self.chunk_doc(file, idx)
+    }
+
+    /// Insert `new` as `parent_path.key` (see `edit::insert_table`) into the
+    /// chunk that holds the first of `anchors` that exists.
+    pub(crate) fn insert_table(
+        &mut self,
+        file: &str,
+        parent_path: &[&str],
+        key: &str,
+        new: toml_edit::Table,
+        anchors: &[&[&str]],
+    ) -> Result<(), Diagnostic> {
+        let idx = if self.created.contains_key(file) {
+            usize::MAX
+        } else {
+            if self.removed.contains(file) || !self.texts.contains_key(file) {
+                return Err(no_file(file));
+            }
+            self.chunk_for_insert(file, anchors)
+        };
+        let done = self.inserted.contains(&(file.to_string(), idx));
+        let doc = if idx == usize::MAX {
+            self.created.get_mut(file).expect("checked")
+        } else {
+            self.chunk_doc(file, idx)?
+        };
+        super::edit::insert_table_checked(doc, parent_path, key, new, anchors, done)?;
+        self.inserted.insert((file.to_string(), idx));
+        Ok(())
     }
 
     /// Every Project file as of now: existing ones, plus created, minus removed.
     pub fn files(&self) -> Vec<String> {
         let mut paths: BTreeSet<String> = self.texts.keys().cloned().collect();
-        paths.extend(self.docs.keys().cloned());
+        paths.extend(self.created.keys().cloned());
         paths.retain(|p| !self.removed.contains(p));
         paths.into_iter().collect()
     }
 
     /// The current text of a file, including edits made so far in this command.
     pub fn file_text(&self, path: &str) -> Option<String> {
+        if let Some(d) = self.created.get(path) {
+            return Some(d.to_string());
+        }
         if self.removed.contains(path) {
             return None;
         }
-        match self.docs.get(path) {
-            Some(d) => Some(d.to_string()),
-            None => self.texts.get(path).cloned(),
+        let whole = self.texts.get(path)?;
+        let n = self.chunk_count(path);
+        if !(0..n).any(|i| self.docs.contains_key(&(path.to_string(), i))) {
+            return Some(whole.clone());
         }
+        let mut out = String::with_capacity(whole.len());
+        for i in 0..n {
+            match self.docs.get(&(path.to_string(), i)) {
+                Some(d) => out.push_str(&render_chunk(i, d)),
+                None => out.push_str(&self.chunk_text(path, i).unwrap_or_default()),
+            }
+        }
+        Some(out)
     }
 
     /// Create a new file (for a new Group in split storage).
@@ -737,39 +1020,65 @@ impl Tx<'_> {
                 None,
             ));
         }
-        let doc = text
-            .parse::<DocumentMut>()
-            .map_err(|e| diag(codes::UNSUPPORTED_SHAPE, format!("{path}: {e}"), None))?;
+        let doc = parse_doc(path, text)?;
         self.removed.remove(path);
-        self.docs.insert(path.to_string(), doc);
+        self.docs.retain(|(f, _), _| f != path);
+        self.created.insert(path.to_string(), doc);
         Ok(())
     }
 
     /// Delete a file (a Group's `group.toml`); the deletion is part of the Patch.
     pub fn remove_file(&mut self, path: &str) {
-        self.docs.remove(path);
+        self.created.remove(path);
+        self.docs.retain(|(f, _), _| f != path);
         self.removed.insert(path.to_string());
     }
 
-    /// Like [`Tx::doc_mut`], but a file that does not exist yet starts as
-    /// `initial` (it becomes a new file when the command succeeds).
+    /// Like [`Tx::doc_at`] for a small whole file, but a file that does not
+    /// exist yet starts as `initial` (it becomes a new file when the command
+    /// succeeds).
     pub fn doc_mut_or_new(
         &mut self,
         path: &str,
         initial: &str,
     ) -> Result<&mut DocumentMut, Diagnostic> {
-        if !self.docs.contains_key(path) && !self.texts.contains_key(path) {
-            let doc = initial
-                .parse::<DocumentMut>()
-                .map_err(|e| diag(codes::UNSUPPORTED_SHAPE, format!("{path}: {e}"), None))?;
-            self.docs.insert(path.to_string(), doc);
+        if !self.created.contains_key(path) && !self.texts.contains_key(path) {
+            let doc = parse_doc(path, initial)?;
+            self.created.insert(path.to_string(), doc);
         }
-        self.doc_mut(path)
+        self.doc_at(path, &[])
     }
 
     /// Paths of every file the Session holds (not those a command created).
     pub fn paths(&self) -> Vec<String> {
         self.texts.keys().cloned().collect()
+    }
+
+    /// What the command changed.
+    pub(super) fn finish(self) -> Edits {
+        let mut chunks = Vec::new();
+        for ((file, idx), doc) in self.docs {
+            let after = render_chunk(idx, &doc);
+            let before = &self.texts[&file];
+            let before = match self.chunking.get(&file) {
+                Some(fc) => &before[fc.range(idx)],
+                None => before.as_str(),
+            };
+            if before != after {
+                chunks.push((file, idx, after));
+            }
+        }
+        let created = self
+            .created
+            .into_iter()
+            .map(|(p, d)| (p, d.to_string()))
+            .filter(|(p, t)| self.texts.get(p) != Some(t))
+            .collect();
+        Edits {
+            chunks,
+            created,
+            removed: self.removed,
+        }
     }
 
     /// Report a non-blocking warning with the result.
@@ -797,12 +1106,32 @@ impl Tx<'_> {
     }
 
     pub fn suggest_id(&self, text: &str) -> String {
-        suggest_id(self.project, text)
+        suggest_id(self.project, self.index, text)
+    }
+
+    /// Whether a Group with this Id exists.
+    pub fn has_group(&self, id: &str) -> bool {
+        self.index.groups().contains(id)
+    }
+
+    /// The Ids of the Objects inside any of the Groups `groups`, in the
+    /// order a listing gives them (kind, then file order).
+    pub fn objects_in_groups(&self, groups: &[String]) -> Vec<String> {
+        let m = &self.project.manifest;
+        let mut found: Vec<(ObjectKind, usize, &str)> = Vec::new();
+        for g in groups {
+            for (kind, id) in self.index.members(g) {
+                found.push((*kind, crate::index::position(m, *kind, id), id));
+            }
+        }
+        found.sort();
+        found.dedup();
+        found.into_iter().map(|(_, _, id)| id.to_string()).collect()
     }
 
     /// Everything that refers to `id`, as of before this command.
     pub fn impact(&self, id: &str) -> Vec<super::Reference> {
-        super::delete::impact(self.project, self.reservations, id)
+        super::delete::impact_indexed(self.project, self.index, self.reservations, id)
     }
 
     /// The file that holds Objects of `group` (`None`: the Project root). In
@@ -841,7 +1170,7 @@ impl Tx<'_> {
     /// Keep the manifest's `[order]` list for `section` in step with a new Object.
     pub fn order_add(&mut self, section: &str, id: &str) -> Result<(), Diagnostic> {
         let manifest = self.manifest_file.to_string();
-        let doc = self.doc_mut(&manifest)?;
+        let doc = self.doc_at(&manifest, &[crate::split::ORDER_KEY])?;
         if let Some(arr) = order_list(doc, section) {
             arr.push(id);
         }
@@ -851,7 +1180,7 @@ impl Tx<'_> {
     /// Drop a removed Object from the `[order]` list.
     pub fn order_remove(&mut self, section: &str, id: &str) -> Result<(), Diagnostic> {
         let manifest = self.manifest_file.to_string();
-        let doc = self.doc_mut(&manifest)?;
+        let doc = self.doc_at(&manifest, &[crate::split::ORDER_KEY])?;
         if let Some(arr) = order_list(doc, section) {
             let found = arr.iter().position(|v| v.as_str() == Some(id));
             if let Some(i) = found {

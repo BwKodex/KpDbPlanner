@@ -61,13 +61,31 @@ pub(crate) fn insert_table(
     doc: &mut DocumentMut,
     parent_path: &[&str],
     key: &str,
-    mut new: Table,
+    new: Table,
     anchors: &[&[&str]],
 ) -> Result<(), Diagnostic> {
+    insert_table_checked(doc, parent_path, key, new, anchors, false)
+}
+
+/// [`insert_table`]; `known_ends_cleanly` says the document is known to be
+/// non-empty and to end with a newline (an earlier insert into it made it
+/// so), which saves rendering the whole document to find out.
+pub(crate) fn insert_table_checked(
+    doc: &mut DocumentMut,
+    parent_path: &[&str],
+    key: &str,
+    mut new: Table,
+    anchors: &[&[&str]],
+    known_ends_cleanly: bool,
+) -> Result<(), Diagnostic> {
     let order = positioned(doc);
-    let rendered = doc.to_string();
-    let first = rendered.trim().is_empty();
-    if !first && !rendered.ends_with('\n') {
+    let (first, ends_cleanly) = if known_ends_cleanly {
+        (false, true)
+    } else {
+        let rendered = doc.to_string();
+        (rendered.trim().is_empty(), rendered.ends_with('\n'))
+    };
+    if !first && !ends_cleanly {
         // a file without a final newline would run into the new header
         let trailing = doc.trailing().as_str().unwrap_or_default().to_string();
         doc.set_trailing(format!("{trailing}\n"));

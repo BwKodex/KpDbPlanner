@@ -9,6 +9,7 @@ use super::object::{locate, no_object};
 use super::session::IdReservations;
 use super::{codes, Command, Tx};
 use crate::diagnostic::Diagnostic;
+use crate::index::{position, Index};
 use crate::project::Project;
 
 /// What kind of thing refers to an Object.
@@ -56,69 +57,59 @@ impl Reference {
     }
 }
 
-/// Everything that refers to `id`, in a stable order: foreign keys, view
-/// dependencies, triggers, enum Fields, sequence defaults, then Layouts.
+/// Everything that refers to `id` in a bare Project, by building an index
+/// of it first (use [`impact_indexed`] when an index is at hand).
 pub(crate) fn impact(
     project: &Project,
     reservations: &dyn IdReservations,
     id: &str,
 ) -> Vec<Reference> {
+    let index = Index::build(&project.manifest);
+    impact_indexed(project, &index, reservations, id)
+}
+
+/// Everything that refers to `id`, in a stable order: foreign keys, view
+/// dependencies, triggers, enum Fields, sequence defaults, then Layouts. The
+/// inbound references come from the [`Index`]; nothing is scanned.
+pub(crate) fn impact_indexed(
+    project: &Project,
+    index: &Index,
+    reservations: &dyn IdReservations,
+    id: &str,
+) -> Vec<Reference> {
     let m = &project.manifest;
-    let mut out = Vec::new();
-    let r = |kind, from: String, owner: &str, removable| Reference {
-        kind,
-        from,
-        owner: owner.to_string(),
-        removable,
+    let rank = |k: ReferenceKind| match k {
+        ReferenceKind::ForeignKey => 0,
+        ReferenceKind::ViewDependency => 1,
+        ReferenceKind::Trigger => 2,
+        ReferenceKind::EnumField => 3,
+        ReferenceKind::SequenceDefault => 4,
+        ReferenceKind::Layout => 5,
     };
-    for (tid, t) in &m.tables {
-        for (fk_id, fk) in &t.foreign_keys {
-            if fk.references == id {
-                out.push(r(
-                    ReferenceKind::ForeignKey,
-                    format!("{tid}.{fk_id}"),
-                    tid,
-                    true,
-                ));
-            }
+    let mut inbound: Vec<_> = index.inbound(id).iter().collect();
+    inbound.sort_by_key(|r| (rank(r.kind), position(m, r.owner_kind, &r.owner), r.seq));
+    let mut out: Vec<Reference> = Vec::new();
+    for r in inbound {
+        let reference = Reference {
+            kind: r.kind,
+            from: r.from.clone(),
+            owner: r.owner.clone(),
+            // an enum Field cannot be fixed by a delete; change the Field
+            removable: r.kind != ReferenceKind::EnumField,
+        };
+        // a view that lists the Object twice is one reference
+        if r.kind == ReferenceKind::ViewDependency && out.last() == Some(&reference) {
+            continue;
         }
-    }
-    for (vid, v) in &m.views {
-        if v.depends_on.iter().any(|d| d == id) {
-            out.push(r(ReferenceKind::ViewDependency, vid.clone(), vid, true));
-        }
-    }
-    for (tid, t) in &m.triggers {
-        if t.table == id {
-            out.push(r(ReferenceKind::Trigger, tid.clone(), tid, true));
-        }
-    }
-    for (tid, t) in &m.tables {
-        for (fid, f) in &t.fields {
-            if f.enum_ref.as_deref() == Some(id) {
-                out.push(r(
-                    ReferenceKind::EnumField,
-                    format!("{tid}.{fid}"),
-                    tid,
-                    false,
-                ));
-            }
-        }
-    }
-    for (tid, t) in &m.tables {
-        for (fid, f) in &t.fields {
-            if f.default.as_ref().and_then(|d| d.sequence.as_deref()) == Some(id) {
-                out.push(r(
-                    ReferenceKind::SequenceDefault,
-                    format!("{tid}.{fid}"),
-                    tid,
-                    true,
-                ));
-            }
-        }
+        out.push(reference);
     }
     for d in reservations.references(id) {
-        out.push(r(ReferenceKind::Layout, d, "", true));
+        out.push(Reference {
+            kind: ReferenceKind::Layout,
+            from: d,
+            owner: String::new(),
+            removable: true,
+        });
     }
     out
 }
@@ -127,7 +118,7 @@ fn remove_from_doc(tx: &mut Tx<'_>, r: &Reference, id: &str) -> Result<(), Diagn
     let owner = r.owner.as_str();
     let (kind, group) = locate(&tx.project().manifest, owner).ok_or_else(|| no_object(owner))?;
     let file = tx.group_file(group.as_deref())?;
-    let doc = tx.doc_mut(&file)?;
+    let doc = tx.doc_at(&file, &[kind.section(), owner])?;
     match r.kind {
         ReferenceKind::ForeignKey => {
             let fk = r.from.split_once('.').map_or("", |p| p.1);
@@ -213,7 +204,7 @@ pub(super) fn delete_objects(
         let (kind, group) = locate(&tx.project().manifest, id).ok_or_else(|| no_object(id))?;
         let file = tx.group_file(group.as_deref())?;
         let section = kind.section();
-        let sec = table_at_mut(tx.doc_mut(&file)?, &[section])
+        let sec = table_at_mut(tx.doc_at(&file, &[section, id])?, &[section])
             .ok_or_else(|| unsupported(&format!("Object `{id}`")))?;
         sec.remove(id);
         tx.order_remove(section, id)?;

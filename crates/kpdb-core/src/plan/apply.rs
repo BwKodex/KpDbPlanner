@@ -149,7 +149,7 @@ impl Command for ApplyPlan<'_> {
             changed.push(o.id.clone());
         }
         for (file, chunk) in chunks {
-            let doc = tx.doc_mut(&file)?;
+            let doc = tx.doc_at_end(&file)?;
             let mut text = doc.to_string();
             if !text.is_empty() && !text.ends_with('\n') {
                 text.push('\n');

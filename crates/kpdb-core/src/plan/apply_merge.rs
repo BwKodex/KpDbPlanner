@@ -11,8 +11,8 @@ use toml_edit::{Item, Table, Value};
 
 use super::{Change, Plan, SourceRef};
 use crate::command::{
-    diag, insert_table, locate, put_tree, rebase_layouts, set_value, table_at_mut, take_tree,
-    unsupported, Command, MoveObject, Tx,
+    diag, locate, put_tree, rebase_layouts, set_value, table_at_mut, take_tree, unsupported,
+    Command, MoveObject, Tx,
 };
 use crate::diagnostic::Diagnostic;
 use crate::merge::{Attrs, Edit, Val};
@@ -138,7 +138,7 @@ fn update(tx: &mut Tx<'_>, id: &str, edits: &[Edit]) -> Result<(), Diagnostic> {
                 let (mut path, key) = element_path(section, id, element)?;
                 path.extend(key);
                 let refs: Vec<&str> = path.iter().map(String::as_str).collect();
-                let t = table_at_mut(tx.doc_mut(&file)?, &refs)
+                let t = table_at_mut(tx.doc_at(&file, &refs)?, &refs)
                     .ok_or_else(|| unsupported(&format!("`{}`", path.join("."))))?;
                 let segs: Vec<&str> = attr.split('.').collect();
                 match to {
@@ -151,13 +151,13 @@ fn update(tx: &mut Tx<'_>, id: &str, edits: &[Edit]) -> Result<(), Diagnostic> {
                 let Some(key) = key else { continue };
                 let refs: Vec<&str> = parent.iter().map(String::as_str).collect();
                 let anchors: [&[&str]; 2] = [&refs, &refs[..2]];
-                insert_table(tx.doc_mut(&file)?, &refs, &key, new_table(attrs)?, &anchors)?;
+                tx.insert_table(&file, &refs, &key, new_table(attrs)?, &anchors)?;
             }
             Edit::RemoveElement { element } => {
                 let (parent, key) = element_path(section, id, element)?;
                 let Some(key) = key else { continue };
                 let refs: Vec<&str> = parent.iter().map(String::as_str).collect();
-                if let Some(t) = table_at_mut(tx.doc_mut(&file)?, &refs) {
+                if let Some(t) = table_at_mut(tx.doc_at(&file, &refs)?, &refs) {
                     t.remove(&key);
                 }
             }
@@ -169,7 +169,7 @@ fn update(tx: &mut Tx<'_>, id: &str, edits: &[Edit]) -> Result<(), Diagnostic> {
 fn relink(tx: &mut Tx<'_>, id: &str, src: &SourceRef) -> Result<(), Diagnostic> {
     let (section, group, _) = section_and_group(tx, id)?;
     let file = tx.group_file(group.as_deref())?;
-    let t = table_at_mut(tx.doc_mut(&file)?, &[section, id])
+    let t = table_at_mut(tx.doc_at(&file, &[section, id])?, &[section, id])
         .ok_or_else(|| unsupported(&format!("Object `{id}`")))?;
     if !t.contains_key("source") {
         t.insert("source", Item::Table(Table::new()));
@@ -212,11 +212,11 @@ fn move_to(
     if tx.is_split() {
         let src = tx.group_file(from.as_deref())?;
         let dest = format!("{}/{}", chain.join("/"), crate::split::GROUP_FILE);
-        let tree = take_tree(tx.doc_mut(&src)?, &[section], id)?;
-        put_tree(tx.doc_mut(&dest)?, &[section], id, tree, &[&[section]])?;
+        let tree = take_tree(tx.doc_at(&src, &[section, id])?, &[section], id)?;
+        put_tree(tx, &dest, &[section], id, tree, &[&[section]])?;
     } else {
         let file = tx.manifest_file().to_string();
-        let t = table_at_mut(tx.doc_mut(&file)?, &[section, id])
+        let t = table_at_mut(tx.doc_at(&file, &[section, id])?, &[section, id])
             .ok_or_else(|| unsupported(&format!("Object `{id}`")))?;
         set_value(t, "group", Value::from(to.unwrap_or_default()));
     }
@@ -249,7 +249,7 @@ pub(super) fn apply(
             // The planner checked that nothing the merge keeps still uses it.
             let (section, group, _) = section_and_group(tx, id)?;
             let file = tx.group_file(group.as_deref())?;
-            let sec = table_at_mut(tx.doc_mut(&file)?, &[section])
+            let sec = table_at_mut(tx.doc_at(&file, &[section, id])?, &[section])
                 .ok_or_else(|| unsupported(&format!("Object `{id}`")))?;
             sec.remove(id);
             tx.order_remove(section, id)?;

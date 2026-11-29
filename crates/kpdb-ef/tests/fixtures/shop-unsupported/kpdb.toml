@@ -1,0 +1,14 @@
+format_version = 1
+name = "legacy-shop"
+
+[sources.ef]
+kind = "ef"
+dialect = "postgresql"
+path = "Model"
+
+[tables.animals]
+db_name = "Animals"
+comment = "Hand-made in the Project; the code's inheritance is unmapped, so this is never altered."
+
+[tables.animals.fields.id]
+type = "integer"

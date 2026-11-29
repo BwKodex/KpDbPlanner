@@ -9,6 +9,7 @@ pub mod convert;
 pub mod diagnostic;
 pub mod export;
 pub mod import;
+mod index;
 pub mod layout;
 pub mod lifecycle;
 pub mod merge;
