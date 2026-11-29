@@ -253,7 +253,13 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
     let mut deferred: BTreeSet<String> = BTreeSet::new();
     let project = session.project();
     let pinned = |id: &str, fid: &str| pinned_of(project, id, fid);
-    let mut patcher = patch::Patcher::new(&files, &project_side.files, &code, &project_side.lens, &pinned);
+    let mut patcher = patch::Patcher::new(
+        &files,
+        &project_side.files,
+        &code,
+        &project_side.lens,
+        &pinned,
+    );
     for id in ids {
         let b = old_baseline.objects.get(id);
         let p = project_side.lens.objects.get(id).map(|o| &o.state);
@@ -344,11 +350,7 @@ pub fn plan_sync(session: &Session, opts: &SyncOptions) -> Result<SyncPlan, Vec<
     plan.changes = changes.clone();
     plan.write_baseline = false;
 
-    let next = apply::next_baseline(
-        &old_baseline,
-        &project_side.lens.states(),
-        &code.states(),
-    );
+    let next = apply::next_baseline(&old_baseline, &project_side.lens.states(), &code.states());
     Ok(SyncPlan {
         code_path: rel,
         project_changes: changes,

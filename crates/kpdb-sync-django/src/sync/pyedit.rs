@@ -140,10 +140,14 @@ fn call_of(node: Node, src: &str) -> Option<Call> {
         .into_iter()
         .map(|a| {
             if a.kind() == "keyword_argument" {
-                let value = a.child_by_field_name("value").map_or(a.byte_range(), |v| v.byte_range());
+                let value = a
+                    .child_by_field_name("value")
+                    .map_or(a.byte_range(), |v| v.byte_range());
                 Arg {
                     range: a.byte_range(),
-                    name: a.child_by_field_name("name").map(|n| text(n, src).to_string()),
+                    name: a
+                        .child_by_field_name("name")
+                        .map(|n| text(n, src).to_string()),
                     value,
                 }
             } else {
@@ -164,7 +168,9 @@ fn call_of(node: Node, src: &str) -> Option<Call> {
 }
 
 fn assignment(stmt: Node) -> Option<(Node, Node)> {
-    let assign = children(stmt).into_iter().find(|c| c.kind() == "assignment")?;
+    let assign = children(stmt)
+        .into_iter()
+        .find(|c| c.kind() == "assignment")?;
     Some((
         assign.child_by_field_name("left")?,
         assign.child_by_field_name("right")?,
@@ -181,7 +187,9 @@ fn meta_of(node: Node, src: &str) -> Meta {
         indent = src[start..body.start_byte()].to_string();
         for stmt in children(body) {
             append_at = line_end_incl(src, stmt.end_byte().saturating_sub(1));
-            let Some((left, right)) = assignment(stmt) else { continue };
+            let Some((left, right)) = assignment(stmt) else {
+                continue;
+            };
             let mut items = Vec::new();
             let mut list = None;
             if right.kind() == "list" {
@@ -206,7 +214,8 @@ fn meta_of(node: Node, src: &str) -> Meta {
             assigns.push(MetaAssign {
                 key: text(left, src).to_string(),
                 stmt: stmt.byte_range(),
-                lines: line_start(src, stmt.start_byte())..line_end_incl(src, stmt.end_byte().saturating_sub(1)),
+                lines: line_start(src, stmt.start_byte())
+                    ..line_end_incl(src, stmt.end_byte().saturating_sub(1)),
                 value: right.byte_range(),
                 items,
                 list,
@@ -224,7 +233,9 @@ fn meta_of(node: Node, src: &str) -> Meta {
 /// A standalone expression's value (`"x"` to `Str`).
 fn expr_of(code: &str) -> Py {
     let wrapped = format!("_ = {code}");
-    let Some(tree) = pyast::parse(&wrapped) else { return Py::Other(code.into()) };
+    let Some(tree) = pyast::parse(&wrapped) else {
+        return Py::Other(code.into());
+    };
     let root = tree.root_node();
     children(root)
         .first()
@@ -242,11 +253,14 @@ fn class_of(node: Node, outer: Node, src: &str) -> Option<Class> {
     };
     let header_end = colon.map_or(node.start_byte(), |c| line_end(src, c.end_byte()));
     let marker = colon.and_then(|c| marker_in(src, c.end_byte(), c.end_byte()));
-    let first = children(body).first().map_or(body.start_byte(), |s| s.start_byte());
+    let first = children(body)
+        .first()
+        .map_or(body.start_byte(), |s| s.start_byte());
     let indent = src[line_start(src, first)..first].to_string();
     let mut class = Class {
         name,
-        lines: line_start(src, outer.start_byte())..line_end_incl(src, outer.end_byte().saturating_sub(1)),
+        lines: line_start(src, outer.start_byte())
+            ..line_end_incl(src, outer.end_byte().saturating_sub(1)),
         header_end,
         marker,
         indent,
@@ -273,8 +287,12 @@ fn class_of(node: Node, outer: Node, src: &str) -> Option<Class> {
                 continue;
             }
         }
-        let Some((left, right)) = assignment(stmt) else { continue };
-        let Some(call) = call_of(right, src) else { continue };
+        let Some((left, right)) = assignment(stmt) else {
+            continue;
+        };
+        let Some(call) = call_of(right, src) else {
+            continue;
+        };
         let tail = &src[call.func_tail.clone()];
         if left.kind() != "identifier" {
             continue;

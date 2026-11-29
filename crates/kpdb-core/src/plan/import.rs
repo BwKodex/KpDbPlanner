@@ -326,12 +326,7 @@ pub fn plan_with(
             let pt = id.and_then(|id| project.manifest.tables.get(id));
             src_fids.insert(
                 o.name.clone(),
-                reimport::field_ids(
-                    &t,
-                    bt.as_ref(),
-                    pt,
-                    decisions.field_id_hints.get(&o.name),
-                ),
+                reimport::field_ids(&t, bt.as_ref(), pt, decisions.field_id_hints.get(&o.name)),
             );
         }
     }

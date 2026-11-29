@@ -96,7 +96,9 @@ impl<'a> Patcher<'a> {
     fn code_class(&self, id: &str) -> Option<(usize, usize)> {
         let info = self.code.objects.get(id)?.class.as_ref()?;
         let fi = self.files.iter().position(|f| f.path == info.file)?;
-        let ci = self.code_idx[fi].iter().position(|c| c.name == info.class)?;
+        let ci = self.code_idx[fi]
+            .iter()
+            .position(|c| c.name == info.class)?;
         Some((fi, ci))
     }
 
@@ -128,8 +130,12 @@ impl<'a> Patcher<'a> {
     /// Mark the model of Object `id` (new in the code, just imported) and its
     /// fields with `kpdb:` markers, so renames survive.
     pub fn mark_imported(&mut self, id: &str) {
-        let Some((fi, ci)) = self.code_class(id) else { return };
-        let Some(obj) = self.code.objects.get(id) else { return };
+        let Some((fi, ci)) = self.code_class(id) else {
+            return;
+        };
+        let Some(obj) = self.code.objects.get(id) else {
+            return;
+        };
         let class = &self.code_idx[fi][ci];
         let text = &self.files[fi].text;
         let mut edits = Vec::new();
@@ -139,14 +145,24 @@ impl<'a> Patcher<'a> {
                 text: format!("  # kpdb:{id}"),
             });
         }
-        let kpdb_core::plan::NewBody::Table(t) = &obj.new.body else { return };
-        let columns = obj.class.as_ref().map(|c| c.columns.clone()).unwrap_or_default();
+        let kpdb_core::plan::NewBody::Table(t) = &obj.new.body else {
+            return;
+        };
+        let columns = obj
+            .class
+            .as_ref()
+            .map(|c| c.columns.clone())
+            .unwrap_or_default();
         for f in &class.fields {
             if f.marker.is_some() {
                 continue;
             }
-            let Some(col) = columns.iter().find(|(a, _)| *a == f.attr).map(|(_, c)| c) else { continue };
-            let Some(field) = t.fields.iter().find(|x| &x.db_name == col) else { continue };
+            let Some(col) = columns.iter().find(|(a, _)| *a == f.attr).map(|(_, c)| c) else {
+                continue;
+            };
+            let Some(field) = t.fields.iter().find(|x| &x.db_name == col) else {
+                continue;
+            };
             let at = pyedit::line_end(text, f.lines.end.saturating_sub(1).max(f.lines.start));
             edits.push(TextEdit {
                 range: at..at,
@@ -156,19 +172,27 @@ impl<'a> Patcher<'a> {
         self.changes.push(CodeChange {
             id: id.to_string(),
             file: self.files[fi].path.clone(),
-            description: format!("mark model `{}` and its fields with `# kpdb:{id}` markers", class.name),
+            description: format!(
+                "mark model `{}` and its fields with `# kpdb:{id}` markers",
+                class.name
+            ),
         });
         self.edits[fi].extend(edits);
     }
 
     /// Mark a field new in the code (just imported into an existing model).
     pub fn mark_field(&mut self, id: &str, fid: &str) {
-        let Some((fi, ci, k)) = self.field_of(id, fid) else { return };
+        let Some((fi, ci, k)) = self.field_of(id, fid) else {
+            return;
+        };
         let f = &self.code_idx[fi][ci].fields[k];
         if f.marker.is_some() {
             return;
         }
-        let at = pyedit::line_end(&self.files[fi].text, f.lines.end.saturating_sub(1).max(f.lines.start));
+        let at = pyedit::line_end(
+            &self.files[fi].text,
+            f.lines.end.saturating_sub(1).max(f.lines.start),
+        );
         self.edits[fi].push(TextEdit {
             range: at..at,
             text: format!("  # kpdb:{id}.{fid}"),
@@ -183,7 +207,10 @@ impl<'a> Patcher<'a> {
     /// Generate the model of Object `id` (new in the Project) into the code.
     pub fn add_object(&mut self, id: &str) {
         let Some((gfi, gci)) = self.gen_class(id) else {
-            self.not_patched(id, format!("`{id}` has no model to generate (views, procedures and the like)"));
+            self.not_patched(
+                id,
+                format!("`{id}` has no model to generate (views, procedures and the like)"),
+            );
             return;
         };
         let path = self.gen[gfi].path.clone();
@@ -194,7 +221,11 @@ impl<'a> Patcher<'a> {
         if let Some(fi) = self.files.iter().position(|f| f.path == path) {
             let text = &self.files[fi].text;
             let at = text.len();
-            let lead = if text.is_empty() || text.ends_with('\n') { "\n\n" } else { "\n\n\n" };
+            let lead = if text.is_empty() || text.ends_with('\n') {
+                "\n\n"
+            } else {
+                "\n\n\n"
+            };
             self.edits[fi].push(TextEdit {
                 range: at..at,
                 text: format!("{lead}{block}\n"),
@@ -215,7 +246,9 @@ impl<'a> Patcher<'a> {
 
     /// Delete the model of Object `id` (gone from the Project).
     pub fn remove_object(&mut self, id: &str) {
-        let Some((fi, ci)) = self.code_class(id) else { return };
+        let Some((fi, ci)) = self.code_class(id) else {
+            return;
+        };
         let text = &self.files[fi].text;
         let class = &self.code_idx[fi][ci];
         let mut range = class.lines.clone();
@@ -244,18 +277,32 @@ impl<'a> Patcher<'a> {
             file: self.files[fi].path.clone(),
             description: format!("remove model `{}`", class.name),
         });
-        self.edits[fi].push(TextEdit { range, text: String::new() });
+        self.edits[fi].push(TextEdit {
+            range,
+            text: String::new(),
+        });
     }
 
     fn field_of(&self, id: &str, fid: &str) -> Option<(usize, usize, usize)> {
         let (fi, ci) = self.code_class(id)?;
         let obj = self.code.objects.get(id)?;
         let col = match &obj.new.body {
-            kpdb_core::plan::NewBody::Table(t) => t.fields.iter().find(|f| f.id == fid)?.db_name.clone(),
+            kpdb_core::plan::NewBody::Table(t) => {
+                t.fields.iter().find(|f| f.id == fid)?.db_name.clone()
+            }
             _ => return None,
         };
-        let attr = &obj.class.as_ref()?.columns.iter().find(|(_, c)| *c == col)?.0;
-        let k = self.code_idx[fi][ci].fields.iter().position(|f| &f.attr == attr)?;
+        let attr = &obj
+            .class
+            .as_ref()?
+            .columns
+            .iter()
+            .find(|(_, c)| *c == col)?
+            .0;
+        let k = self.code_idx[fi][ci]
+            .fields
+            .iter()
+            .position(|f| &f.attr == attr)?;
         Some((fi, ci, k))
     }
 
@@ -276,17 +323,29 @@ impl<'a> Patcher<'a> {
             .as_ref()
             .and_then(|m| m.assigns.iter().find(|a| a.key == key));
         let edit = match (have, want) {
-            (Some(a), Some(w)) if code[a.value.clone()] != w => TextEdit { range: a.value.clone(), text: w },
-            (Some(a), None) => TextEdit { range: a.lines.clone(), text: String::new() },
+            (Some(a), Some(w)) if code[a.value.clone()] != w => TextEdit {
+                range: a.value.clone(),
+                text: w,
+            },
+            (Some(a), None) => TextEdit {
+                range: a.lines.clone(),
+                text: String::new(),
+            },
             (None, Some(w)) => match &class.meta {
                 Some(m) => {
                     let at = m.append_at;
-                    TextEdit { range: at..at, text: format!("{}{key} = {w}\n", m.indent) }
+                    TextEdit {
+                        range: at..at,
+                        text: format!("{}{key} = {w}\n", m.indent),
+                    }
                 }
                 None => {
                     let at = class.lines.end;
                     let i = &class.indent;
-                    TextEdit { range: at..at, text: format!("\n{i}class Meta:\n{i}{i}{key} = {w}\n") }
+                    TextEdit {
+                        range: at..at,
+                        text: format!("\n{i}class Meta:\n{i}{i}{key} = {w}\n"),
+                    }
                 }
             },
             _ => return Some(()),
@@ -311,8 +370,13 @@ impl<'a> Patcher<'a> {
                 Some(kpdb_core::merge::Val::Str(s)) => Some(s.clone()),
                 _ => None,
             });
-        let (Some(name), Some((fi, ci)), Some((gfi, gci))) = (name, self.code_class(id), self.gen_class(id)) else {
-            self.not_patched(id, format!("{}: the constraint has no name to find it by", e.describe()));
+        let (Some(name), Some((fi, ci)), Some((gfi, gci))) =
+            (name, self.code_class(id), self.gen_class(id))
+        else {
+            self.not_patched(
+                id,
+                format!("{}: the constraint has no name to find it by", e.describe()),
+            );
             return false;
         };
         let (code, gen) = (&self.files[fi].text, &self.gen[gfi].text);
@@ -320,7 +384,10 @@ impl<'a> Patcher<'a> {
         let find = |m: &Option<pyedit::Meta>| {
             m.as_ref().and_then(|m| {
                 m.assigns.iter().find_map(|a| {
-                    a.items.iter().position(|i| i.name.as_deref() == Some(name.as_str())).map(|k| (a.clone(), k))
+                    a.items
+                        .iter()
+                        .position(|i| i.name.as_deref() == Some(name.as_str()))
+                        .map(|k| (a.clone(), k))
                 })
             })
         };
@@ -329,11 +396,20 @@ impl<'a> Patcher<'a> {
         let edit = match (have, want) {
             (Some((a, k)), None) if remove => {
                 if a.items.len() == 1 {
-                    TextEdit { range: a.lines.clone(), text: String::new() }
+                    TextEdit {
+                        range: a.lines.clone(),
+                        text: String::new(),
+                    }
                 } else if k + 1 < a.items.len() {
-                    TextEdit { range: a.items[k].range.start..a.items[k + 1].range.start, text: String::new() }
+                    TextEdit {
+                        range: a.items[k].range.start..a.items[k + 1].range.start,
+                        text: String::new(),
+                    }
                 } else {
-                    TextEdit { range: a.items[k - 1].range.end..a.items[k].range.end, text: String::new() }
+                    TextEdit {
+                        range: a.items[k - 1].range.end..a.items[k].range.end,
+                        text: String::new(),
+                    }
                 }
             }
             (Some((a, k)), Some((ga, gk))) if !add && !remove => {
@@ -341,33 +417,55 @@ impl<'a> Patcher<'a> {
                 if code[a.items[k].range.clone()] == text {
                     return false;
                 }
-                TextEdit { range: a.items[k].range.clone(), text }
+                TextEdit {
+                    range: a.items[k].range.clone(),
+                    text,
+                }
             }
             (None, Some((ga, gk))) if add => {
                 let text = gen[ga.items[gk].range.clone()].to_string();
-                match class.meta.as_ref().and_then(|m| m.assigns.iter().find(|x| x.key == ga.key)) {
+                match class
+                    .meta
+                    .as_ref()
+                    .and_then(|m| m.assigns.iter().find(|x| x.key == ga.key))
+                {
                     Some(a) => match a.items.last() {
-                        Some(last) => TextEdit { range: last.range.end..last.range.end, text: format!(", {text}") },
+                        Some(last) => TextEdit {
+                            range: last.range.end..last.range.end,
+                            text: format!(", {text}"),
+                        },
                         None => match a.list {
-                            Some((open, _)) => TextEdit { range: open..open, text },
+                            Some((open, _)) => TextEdit {
+                                range: open..open,
+                                text,
+                            },
                             None => return false,
                         },
                     },
                     None => match &class.meta {
                         Some(m) => {
                             let at = m.append_at;
-                            TextEdit { range: at..at, text: format!("{}{} = [{text}]\n", m.indent, ga.key) }
+                            TextEdit {
+                                range: at..at,
+                                text: format!("{}{} = [{text}]\n", m.indent, ga.key),
+                            }
                         }
                         None => {
                             let at = class.lines.end;
                             let i = &class.indent;
-                            TextEdit { range: at..at, text: format!("\n{i}class Meta:\n{i}{i}{} = [{text}]\n", ga.key) }
+                            TextEdit {
+                                range: at..at,
+                                text: format!("\n{i}class Meta:\n{i}{i}{} = [{text}]\n", ga.key),
+                            }
                         }
                     },
                 }
             }
             _ => {
-                self.not_patched(id, format!("{}: the constraint was not found in the code", e.describe()));
+                self.not_patched(
+                    id,
+                    format!("{}: the constraint was not found in the code", e.describe()),
+                );
                 return false;
             }
         };
@@ -386,14 +484,24 @@ impl<'a> Patcher<'a> {
             .as_ref()
             .map(|(_, lit)| self.gen[gfi].text[lit.clone()].to_string());
         let edit = match (&class.docstring, want) {
-            (Some((_, lit)), Some(w)) if code[lit.clone()] != w => TextEdit { range: lit.clone(), text: w },
+            (Some((_, lit)), Some(w)) if code[lit.clone()] != w => TextEdit {
+                range: lit.clone(),
+                text: w,
+            },
             (Some((stmt, _)), None) => {
-                let lines = pyedit::line_start(code, stmt.start)..pyedit::line_end_incl(code, stmt.end.saturating_sub(1));
-                TextEdit { range: lines, text: String::new() }
+                let lines = pyedit::line_start(code, stmt.start)
+                    ..pyedit::line_end_incl(code, stmt.end.saturating_sub(1));
+                TextEdit {
+                    range: lines,
+                    text: String::new(),
+                }
             }
             (None, Some(w)) => {
                 let at = pyedit::line_end_incl(code, class.header_end);
-                TextEdit { range: at..at, text: format!("{}{w}\n", class.indent) }
+                TextEdit {
+                    range: at..at,
+                    text: format!("{}{w}\n", class.indent),
+                }
             }
             _ => return Some(()),
         };
@@ -406,7 +514,13 @@ impl<'a> Patcher<'a> {
     pub fn object_edits(&mut self, id: &str, edits: &[Edit]) {
         let Some((fi, ci)) = self.code_class(id) else {
             for e in edits {
-                self.not_patched(id, format!("`{id}` has no model in the code to change ({})", e.describe()));
+                self.not_patched(
+                    id,
+                    format!(
+                        "`{id}` has no model in the code to change ({})",
+                        e.describe()
+                    ),
+                );
             }
             return;
         };
@@ -424,10 +538,15 @@ impl<'a> Patcher<'a> {
                             p.class |= class;
                             self.note(id, fi, e);
                         }
-                        None => self.not_patched(id, format!("{} has no counterpart in a model", e.describe())),
+                        None => self.not_patched(
+                            id,
+                            format!("{} has no counterpart in a model", e.describe()),
+                        ),
                     }
                 }
-                Edit::Set { element, .. } | Edit::AddElement { element, .. } | Edit::RemoveElement { element }
+                Edit::Set { element, .. }
+                | Edit::AddElement { element, .. }
+                | Edit::RemoveElement { element }
                     if element.starts_with("fk:") =>
                 {
                     let from_code = matches!(e, Edit::RemoveElement { .. });
@@ -449,10 +568,15 @@ impl<'a> Patcher<'a> {
                             p.relation = true;
                             self.note(id, fi, e);
                         }
-                        None => self.not_patched(id, format!("{}: foreign key column not found", e.describe())),
+                        None => self.not_patched(
+                            id,
+                            format!("{}: foreign key column not found", e.describe()),
+                        ),
                     }
                 }
-                Edit::Set { element, .. } | Edit::AddElement { element, .. } | Edit::RemoveElement { element }
+                Edit::Set { element, .. }
+                | Edit::AddElement { element, .. }
+                | Edit::RemoveElement { element }
                     if element.starts_with("index:")
                         || element.starts_with("unique:")
                         || element.starts_with("check:") =>
@@ -484,10 +608,15 @@ impl<'a> Patcher<'a> {
                     match gen {
                         Some(line) => {
                             let at = self.code_idx[fi][ci].insert_field_at;
-                            self.edits[fi].push(TextEdit { range: at..at, text: line });
+                            self.edits[fi].push(TextEdit {
+                                range: at..at,
+                                text: line,
+                            });
                             self.note(id, fi, e);
                         }
-                        None => self.not_patched(id, format!("{} has no generated field", e.describe())),
+                        None => {
+                            self.not_patched(id, format!("{} has no generated field", e.describe()))
+                        }
                     }
                 }
                 Edit::RemoveElement { element } if element.starts_with("field:") => {
@@ -495,10 +624,16 @@ impl<'a> Patcher<'a> {
                     match self.field_of(id, fid) {
                         Some((fi, ci, k)) => {
                             let range = self.code_idx[fi][ci].fields[k].lines.clone();
-                            self.edits[fi].push(TextEdit { range, text: String::new() });
+                            self.edits[fi].push(TextEdit {
+                                range,
+                                text: String::new(),
+                            });
                             self.note(id, fi, e);
                         }
-                        None => self.not_patched(id, format!("{}: field not found in the code", e.describe())),
+                        None => self.not_patched(
+                            id,
+                            format!("{}: field not found in the code", e.describe()),
+                        ),
                     }
                 }
                 other => self.not_patched(id, format!("{} is not supported yet", other.describe())),
@@ -510,13 +645,19 @@ impl<'a> Patcher<'a> {
     pub fn finish(mut self) -> Self {
         let work: Vec<_> = std::mem::take(&mut self.fields).into_iter().collect();
         for ((file, ci, _, fid), patch) in work {
-            let Some(fi) = self.files.iter().position(|f| f.path == file) else { continue };
+            let Some(fi) = self.files.iter().position(|f| f.path == file) else {
+                continue;
+            };
             let class = &self.code_idx[fi][ci];
             let Some(id) = self
                 .code
                 .objects
                 .iter()
-                .find(|(_, o)| o.class.as_ref().is_some_and(|c| c.file == file && c.class == class.name))
+                .find(|(_, o)| {
+                    o.class
+                        .as_ref()
+                        .is_some_and(|c| c.file == file && c.class == class.name)
+                })
                 .map(|(id, _)| id.clone())
             else {
                 continue;
@@ -529,14 +670,29 @@ impl<'a> Patcher<'a> {
         self
     }
 
-    fn field_edits(&self, id: &str, fi: usize, ci: usize, fid: &str, patch: &FieldPatch) -> Option<Vec<TextEdit>> {
+    fn field_edits(
+        &self,
+        id: &str,
+        fi: usize,
+        ci: usize,
+        fid: &str,
+        patch: &FieldPatch,
+    ) -> Option<Vec<TextEdit>> {
         // the code's statement: the field's column, then its attribute
         let obj = self.code.objects.get(id)?;
         let col = match &obj.new.body {
-            kpdb_core::plan::NewBody::Table(t) => t.fields.iter().find(|f| f.id == fid)?.db_name.clone(),
+            kpdb_core::plan::NewBody::Table(t) => {
+                t.fields.iter().find(|f| f.id == fid)?.db_name.clone()
+            }
             _ => return None,
         };
-        let attr = &obj.class.as_ref()?.columns.iter().find(|(_, c)| *c == col)?.0;
+        let attr = &obj
+            .class
+            .as_ref()?
+            .columns
+            .iter()
+            .find(|(_, c)| *c == col)?
+            .0;
         let class = &self.code_idx[fi][ci];
         let code_field = class.fields.iter().find(|f| &f.attr == attr)?;
         // the generated statement
@@ -558,7 +714,8 @@ impl<'a> Patcher<'a> {
             let (ours, theirs) = (code_field.call.positional(), gen_field.call.positional());
             match (ours.first(), theirs.first()) {
                 (Some(a), Some(b)) if code_src[a.range.clone()] != gen_src[b.range.clone()] => {
-                    ops.set.push((a.range.clone(), gen_src[b.range.clone()].to_string()));
+                    ops.set
+                        .push((a.range.clone(), gen_src[b.range.clone()].to_string()));
                 }
                 (Some(a), None) => ops.remove.push(a.range.clone()),
                 (None, Some(b)) => ops.first = Some(gen_src[b.range.clone()].to_string()),
@@ -650,7 +807,10 @@ impl CallOps {
             } else {
                 args[i].range.start..args[j].range.end
             };
-            out.push(TextEdit { range, text: String::new() });
+            out.push(TextEdit {
+                range,
+                text: String::new(),
+            });
             i = j + 1;
         }
         if let Some(f) = &self.first {

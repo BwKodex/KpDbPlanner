@@ -72,7 +72,10 @@ impl SyncPlan {
             if pyedit::parses(&f.text) && !pyedit::parses(&text) {
                 return Err(fail(
                     codes::PATCH_BROKE_SYNTAX,
-                    format!("the patched `{}` would not parse; nothing was written", f.path),
+                    format!(
+                        "the patched `{}` would not parse; nothing was written",
+                        f.path
+                    ),
                 ));
             }
             f.text = text;

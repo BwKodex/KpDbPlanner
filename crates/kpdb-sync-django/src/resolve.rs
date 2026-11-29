@@ -135,7 +135,11 @@ pub fn build(models: Vec<Model>, out: &mut DjangoRead) {
             class: m.class.clone(),
             file: m.file.clone(),
             table: QualName::new(None, &m.table),
-            columns: m.cols.iter().map(|c| (c.attr.clone(), c.name.clone())).collect(),
+            columns: m
+                .cols
+                .iter()
+                .map(|c| (c.attr.clone(), c.name.clone()))
+                .collect(),
         });
     }
     for (m, t) in models.iter().zip(tables) {

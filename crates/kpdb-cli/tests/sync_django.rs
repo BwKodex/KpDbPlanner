@@ -130,11 +130,17 @@ fn a_change_made_in_code_reaches_the_project() {
     let (out, err, status) = sync(&dir, &["--check"]);
     assert_eq!(status, 0, "{out}{err}");
     assert!(out.contains("length: 40 -> 60"), "{out}");
-    assert!(manifest(&dir).contains("length = 40"), "check writes nothing");
+    assert!(
+        manifest(&dir).contains("length = 40"),
+        "check writes nothing"
+    );
     let (out, err, status) = sync(&dir, &["--yes"]);
     assert_eq!(status, 0, "{out}{err}");
     let m = manifest(&dir);
-    assert!(m.contains("length = 60") && !m.contains("length = 40"), "{m}");
+    assert!(
+        m.contains("length = 60") && !m.contains("length = 40"),
+        "{m}"
+    );
     assert_eq!(models(&dir), code, "the code was not touched");
     let (out, _, status) = sync(&dir, &["--check"]);
     assert_eq!(status, 0, "{out}");
@@ -165,13 +171,19 @@ fn a_change_made_in_the_project_patches_only_the_schema_in_code() {
     let (out, err, status) = sync(&dir, &["--yes"]);
     assert_eq!(status, 0, "{out}{err}");
     let (out, _, _) = sync(&dir, &["--check"]);
-    assert!(out.contains("Nothing to sync"), "hand-written code is not schema: {out}");
+    assert!(
+        out.contains("Nothing to sync"),
+        "hand-written code is not schema: {out}"
+    );
 
     let m = manifest(&dir).replace("length = 40", "length = 50");
     fs::write(dir.join("kpdb.toml"), &m).unwrap();
     let (out, err, status) = sync(&dir, &["--check"]);
     assert_eq!(status, 0, "{out}{err}");
-    assert!(out.contains("code (") && out.contains("length: 40 -> 50"), "{out}");
+    assert!(
+        out.contains("code (") && out.contains("length: 40 -> 50"),
+        "{out}"
+    );
     assert_eq!(models(&dir), code, "check writes nothing");
     let (out, err, status) = sync(&dir, &["--yes"]);
     assert_eq!(status, 0, "{out}{err}");
@@ -191,15 +203,16 @@ fn different_attributes_merge_and_the_same_attribute_is_a_conflict() {
     // code changes the length of `name`; the Project makes `email` required
     let code = models(&dir).replace("max_length=40", "max_length=60");
     fs::write(dir.join("web/core/models.py"), &code).unwrap();
-    let m = manifest(&dir).replace(
-        "length = 80\nnullable = true",
-        "length = 80",
-    );
+    let m = manifest(&dir).replace("length = 80\nnullable = true", "length = 80");
     fs::write(dir.join("kpdb.toml"), &m).unwrap();
     let (out, err, status) = sync(&dir, &["--yes"]);
     assert_eq!(status, 0, "{out}{err}");
     assert!(manifest(&dir).contains("length = 60"));
-    assert!(!models(&dir).contains("null=True, db_column=\"email\""), "{}", models(&dir));
+    assert!(
+        !models(&dir).contains("null=True, db_column=\"email\""),
+        "{}",
+        models(&dir)
+    );
     let (out, _, _) = sync(&dir, &["--check"]);
     assert!(out.contains("Nothing to sync"), "{out}");
 
@@ -210,9 +223,19 @@ fn different_attributes_merge_and_the_same_attribute_is_a_conflict() {
     fs::write(dir.join("kpdb.toml"), &m).unwrap();
     let (out, _, status) = sync(&dir, &["--yes"]);
     assert_eq!(status, 1, "{out}");
-    assert!(out.contains("conflict [customer/field:name/length]"), "{out}");
-    assert!(out.contains("Project `90`") && out.contains("code `70`"), "{out}");
-    assert_eq!((manifest(&dir), models(&dir)), (m.clone(), code.clone()), "left alone");
+    assert!(
+        out.contains("conflict [customer/field:name/length]"),
+        "{out}"
+    );
+    assert!(
+        out.contains("Project `90`") && out.contains("code `70`"),
+        "{out}"
+    );
+    assert_eq!(
+        (manifest(&dir), models(&dir)),
+        (m.clone(), code.clone()),
+        "left alone"
+    );
 
     let (out, _, status) = sync(&dir, &["--yes", "--prefer", "project"]);
     assert_eq!(status, 0, "{out}");
@@ -223,7 +246,10 @@ fn different_attributes_merge_and_the_same_attribute_is_a_conflict() {
     fs::write(dir.join("web/core/models.py"), &code).unwrap();
     let m = manifest(&dir).replace("length = 90", "length = 12");
     fs::write(dir.join("kpdb.toml"), &m).unwrap();
-    let (out, _, status) = sync(&dir, &["--yes", "--resolve", "customer/field:name/length=code"]);
+    let (out, _, status) = sync(
+        &dir,
+        &["--yes", "--resolve", "customer/field:name/length=code"],
+    );
     assert_eq!(status, 0, "{out}");
     assert!(manifest(&dir).contains("length = 11"));
     assert_eq!(models(&dir), code);
@@ -248,12 +274,24 @@ fn a_model_added_by_hand_is_imported_on_confirmation() {
     let (out, err, status) = run(&dir, &["sync", "django", "--path", "web"], "y\n");
     assert_eq!(status, 0, "{out}{err}");
     let m = manifest(&dir);
-    assert!(m.contains("[tables.core_supplier.fields.rating]") && m.contains("nullable = true"), "{m}");
+    assert!(
+        m.contains("[tables.core_supplier.fields.rating]") && m.contains("nullable = true"),
+        "{m}"
+    );
     // the model is marked, so renames survive; nothing else changed
     let marked = models(&dir);
-    assert!(marked.contains("class Supplier(models.Model):  # kpdb:core_supplier\n"), "{marked}");
-    assert!(marked.contains("max_length=30)  # kpdb:core_supplier.name\n"), "{marked}");
-    assert!(marked.contains("null=True)  # hand-written  # kpdb:core_supplier.rating\n"), "{marked}");
+    assert!(
+        marked.contains("class Supplier(models.Model):  # kpdb:core_supplier\n"),
+        "{marked}"
+    );
+    assert!(
+        marked.contains("max_length=30)  # kpdb:core_supplier.name\n"),
+        "{marked}"
+    );
+    assert!(
+        marked.contains("null=True)  # hand-written  # kpdb:core_supplier.rating\n"),
+        "{marked}"
+    );
     assert!(marked.contains("    def __str__(self):\n        return self.name\n"));
     let (out, _, _) = sync(&dir, &["--check"]);
     assert!(out.contains("Nothing to sync"), "{out}");
@@ -270,9 +308,20 @@ fn a_table_added_to_the_project_is_generated_into_the_code() {
     let (out, err, status) = sync(&dir, &["--yes"]);
     assert_eq!(status, 0, "{out}{err}");
     let after = models(&dir);
-    assert!(after.starts_with(&code), "existing code is untouched, new model appended");
-    assert!(after.contains("class Tag(models.Model):  # kpdb:tag\n"), "{after}");
-    assert!(after.contains("label = models.CharField(max_length=20, db_column=\"label\")  # kpdb:tag.label"), "{after}");
+    assert!(
+        after.starts_with(&code),
+        "existing code is untouched, new model appended"
+    );
+    assert!(
+        after.contains("class Tag(models.Model):  # kpdb:tag\n"),
+        "{after}"
+    );
+    assert!(
+        after.contains(
+            "label = models.CharField(max_length=20, db_column=\"label\")  # kpdb:tag.label"
+        ),
+        "{after}"
+    );
     assert_eq!(manifest(&dir), m);
     let (out, _, _) = sync(&dir, &["--check"]);
     assert!(out.contains("Nothing to sync"), "{out}");
@@ -292,14 +341,20 @@ fn deleting_a_table_in_the_project_removes_its_model_only_with_allow_delete() {
     fs::write(dir.join("kpdb.toml"), &m).unwrap();
     let (out, _, status) = sync(&dir, &["--yes"]);
     assert_eq!(status, 0, "{out}");
-    assert!(out.contains("KP1451") && out.contains("--allow-delete"), "{out}");
+    assert!(
+        out.contains("KP1451") && out.contains("--allow-delete"),
+        "{out}"
+    );
     assert_eq!(models(&dir), code, "nothing is deleted without the flag");
     let (out, _, status) = sync(&dir, &["--yes", "--allow-delete"]);
     assert_eq!(status, 0, "{out}");
     let after = models(&dir);
     assert!(!after.contains("Invoice"), "{after}");
     assert!(after.contains("def helper(customer):"), "{after}");
-    assert!(after.starts_with(code.split("\n\nclass Invoice").next().unwrap()), "{after}");
+    assert!(
+        after.starts_with(code.split("\n\nclass Invoice").next().unwrap()),
+        "{after}"
+    );
     let (out, _, _) = sync(&dir, &["--check"]);
     assert!(out.contains("Nothing to sync"), "{out}");
 }
@@ -327,11 +382,10 @@ fn fields_added_and_deleted_on_either_side_carry_over() {
     let code = hand_edited(&dir);
     sync(&dir, &["--yes"]);
     // the Project drops `email` and adds `phone`; the code adds `vip` and drops `total`
-    let m = manifest(&dir)
-        .replace(
-            "[tables.customer.fields.email]\ntype = \"string\"\nlength = 80\nnullable = true\n",
-            "[tables.customer.fields.phone]\ntype = \"string\"\nlength = 15\nnullable = true\n",
-        );
+    let m = manifest(&dir).replace(
+        "[tables.customer.fields.email]\ntype = \"string\"\nlength = 80\nnullable = true\n",
+        "[tables.customer.fields.phone]\ntype = \"string\"\nlength = 15\nnullable = true\n",
+    );
     fs::write(dir.join("kpdb.toml"), &m).unwrap();
     let edited = code
         .replace(
@@ -349,11 +403,23 @@ fn fields_added_and_deleted_on_either_side_carry_over() {
     let after = models(&dir);
     assert!(after.contains("phone = models.CharField(max_length=15, null=True, db_column=\"phone\")  # kpdb:customer.phone"), "{after}");
     assert!(!after.contains("email = "), "{after}");
-    assert!(after.contains("vip = models.BooleanField(default=False)  # kpdb:customer.vip"), "{after}");
+    assert!(
+        after.contains("vip = models.BooleanField(default=False)  # kpdb:customer.vip"),
+        "{after}"
+    );
     let p = manifest(&dir);
-    assert!(p.contains("[tables.customer.fields.vip]") && !p.contains("invoice.fields.total"), "{p}");
-    assert!(p.contains("[tables.customer.fields.phone]") && !p.contains("fields.email"), "{p}");
-    assert!(after.contains("def __str__") && after.contains("log = logging"), "{after}");
+    assert!(
+        p.contains("[tables.customer.fields.vip]") && !p.contains("invoice.fields.total"),
+        "{p}"
+    );
+    assert!(
+        p.contains("[tables.customer.fields.phone]") && !p.contains("fields.email"),
+        "{p}"
+    );
+    assert!(
+        after.contains("def __str__") && after.contains("log = logging"),
+        "{after}"
+    );
     let (out, _, _) = sync(&dir, &["--check"]);
     assert!(out.contains("Nothing to sync"), "{out}");
 }
@@ -364,16 +430,28 @@ fn db_names_and_comments_changed_in_the_project_are_patched_into_the_code() {
     let code = hand_edited(&dir);
     sync(&dir, &["--yes"]);
     let m = manifest(&dir)
-        .replace("[tables.customer]\n", "[tables.customer]\ndb_name = \"clients\"\ncomment = \"Who buys\"\n")
-        .replace("[tables.customer.fields.name]\n", "[tables.customer.fields.name]\ndb_name = \"full_name\"\n");
+        .replace(
+            "[tables.customer]\n",
+            "[tables.customer]\ndb_name = \"clients\"\ncomment = \"Who buys\"\n",
+        )
+        .replace(
+            "[tables.customer.fields.name]\n",
+            "[tables.customer.fields.name]\ndb_name = \"full_name\"\n",
+        );
     fs::write(dir.join("kpdb.toml"), &m).unwrap();
     let (out, err, status) = sync(&dir, &["--yes"]);
     assert_eq!(status, 0, "{out}{err}");
     let after = models(&dir);
     assert!(after.contains("db_table = \"clients\""), "{after}");
-    assert!(after.contains("db_column=\"full_name\")  # kpdb:customer.name"), "{after}");
+    assert!(
+        after.contains("db_column=\"full_name\")  # kpdb:customer.name"),
+        "{after}"
+    );
     assert!(after.contains("\"\"\"Who buys\"\"\""), "{after}");
-    assert!(after.contains("def __str__") && after.contains("log = logging"), "{after}");
+    assert!(
+        after.contains("def __str__") && after.contains("log = logging"),
+        "{after}"
+    );
     let (out, _, _) = sync(&dir, &["--check"]);
     assert!(out.contains("Nothing to sync"), "{out}");
     let _ = code;
@@ -390,7 +468,10 @@ fn a_column_renamed_in_code_keeps_its_id_through_the_marker() {
     let (out, err, status) = sync(&dir, &["--yes"]);
     assert_eq!(status, 0, "{out}{err}");
     let m = manifest(&dir);
-    assert!(m.contains("[tables.customer.fields.email]") && m.contains("db_name = \"mail\""), "{m}");
+    assert!(
+        m.contains("[tables.customer.fields.email]") && m.contains("db_name = \"mail\""),
+        "{m}"
+    );
     assert_eq!(models(&dir), code);
 }
 
@@ -403,7 +484,10 @@ fn a_failed_apply_leaves_files_and_baseline_unchanged() {
     let m = manifest(&dir).replace("length = 40", "length = 50")
         + "\n[tables.tag]\nprimary_key = [\"id\"]\n\n[tables.tag.fields.id]\ntype = \"integer\"\nidentity = true\n";
     let m = m.replace("[tables.tag]\n", "[tables.tag]\ngroup = \"extra\"\n");
-    let m = m.replace("[tables.customer]\n", "[groups.extra]\n\n[tables.customer]\n");
+    let m = m.replace(
+        "[tables.customer]\n",
+        "[groups.extra]\n\n[tables.customer]\n",
+    );
     let m = m + "\n[targets.django.apps]\nextra = \"blocked/inner\"\n";
     fs::write(dir.join("kpdb.toml"), &m).unwrap();
     fs::write(dir.join("web/blocked"), "i am a file").unwrap();
@@ -412,8 +496,14 @@ fn a_failed_apply_leaves_files_and_baseline_unchanged() {
     assert_eq!(status, 1, "{out}{err}");
     assert!(out.contains("KP1459"), "{out}{err}");
     assert_eq!((models(&dir), manifest(&dir)), before);
-    assert_eq!(fs::read_to_string(dir.join("sync/django.sync.toml")).unwrap(), baseline);
-    assert_eq!(fs::read_to_string(dir.join("web/blocked")).unwrap(), "i am a file");
+    assert_eq!(
+        fs::read_to_string(dir.join("sync/django.sync.toml")).unwrap(),
+        baseline
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("web/blocked")).unwrap(),
+        "i am a file"
+    );
 }
 
 #[test]
@@ -429,16 +519,30 @@ fn foreign_keys_and_indexes_changed_in_the_project_are_patched() {
     assert_eq!(status, 0, "{out}{err}");
     let after = models(&dir);
     assert!(after.contains("on_delete=models.RESTRICT"), "{after}");
-    assert!(after.contains("models.Index(fields=[\"name\"], name=\"customer_by_name\")"), "{after}");
-    assert!(after.contains("models.UniqueConstraint(fields=[\"email\"], name=\"uq_email\")") || after.contains("UniqueConstraint"), "{after}");
+    assert!(
+        after.contains("models.Index(fields=[\"name\"], name=\"customer_by_name\")"),
+        "{after}"
+    );
+    assert!(
+        after.contains("models.UniqueConstraint(fields=[\"email\"], name=\"uq_email\")")
+            || after.contains("UniqueConstraint"),
+        "{after}"
+    );
     let (out, _, _) = sync(&dir, &["--check"]);
     assert!(out.contains("Nothing to sync"), "{out}");
     // and removing them again
-    let m2 = m.replace("\n[tables.customer.indexes.by_name]\nfields = [\"name\"]\n", "");
+    let m2 = m.replace(
+        "\n[tables.customer.indexes.by_name]\nfields = [\"name\"]\n",
+        "",
+    );
     fs::write(dir.join("kpdb.toml"), &m2).unwrap();
     let (out, err, status) = sync(&dir, &["--yes", "--allow-delete"]);
     assert_eq!(status, 0, "{out}{err}");
-    assert!(!models(&dir).contains("customer_by_name"), "{}", models(&dir));
+    assert!(
+        !models(&dir).contains("customer_by_name"),
+        "{}",
+        models(&dir)
+    );
     let (out, _, _) = sync(&dir, &["--check"]);
     assert!(out.contains("Nothing to sync"), "{out}");
 }
@@ -462,7 +566,10 @@ fn the_per_field_override_slot_pins_the_class_and_arguments_in_the_code() {
     fs::write(dir.join("kpdb.toml"), &m).unwrap();
     let (out, err, status) = sync(&dir, &["--yes"]);
     assert_eq!(status, 0, "{out}{err}");
-    assert_eq!(models(&dir), pinned.replace("max_length=80", "max_length=90"));
+    assert_eq!(
+        models(&dir),
+        pinned.replace("max_length=80", "max_length=90")
+    );
     let (out, _, _) = sync(&dir, &["--check"]);
     assert!(out.contains("Nothing to sync"), "{out}");
 }
@@ -475,7 +582,10 @@ fn what_cannot_be_patched_is_reported_and_stays_pending() {
     let before = models(&dir);
     let (out, err, status) = sync(&dir, &["--yes"]);
     assert_eq!(status, 0, "{out}{err}");
-    assert!(out.contains("KP1452") && out.contains("primary_key"), "{out}");
+    assert!(
+        out.contains("KP1452") && out.contains("primary_key"),
+        "{out}"
+    );
     assert!(out.contains("KP1455"), "{out}");
     assert!(models(&dir).contains("class Invoice") && before.contains("class Invoice"));
     // still pending next time
@@ -493,5 +603,8 @@ fn json_output_describes_the_plan() {
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(v["applied"], false);
     assert_eq!(v["project_changes"][0]["id"], "customer");
-    assert!(manifest(&dir).contains("length = 40"), "json without --yes never writes");
+    assert!(
+        manifest(&dir).contains("length = 40"),
+        "json without --yes never writes"
+    );
 }

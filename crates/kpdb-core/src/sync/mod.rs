@@ -67,7 +67,11 @@ impl Preferences {
             }
         };
         Resolutions {
-            by_key: self.by_key.iter().map(|(k, s)| (k.clone(), map(*s))).collect(),
+            by_key: self
+                .by_key
+                .iter()
+                .map(|(k, s)| (k.clone(), map(*s)))
+                .collect(),
             default: self.default.map(map),
         }
     }

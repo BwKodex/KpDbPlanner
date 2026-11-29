@@ -74,8 +74,8 @@ fn options(args: &SyncArgs) -> Result<SyncOptions, String> {
         let (key, how) = r
             .split_once('=')
             .ok_or_else(|| format!("--resolve wants KEY=project|code, got `{r}`"))?;
-        let side = Side::parse(how)
-            .ok_or_else(|| format!("--resolve `{r}`: say `project` or `code`"))?;
+        let side =
+            Side::parse(how).ok_or_else(|| format!("--resolve `{r}`: say `project` or `code`"))?;
         prefs.by_key.insert(key.to_string(), side);
     }
     prefs.default = args.prefer.as_deref().and_then(Side::parse);
