@@ -771,6 +771,16 @@
               "type": "null"
             }
           ]
+        },
+        "django": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DjangoTarget"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": {
@@ -816,6 +826,37 @@
             "null"
           ]
         }
+      }
+    },
+    "DjangoTarget": {
+      "description": "`[targets.django]`: how a Project is exported to Django.",
+      "type": "object",
+      "properties": {
+        "framework_version": {
+          "description": "The Django version targeted, `major.minor` (default `5.2`); limits\nwhich model features the export uses.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default_app": {
+          "description": "App label for Objects whose Group has no mapping (default `core`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "apps": {
+          "description": "Group Id to app label; a nested Group inherits its parent's app.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Raw"
       }
     }
   }

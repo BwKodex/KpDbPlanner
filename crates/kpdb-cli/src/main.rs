@@ -1,3 +1,5 @@
+mod django_cmd;
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -81,6 +83,14 @@ enum ExportTarget {
     Ef {
         /// Output folder, relative to the current directory.
         #[arg(long, default_value = "ef")]
+        out: PathBuf,
+        #[command(flatten)]
+        common: Common,
+    },
+    /// Generate Django models (one `models.py` per app).
+    Django {
+        /// Folder to write `<app>/models.py` files into.
+        #[arg(long, default_value = "export/django")]
         out: PathBuf,
         #[command(flatten)]
         common: Common,
@@ -239,6 +249,9 @@ fn main() -> ExitCode {
         Command::Export {
             target: ExportTarget::Ef { out, common },
         } => export_ef(&out, &common),
+        Command::Export {
+            target: ExportTarget::Django { out, common },
+        } => django_cmd::run(&out, &common),
         Command::Export {
             target: ExportTarget::Jsonschema { out, common },
         } => export_jsonschema(&out, &common),

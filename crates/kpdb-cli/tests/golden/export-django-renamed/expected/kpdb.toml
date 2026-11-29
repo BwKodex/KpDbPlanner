@@ -1,0 +1,17 @@
+format_version = 1
+name = "renamed"
+
+[tables.invoice]
+db_name = "tbl_invoice"
+primary_key = ["id"]
+
+[tables.invoice.fields.id]
+type = "integer"
+identity = true
+
+[tables.invoice.fields.amount]
+type = "integer"
+db_name = "amt"
+
+[tables.invoice.fields.note]
+type = "string"

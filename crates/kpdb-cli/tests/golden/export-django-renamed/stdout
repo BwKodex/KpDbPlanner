@@ -1,0 +1,6 @@
+Exported Django models to out
+  wrote out/core/models.py
+warning[KP0730]: field `invoice.amount` renamed from `amount` to `amt`; no migration is written
+  --> kpdb.toml (invoice.amount)
+warning[KP0730]: table `invoice` renamed from `invoice` to `tbl_invoice`; no migration is written
+  --> kpdb.toml (invoice)

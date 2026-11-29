@@ -1,0 +1,5 @@
+Exported Django models to out
+  wrote out/core/models.py
+  wrote out/sales_app/models.py
+warning[KP0733]: table `audit_log` has no primary key; Django will assume an `id` column that does not exist
+  --> kpdb.toml (audit_log)
