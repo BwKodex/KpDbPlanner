@@ -69,6 +69,10 @@
       "additionalProperties": {
         "$ref": "#/$defs/Enum"
       }
+    },
+    "targets": {
+      "description": "Per-Target export settings (`[targets.ef]`, ...).",
+      "$ref": "#/$defs/Targets"
     }
   },
   "required": [
@@ -752,6 +756,66 @@
       },
       "additionalProperties": {
         "$ref": "#/$defs/Raw"
+      }
+    },
+    "Targets": {
+      "description": "The `[targets]` section: one optional sub-section per Target.",
+      "type": "object",
+      "properties": {
+        "ef": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EfSettings"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Raw"
+      }
+    },
+    "EfSettings": {
+      "description": "`[targets.ef]` in the manifest. Every key is optional.",
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "description": "Root C# namespace. Default: the Project name in PascalCase, or `Model`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "db_context": {
+          "description": "Name of the generated `DbContext`. Default: `<Namespace last segment>DbContext`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nullable": {
+          "description": "Emit nullable reference types (`#nullable enable`). Default: true.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "dialect": {
+          "description": "A Dialect name. When set, that Dialect's Native types become\n`HasColumnType` and sequence defaults become `HasDefaultValueSql`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "group_namespaces": {
+          "description": "Map each Group to a nested namespace (and folder). Default: true.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
       }
     }
   }
