@@ -77,7 +77,11 @@ fn confirmed_runs_the_tools_warns_and_imports_the_script() {
     assert_eq!(plan.diagnostics[0].code, "KP1441");
     assert!(WARNING.contains("run"), "{WARNING}");
     let ids: Vec<_> = plan.changes.iter().map(|c| c.id().to_string()).collect();
-    assert_eq!(ids, ["customers"], "the migrations history table is not imported");
+    assert_eq!(
+        ids,
+        ["public", "customers"],
+        "the migrations history table is not imported"
+    );
 }
 
 #[test]

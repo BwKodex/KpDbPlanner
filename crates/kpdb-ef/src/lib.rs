@@ -10,6 +10,7 @@
 mod build;
 mod source;
 pub mod syntax;
+pub mod tools;
 
 pub use source::{plan_source, KIND};
 
