@@ -1,0 +1,43 @@
+format_version = 1
+name = "shop"
+default_layout = "main"
+
+[groups.sales]
+display_name = "Sales"
+
+[groups.sales.groups.eu]
+display_name = "EU"
+
+[groups.billing]
+
+[tables.customer]
+group = "sales"
+
+[tables.customer.fields.id]
+type = "integer"
+
+[tables.customer.fields.name]
+type = "string"
+
+[tables.order]
+group = "sales"
+
+[tables.order.fields.id]
+type = "integer"
+
+[tables.vat_rate]
+group = "eu"
+
+[tables.vat_rate.fields.id]
+type = "integer"
+
+[tables.invoice]
+group = "billing"
+
+[tables.invoice.fields.id]
+type = "integer"
+
+[tables.settings]
+
+[tables.settings.fields.id]
+type = "integer"

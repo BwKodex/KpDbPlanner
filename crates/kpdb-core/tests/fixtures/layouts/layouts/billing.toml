@@ -1,0 +1,15 @@
+format_version = 1
+
+# Billing only: the sales Group is hidden.
+[entries.sales]
+hidden = true
+
+[entries.billing]
+parent = ""
+x = 64
+y = 64
+
+[entries.invoice]
+parent = "billing"
+x = 8
+y = 8

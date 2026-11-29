@@ -10,10 +10,14 @@
 
 mod edit;
 mod field;
+mod layout;
 mod session;
 mod table;
 
 pub use field::{AddField, DeleteField, EditField, FieldEdit};
+pub use layout::{
+    rebase_layouts, MoveIntoGroup, MoveNode, SetCollapsed, SetDefaultLayout, SetHidden,
+};
 pub use session::{
     Applied, FilePatch, IdReservations, NoReservations, Patch, Rejected, SaveError, Session, Tx,
 };

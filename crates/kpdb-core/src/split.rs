@@ -297,6 +297,7 @@ impl Loader<'_> {
                 generator: None,
                 name: None,
                 dialects: Vec::new(),
+                default_layout: None,
                 groups: IndexMap::new(),
                 tables: gf.tables,
                 views: gf.views,
