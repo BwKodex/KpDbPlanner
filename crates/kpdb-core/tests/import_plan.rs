@@ -121,7 +121,7 @@ fn filters_limit_what_is_imported() {
 }
 
 #[test]
-fn objects_already_imported_from_the_source_are_left_alone() {
+fn objects_already_imported_from_the_source_are_merged_not_added_again() {
     let manifest = format!(
         "{MANIFEST}\n[tables.customer]\ndb_name = \"customer\"\n\n[tables.customer.source]\nsource = \"main\"\nschema = \"public\"\ndb_name = \"customer\"\n"
     );
@@ -131,8 +131,13 @@ fn objects_already_imported_from_the_source_are_left_alone() {
     );
     let ids: Vec<_> = added_tables(&p).into_iter().map(|t| t.0).collect();
     assert_eq!(ids, ["fresh"]);
-    assert_eq!(p.diagnostics.len(), 1);
-    assert_eq!(p.diagnostics[0].code, "KP1106");
+    // with no Baseline, `customer` is matched by its recorded source and
+    // only gains what the Project lacks
+    assert!(p.diagnostics.is_empty(), "{:?}", p.diagnostics);
+    assert!(p
+        .changes
+        .iter()
+        .any(|c| matches!(c, Change::UpdateObject { id, .. } if id == "customer")));
 }
 
 #[test]

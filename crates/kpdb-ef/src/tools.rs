@@ -8,7 +8,7 @@ use std::process::Command;
 
 use kpdb_core::command::Session;
 use kpdb_core::import::{self, ReadResult, SqlFile};
-use kpdb_core::plan::{import as planner, Plan};
+use kpdb_core::plan::{import as planner, Decisions, Plan};
 use kpdb_core::{Diagnostic, Severity};
 
 use crate::codes;
@@ -85,6 +85,17 @@ pub fn plan_via_tools(
     confirmed: bool,
     runner: &dyn ToolRunner,
 ) -> Result<Plan, Vec<Diagnostic>> {
+    plan_via_tools_with(session, name, confirmed, runner, &Decisions::default())
+}
+
+/// [`plan_via_tools`] with the user's answers to an earlier round.
+pub fn plan_via_tools_with(
+    session: &Session,
+    name: &str,
+    confirmed: bool,
+    runner: &dyn ToolRunner,
+    decisions: &Decisions,
+) -> Result<Plan, Vec<Diagnostic>> {
     let cfg = config(session, name)?;
     let Some(read) = import::reader_for(&cfg.dialect) else {
         return Err(bad(format!(
@@ -125,7 +136,14 @@ pub fn plan_via_tools(
         "this SQL came from running your project's code through the EF tools".into(),
     )];
     let existing = existing_baseline(session, name, &mut extra);
-    let mut plan = planner::plan(session.project(), name, cfg, result, existing.as_ref());
+    let mut plan = planner::plan_with(
+        session.project(),
+        name,
+        cfg,
+        result,
+        existing.as_ref(),
+        decisions,
+    );
     extra.append(&mut plan.diagnostics);
     plan.diagnostics = extra;
     Ok(plan)

@@ -756,6 +756,7 @@ pub fn build(files: &[CsFile]) -> EfRead {
     }
     let skips = unmapped_entities(&ents, &classes, &ent_names, default_schema.as_deref());
     let mut built: Vec<Built> = Vec::new();
+    let mut unmapped: Vec<QualName> = Vec::new();
     let mut used_enums: BTreeSet<String> = BTreeSet::new();
     for mut e in ents {
         let Some(c) = classes.get(&e.class) else {
@@ -769,6 +770,16 @@ pub fn build(files: &[CsFile]) -> EfRead {
                 *line,
                 None,
             );
+            let name = e
+                .view
+                .clone()
+                .or_else(|| e.table.clone())
+                .or_else(|| e.set_name.clone())
+                .unwrap_or_else(|| c.name.clone());
+            unmapped.push(QualName {
+                schema: e.schema.clone().or_else(|| default_schema.clone()),
+                name,
+            });
             continue;
         }
         if e.schema.is_none() {
@@ -873,6 +884,7 @@ pub fn build(files: &[CsFile]) -> EfRead {
         marked,
         fields,
         keys,
+        unmapped,
     }
 }
 

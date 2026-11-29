@@ -102,6 +102,8 @@ impl Command for ApplyPlan<'_> {
             }
         }
 
+        super::apply_merge::apply(tx, plan, &new_groups, &mut changed)?;
+
         // Objects: text per target file.
         let mut chunks: BTreeMap<String, String> = BTreeMap::new();
         for c in &plan.changes {

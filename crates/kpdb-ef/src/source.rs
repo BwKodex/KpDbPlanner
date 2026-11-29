@@ -11,7 +11,7 @@ use kpdb_core::command::{slugify, Session};
 use kpdb_core::import::codes as import_codes;
 use kpdb_core::import::model::QualName;
 use kpdb_core::model::SourceConfig;
-use kpdb_core::plan::{import as planner, Change, NewBody, Plan};
+use kpdb_core::plan::{import as planner, Change, Decisions, NewBody, Plan};
 use kpdb_core::{Diagnostic, Severity};
 
 use crate::{read_marked, CsFile, EfRead};
@@ -116,6 +116,16 @@ pub(crate) fn existing_baseline(
 /// Plan the import of EF Source `name` into the Session's Project. Reads
 /// the Source's `.cs` files (never runs them); writes nothing.
 pub fn plan_source(session: &Session, name: &str) -> Result<Plan, Vec<Diagnostic>> {
+    plan_source_with(session, name, &Decisions::default())
+}
+
+/// [`plan_source`] with the user's answers to an earlier round (accepted
+/// renames, conflict resolutions), as for any re-import.
+pub fn plan_source_with(
+    session: &Session,
+    name: &str,
+    decisions: &Decisions,
+) -> Result<Plan, Vec<Diagnostic>> {
     let cfg = config(session, name)?;
     let Some(rel) = &cfg.path else {
         return Err(bad(format!("source `{name}` has no `path`")));
@@ -140,52 +150,76 @@ pub fn plan_source(session: &Session, name: &str) -> Result<Plan, Vec<Diagnostic
     }
     let mut extra = Vec::new();
     let existing = existing_baseline(session, name, &mut extra);
-    let mut plan = plan_read(session, name, cfg, read_marked(&files), existing);
+    let mut plan = plan_read(
+        session,
+        name,
+        cfg,
+        read_marked(&files),
+        existing.as_ref(),
+        decisions,
+    );
     extra.append(&mut plan.diagnostics);
     plan.diagnostics = extra;
     Ok(plan)
 }
 
-/// Plan what the reader found: Ids named by markers are seeded into the
-/// Baseline the planner reuses, then Field and foreign key Ids are applied
-/// to the Plan.
-fn plan_read(
+/// Plan what the reader found. Ids named by `kpdb:` markers go in as hints
+/// for new Objects; Field and foreign key Ids are applied to the Plan after.
+/// Objects the code still has but this import cannot map (inheritance, ...)
+/// are never removed, even though the reader no longer lists them.
+pub(crate) fn plan_read(
     session: &Session,
     name: &str,
     cfg: &SourceConfig,
     ef: EfRead,
-    existing: Option<Baseline>,
+    existing: Option<&Baseline>,
+    decisions: &Decisions,
 ) -> Plan {
-    let mut seeded = existing.unwrap_or_else(|| Baseline::new(name, &cfg.dialect));
+    let mut decisions = decisions.clone();
     for m in &ef.marked {
-        let taken = seeded.objects.contains_key(&m.id)
-            || seeded
-                .objects
-                .values()
-                .any(|o| o.name == m.name && o.body.kind_name() == m.kind);
-        if taken {
-            continue;
-        }
-        if let Some(o) = ef
-            .read
-            .model
-            .objects
-            .iter()
-            .find(|o| o.name == m.name && o.body.kind_name() == m.kind)
-        {
-            seeded.objects.insert(m.id.clone(), o.clone());
+        if ef.read.model.find(&m.name).is_some() && planner::passes_filters(cfg, &m.name) {
+            decisions.id_hints.insert(m.name.clone(), m.id.clone());
         }
     }
-    let seeds: Vec<String> = seeded.objects.keys().cloned().collect();
-    let mut plan = planner::plan(session.project(), name, cfg, ef.read, Some(&seeded));
-    // Seeds the plan did not use stay out of the written Baseline.
-    plan.baseline.objects.retain(|id, _| {
-        !seeds.contains(id)
-            || plan
-                .changes
-                .iter()
-                .any(|c| matches!(c, Change::AddObject(o) if &o.id == id))
-    });
+    let mut plan = planner::plan_with(
+        session.project(),
+        name,
+        cfg,
+        ef.read,
+        existing,
+        &decisions,
+    );
+    if let Some(b) = existing {
+        let mut kept = Vec::new();
+        plan.changes.retain(|c| {
+            let Change::RemoveObject { id } = c else {
+                return true;
+            };
+            let unmapped = b
+                .objects
+                .get(id)
+                .is_some_and(|o| ef.unmapped.contains(&o.name));
+            if unmapped {
+                kept.push(id.clone());
+            }
+            !unmapped
+        });
+        for id in kept {
+            if let Some(o) = b.objects.get(&id) {
+                plan.baseline.objects.insert(id.clone(), o.clone());
+            }
+            plan.diagnostics.push(Diagnostic {
+                severity: Severity::Warning,
+                code: crate::codes::KEPT_UNMAPPED,
+                message: format!(
+                    "`{id}` is no longer imported because the code now uses a construct this import cannot map; it is kept as it is"
+                ),
+                file: None,
+                line: None,
+                id_path: Some(id),
+            });
+        }
+    }
     apply_field_ids(&mut plan, &ef.fields, &ef.keys);
     plan
 }

@@ -12,7 +12,7 @@ mod source;
 pub mod syntax;
 pub mod tools;
 
-pub use source::{plan_source, KIND};
+pub use source::{plan_source, plan_source_with, KIND};
 
 use kpdb_core::import::model::QualName;
 use kpdb_core::import::ReadResult;
@@ -37,6 +37,9 @@ pub mod codes {
     pub const SHADOW_KEY: &str = "KP1415";
     /// Configuration names a property or entity the code does not define.
     pub const UNKNOWN_MEMBER: &str = "KP1420";
+    /// An Object imported earlier is kept: the code now uses a construct
+    /// the import cannot map.
+    pub const KEPT_UNMAPPED: &str = "KP1416";
     /// The EF tools path needs explicit confirmation to run project code.
     pub const NOT_CONFIRMED: &str = "KP1440";
     /// Warning: the SQL came from running project code.
@@ -86,6 +89,8 @@ pub struct EfRead {
     pub marked: Vec<Marked>,
     pub fields: Vec<MarkedField>,
     pub keys: Vec<MarkedKey>,
+    /// Names (as the database sees them) of entities left unmapped.
+    pub unmapped: Vec<QualName>,
 }
 
 /// Read C# files into a [`ReadResult`] (markers are dropped; see

@@ -7,7 +7,7 @@ pub mod model;
 pub mod postgres;
 mod source;
 
-pub use source::{plan_source, reader_for, DdlReader};
+pub use source::{plan_source, plan_source_with, reader_for, DdlReader};
 
 /// Diagnostic codes of import (KP1100-KP1199).
 pub mod codes {
@@ -29,6 +29,21 @@ pub mod codes {
     pub const BAD_BASELINE: &str = "KP1107";
     /// A Plan could not be applied; nothing changed.
     pub const PLAN_REJECTED: &str = "KP1108";
+}
+
+/// Diagnostic codes of re-import and the merge (KP1300-KP1349).
+pub mod merge_codes {
+    /// The Source and the Project changed the same attribute (or one
+    /// removed what the other changed); left alone until resolved.
+    pub const CONFLICT: &str = "KP1300";
+    /// A removed Object and a new one look like a rename.
+    pub const RENAME_SUGGESTED: &str = "KP1301";
+    /// A removal was held back: something in the Project still uses the Object.
+    pub const REMOVAL_BLOCKED: &str = "KP1302";
+    /// A renamed Object has unresolved conflicts and was left as it is.
+    pub const HELD_BACK: &str = "KP1303";
+    /// A rename or resolution named something the Plan does not contain.
+    pub const BAD_DECISION: &str = "KP1304";
 }
 
 /// One input file of a DDL Source: its path (as shown in Diagnostics) and text.
