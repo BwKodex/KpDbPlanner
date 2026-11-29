@@ -110,6 +110,29 @@ pub fn parse(text: &str) -> Result<Rgb, String> {
     })
 }
 
+/// Diagnostic codes of colours (KP0950-KP0979).
+pub mod codes {
+    /// A Group's `color` is not a colour (error).
+    pub const INVALID_GROUP_COLOR: &str = "KP0950";
+    /// A Layout entry's `color` is not a colour (warning; it is ignored).
+    pub const INVALID_LAYOUT_COLOR: &str = "KP0951";
+}
+
+/// Validate a Group's own colour for Project validation. `report` is the
+/// validator's error sink: `(code, message, toml path, id)`.
+pub(crate) fn check_group(
+    color: Option<&str>,
+    id: &str,
+    toml_path: &mut Vec<&str>,
+    report: &mut dyn FnMut(&'static str, String, &[&str], &str),
+) {
+    if let Some(Err(msg)) = color.map(parse) {
+        toml_path.push("color");
+        report(codes::INVALID_GROUP_COLOR, msg, toml_path, id);
+        toml_path.pop();
+    }
+}
+
 // ------------------------------------------------------------ resolution
 
 /// How much each level of nesting mixes a colour toward white.
@@ -131,14 +154,25 @@ fn own_colors<'a>(
 /// their children. Returns the colour Diagnostics of the Layout.
 pub(crate) fn resolve_nodes(
     m: &crate::model::Manifest,
-    _layout: Option<&str>,
+    layout: Option<&str>,
     nodes: &mut indexmap::IndexMap<String, crate::layout::Node>,
 ) -> Vec<crate::Diagnostic> {
     use crate::layout::NodeKind;
+    let mut diags = Vec::new();
     let mut own = std::collections::BTreeMap::new();
     own_colors(&m.groups, &mut own);
     for i in 0..nodes.len() {
         let (id, node) = nodes.get_index(i).expect("in range");
+        if let Some(Err(msg)) = node.color.as_deref().map(parse) {
+            diags.push(crate::Diagnostic {
+                severity: crate::Severity::Warning,
+                code: codes::INVALID_LAYOUT_COLOR,
+                message: format!("Layout colour of `{id}`: {msg}; it is ignored"),
+                file: layout.map(crate::layout::path_of),
+                line: None,
+                id_path: Some(id.clone()),
+            });
+        }
         let explicit = node
             .color
             .as_deref()
@@ -156,5 +190,5 @@ pub(crate) fn resolve_nodes(
         let resolved = explicit.or(inherited);
         nodes.get_index_mut(i).expect("in range").1.resolved_color = resolved;
     }
-    Vec::new()
+    diags
 }
