@@ -61,6 +61,8 @@ interface PanGesture {
 export class CanvasView {
   viewport: Viewport = initialViewport();
   selectedId: string | null = null;
+  /** Objects changed externally, outlined for a moment (#32). */
+  highlight: ReadonlySet<string> = new Set();
   lastFrame: Frame | null = null;
   lastDrawMs = 0;
 
@@ -154,6 +156,11 @@ export class CanvasView {
     this.redraw();
   }
 
+  setHighlight(ids: ReadonlySet<string>) {
+    this.highlight = ids;
+    this.redraw();
+  }
+
   hideSelected() {
     const g = this.selectedGroup();
     if (g) void this.deps.run(this.deps.api.setHidden([g.id], true));
@@ -183,6 +190,7 @@ export class CanvasView {
       viewport: this.viewport,
       size,
       selectedId: this.selectedId,
+      highlight: this.highlight,
       fields: this.fields,
       margin: MARGIN,
     });

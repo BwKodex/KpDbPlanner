@@ -18,7 +18,10 @@ use crate::project::{self, Project, MANIFEST_FILE};
 use crate::split::{FileSource, GROUP_FILE};
 use crate::validate::Owner;
 
+mod external;
 mod incremental;
+
+pub use external::{Restored, UnsavedFile};
 
 /// The new content of one file; `None` means the file does not exist.
 #[derive(Debug, Clone, PartialEq, Eq)]

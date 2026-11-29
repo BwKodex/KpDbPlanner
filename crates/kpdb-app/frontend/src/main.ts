@@ -6,6 +6,9 @@ import type { CommandError } from "./generated/CommandError";
 import { runPerf } from "./canvas/smokePerf";
 import { CanvasView } from "./canvas/view";
 import { Editing } from "./editing";
+import "./external/external.css";
+import { externalApi } from "./external/api";
+import { ExternalPanel } from "./external/panel";
 import {
   effectiveTheme,
   loadPreference,
@@ -38,6 +41,21 @@ const editing = new Editing({
   },
   reveal: (id) => reveal(id),
 });
+
+// External changes, degraded mode and recovery (#32): its own module.
+const external: ExternalPanel = new ExternalPanel({
+  api: externalApi,
+  root: $("external-panel"),
+  navigate: (id) => void editing.navigate(id),
+  highlight: (ids) => canvas.setHighlight(ids),
+  report: (text, isError = false) => say(text, isError),
+  onRemoved: (ids) => {
+    if (canvas.selectedId !== null && ids.includes(canvas.selectedId)) void selectNode(null);
+  },
+});
+externalApi.onFilesChanged((c) => external.handleDiskChange(c));
+externalApi.onWatchDegraded((d) => external.handleDegraded(d.reason));
+window.addEventListener("focus", () => void external.handleFocus());
 
 // ---- canvas -------------------------------------------------------------
 
@@ -128,7 +146,18 @@ darkQuery.addEventListener("change", () => run(controller.setTheme(applyTheme())
 async function openPath(path: string) {
   fitOnNextScene = true;
   canvas.setSelected(null);
-  await run(Promise.all([controller.open(path), editing.inspect(null)]));
+  canvas.setHighlight(new Set());
+  external.reset();
+  try {
+    await Promise.all([controller.open(path), editing.inspect(null)]);
+    say("");
+    void external.offerRecovery();
+  } catch (e) {
+    // a Project that cannot be read into a model: list why instead of a canvas
+    const err = e as CommandError;
+    if (err.diagnostics) external.showOpenFailure(err);
+    say(err.diagnostics ? err.diagnostics.map((d) => `${d.code}: ${d.message}`).join("; ") : String(e), true);
+  }
 }
 $("open").addEventListener("click", async () => {
   const dir = await pickFolder({ directory: true, title: "Open a KpDbPlanner Project folder" });
@@ -139,6 +168,7 @@ controller.subscribe(() => {
   drawScene();
   drawStatus();
   editing.refresh();
+  external.setStatus(controller.state.status);
 });
 
 // Terminal panel (#52): its own module; main only wires it in.
@@ -152,16 +182,9 @@ $("terminal-toggle").addEventListener("click", () => terminalPanel.toggle());
 window.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "`") terminalPanel.toggle();
 });
-// Files changed by another program (a coding agent in the terminal). The
-// reload itself arrives as a `project-changed` event; this only tells the user.
-terminalApi.onFilesChanged((c) =>
-  say(
-    c.reloaded
-      ? `Reloaded: ${c.files.length} file(s) changed on disk.`
-      : `${c.files.length} file(s) changed on disk; you have unsaved edits, so they were not loaded.`,
-  ),
-);
-
+// Files changed by another program (a coding agent in the terminal): the
+// reload arrives as a `project-changed` event; `files-changed` is handled by
+// the external-changes panel above.
 // The event stream is the only way the frontend learns of changes.
 api.onChange((ev) => run(Promise.all([controller.handleChange(ev), editing.handleChange(ev)])));
 applyTheme();

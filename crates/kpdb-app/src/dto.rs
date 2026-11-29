@@ -18,6 +18,7 @@ pub fn typescript_files() -> Vec<(String, String)> {
         };
     }
     let mut out = crate::dto_edit::edit_typescript_files();
+    out.extend(crate::dto_external::external_typescript_files());
     out.extend(files![
         ThemeName,
         GroupNode,
@@ -241,4 +242,18 @@ pub struct DiskChange {
     pub reloaded: bool,
     /// The `project-changed` payload for the reload, if one happened.
     pub event: Option<ChangeEvent>,
+    /// Objects whose definition or Group differs after the load (added ones
+    /// included): the "changed externally" list. Empty when nothing loaded.
+    pub changed_ids: Vec<String>,
+    /// Objects that existed before the load and are gone now.
+    pub removed_ids: Vec<String>,
+    /// Files waiting for a decision (see `resolve_conflicts`): every changed
+    /// file while there are unsaved edits. Never loaded or overwritten
+    /// before the user chooses.
+    pub conflicts: Vec<String>,
+    /// The subset of `conflicts` that also holds unsaved edits of ours.
+    pub unsaved: Vec<String>,
+    /// Why changed files could not be loaded (they do not parse into a
+    /// model): the last good version stays on screen. Empty normally.
+    pub load_errors: Vec<DiagnosticDto>,
 }

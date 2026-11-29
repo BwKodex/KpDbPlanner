@@ -63,6 +63,11 @@ impl Settings {
         )
     }
 
+    /// The file the settings are kept in.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     pub fn get<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
         let values = self.values.lock().unwrap_or_else(|p| p.into_inner());
         values
