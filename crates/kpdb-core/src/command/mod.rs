@@ -15,6 +15,7 @@ mod session;
 mod table;
 
 pub use field::{AddField, DeleteField, EditField, FieldEdit};
+pub use layout::MoveNode;
 pub use session::{
     Applied, FilePatch, IdReservations, NoReservations, Patch, Rejected, SaveError, Session, Tx,
 };

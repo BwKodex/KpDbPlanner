@@ -274,6 +274,33 @@ fn object_group(m: &Manifest, id: &str, kind: ObjectKind) -> Option<String> {
     }
 }
 
+fn find_group(
+    groups: &IndexMap<String, crate::model::Group>,
+    id: &str,
+    parent: Option<&str>,
+) -> Option<Option<String>> {
+    for (gid, g) in groups {
+        if gid == id {
+            return Some(parent.map(String::from));
+        }
+        if let Some(p) = find_group(&g.groups, id, Some(gid)) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+/// What `id` is and the Group it is in (`None`: the root), or `None` when
+/// there is no such Group or Object.
+pub fn locate(m: &Manifest, id: &str) -> Option<(NodeKind, Option<String>)> {
+    if let Some(p) = find_group(&m.groups, id, None) {
+        return Some((NodeKind::Group, p));
+    }
+    let (_, kind) = m.objects().into_iter().find(|(oid, _)| *oid == id)?;
+    let group = object_group(m, id, kind).filter(|g| find_group(&m.groups, g, None).is_some());
+    Some((NodeKind::Object(kind), group))
+}
+
 /// Size of an Object derived from its content.
 fn object_size(m: &Manifest, id: &str, kind: ObjectKind, collapsed: bool) -> (i64, i64) {
     let rows = match kind {

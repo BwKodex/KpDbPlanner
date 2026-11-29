@@ -63,6 +63,72 @@ fn objects_without_entries_are_auto_placed_without_dirtying_anything() {
     assert!(!dir.join("layouts").exists());
 }
 
+use kpdb_core::command::MoveNode;
+
+#[test]
+fn a_move_creates_the_layout_file_snapped_to_the_grid_and_undo_removes_it() {
+    let dir = project(&[("kpdb.toml", TWO_TABLES)]);
+    let mut s = Session::open(&dir).unwrap();
+    let applied = s
+        .apply(&MoveNode::new("main", "customer", 13, -3))
+        .unwrap();
+    assert_eq!(applied.changed_ids, vec!["customer".to_string()]);
+    assert_eq!(applied.files, vec!["layouts/main.toml".to_string()]);
+    assert!(s.is_dirty());
+    assert!(!dir.join("layouts").exists(), "nothing is written before save");
+    s.set_active_layout(Some("main"));
+    let c = &s.layout().nodes["customer"];
+    assert!(c.stored);
+    assert_eq!((c.x, c.y), (16, 0));
+    assert_eq!(s.save().unwrap(), vec!["layouts/main.toml".to_string()]);
+    assert_eq!(
+        read(&dir, "layouts/main.toml"),
+        "format_version = 1\n\n[entries.customer]\nparent = \"\"\nx = 16\ny = 0\n"
+    );
+    // the manifest was not touched
+    assert_eq!(read(&dir, "kpdb.toml"), TWO_TABLES);
+    assert!(s.undo().unwrap());
+    assert!(!s.layout().nodes["customer"].stored);
+    s.save().unwrap();
+    assert!(!dir.join("layouts/main.toml").exists());
+    assert!(s.redo().unwrap());
+    assert_eq!((s.layout().nodes["customer"].x, s.layout().nodes["customer"].y), (16, 0));
+}
+
+#[test]
+fn a_drag_is_one_undo_step_and_other_entries_survive() {
+    let dir = fixture();
+    let mut s = Session::open(&dir).unwrap();
+    let before = read(&dir, "layouts/main.toml");
+    for x in [24, 48, 96, 104] {
+        let cmd = MoveNode::new("main", "customer", x, 40);
+        s.apply_coalescing(&cmd, &cmd.coalescing_key()).unwrap();
+    }
+    assert_eq!(MoveNode::new("main", "customer", 0, 0).coalescing_key(), "move/customer");
+    assert_eq!(s.layout().nodes["customer"].x, 104);
+    s.save().unwrap();
+    let after = read(&dir, "layouts/main.toml");
+    assert!(after.contains("x = 104\ny = 40"));
+    assert!(after.contains("collapsed = true"), "other entries are kept");
+    assert!(s.undo().unwrap());
+    s.save().unwrap();
+    assert_eq!(read(&dir, "layouts/main.toml"), before);
+    assert!(!s.undo().unwrap(), "one step only");
+}
+
+#[test]
+fn moving_something_that_does_not_exist_or_into_a_bad_layout_name_is_rejected() {
+    let dir = project(&[("kpdb.toml", TWO_TABLES)]);
+    let mut s = Session::open(&dir).unwrap();
+    let r = s.apply(&MoveNode::new("main", "nope", 0, 0)).unwrap_err();
+    assert_eq!(r.diagnostics[0].code, "KP0601");
+    let r = s
+        .apply(&MoveNode::new("../x", "customer", 0, 0))
+        .unwrap_err();
+    assert_eq!(r.diagnostics[0].code, "KP0854");
+    assert!(!s.is_dirty());
+}
+
 fn fixture() -> PathBuf {
     fn copy(from: &Path, to: &Path) {
         fs::create_dir_all(to).unwrap();
