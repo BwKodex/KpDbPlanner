@@ -18,6 +18,7 @@ pub fn typescript_files() -> Vec<(String, String)> {
         };
     }
     let mut out = crate::dto_edit::edit_typescript_files();
+    out.extend(crate::dto_plan::plan_typescript_files());
     out.extend(files![
         ThemeName,
         GroupNode,
