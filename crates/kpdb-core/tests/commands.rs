@@ -390,6 +390,41 @@ fn field_commands_work_in_a_split_projects_group_file() {
     assert_eq!(s.save().unwrap(), vec!["sales/group.toml"]);
 }
 
+#[test]
+fn a_run_of_commands_with_the_same_key_is_one_undo_step() {
+    let dir = project(&[("kpdb.toml", SINGLE)]);
+    let mut s = Session::open(&dir).unwrap();
+    let rename = |n: &str| EditTable {
+        id: "customer".into(),
+        edits: vec![TableEdit::DisplayName(Some(n.into()))],
+    };
+    // e.g. typing, or later a drag: many commands, one key
+    for n in ["C", "Cu", "Cus"] {
+        s.apply_coalescing(&rename(n), "customer/display_name")
+            .unwrap();
+    }
+    s.undo().unwrap();
+    assert_eq!(s.file_text("kpdb.toml").unwrap(), SINGLE);
+    assert!(!s.can_undo());
+    s.redo().unwrap();
+    assert!(s
+        .file_text("kpdb.toml")
+        .unwrap()
+        .contains(r#"display_name = "Cus""#));
+
+    // an unkeyed command in between, or ending the run, starts a new step
+    s.apply_coalescing(&rename("Cust"), "k").unwrap();
+    s.apply(&add("invoice")).unwrap();
+    s.apply_coalescing(&rename("Custo"), "k").unwrap();
+    s.end_coalescing();
+    s.apply_coalescing(&rename("Custom"), "k").unwrap();
+    let mut steps = 0;
+    while s.undo().unwrap() {
+        steps += 1;
+    }
+    assert_eq!(steps, 5);
+}
+
 fn add(id: &str) -> AddTable {
     AddTable {
         id: Some(id.into()),

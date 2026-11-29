@@ -113,6 +113,8 @@ pub struct Session {
     diagnostics: Vec<Diagnostic>,
     undo: Vec<Entry>,
     redo: Vec<Entry>,
+    /// Key of the undo entry that further commands with the same key merge into.
+    open_key: Option<String>,
     reservations: Box<dyn IdReservations>,
 }
 
@@ -271,6 +273,7 @@ impl Session {
             diagnostics: opened.diagnostics,
             undo: Vec::new(),
             redo: Vec::new(),
+            open_key: None,
             reservations: Box::new(NoReservations),
         })
     }
@@ -289,6 +292,7 @@ impl Session {
 
     /// Undo the last edit; `false` when there is nothing to undo.
     pub fn undo(&mut self) -> Result<bool, Rejected> {
+        self.open_key = None;
         let Some(entry) = self.undo.pop() else {
             return Ok(false);
         };
@@ -299,6 +303,7 @@ impl Session {
 
     /// Redo the last undone edit; `false` when there is nothing to redo.
     pub fn redo(&mut self) -> Result<bool, Rejected> {
+        self.open_key = None;
         let Some(entry) = self.redo.pop() else {
             return Ok(false);
         };
@@ -393,6 +398,7 @@ impl Session {
     /// Like [`Session::save`], but overwrites files changed on disk. Call
     /// this only after the user confirmed.
     pub fn save_overwriting(&mut self) -> Result<Vec<String>, SaveError> {
+        self.open_key = None;
         let mut written = Vec::new();
         for path in self.dirty_paths() {
             let full = self.dir.join(&path);
@@ -431,6 +437,7 @@ impl Session {
         self.diagnostics = opened.diagnostics;
         self.undo.clear();
         self.redo.clear();
+        self.open_key = None;
         Ok(())
     }
 
@@ -448,6 +455,23 @@ impl Session {
     /// Apply a command. On success the edit is held in memory and can be
     /// undone; on rejection nothing changed.
     pub fn apply(&mut self, cmd: &dyn Command) -> Result<Applied, Rejected> {
+        self.apply_keyed(cmd, None)
+    }
+
+    /// Like [`Session::apply`], but consecutive commands with the same `key`
+    /// share one undo step (a drag, or typing into one field): the step goes
+    /// back to the state before the first of them. Any other command, an
+    /// undo, redo, save or [`Session::end_coalescing`] ends the run.
+    pub fn apply_coalescing(&mut self, cmd: &dyn Command, key: &str) -> Result<Applied, Rejected> {
+        self.apply_keyed(cmd, Some(key))
+    }
+
+    /// End the current coalescing run, so the next command starts a new step.
+    pub fn end_coalescing(&mut self) {
+        self.open_key = None;
+    }
+
+    fn apply_keyed(&mut self, cmd: &dyn Command, key: Option<&str>) -> Result<Applied, Rejected> {
         let mut tx = Tx {
             texts: &self.texts,
             docs: BTreeMap::new(),
@@ -511,9 +535,24 @@ impl Session {
 
         let files = patch.files.iter().map(|f| f.path.clone()).collect();
         if !patch.is_empty() {
-            self.undo.push(Entry { patch });
+            let merge = key.is_some() && self.open_key.as_deref() == key && !self.undo.is_empty();
+            if merge {
+                let last = self.undo.last_mut().expect("checked non-empty");
+                for f in patch.files {
+                    match last.patch.files.iter_mut().find(|o| o.path == f.path) {
+                        Some(o) => o.after = f.after,
+                        None => last.patch.files.push(f),
+                    }
+                }
+                if last.patch.files.iter().all(|f| f.before == f.after) {
+                    self.undo.pop();
+                }
+            } else {
+                self.undo.push(Entry { patch });
+            }
             self.redo.clear();
         }
+        self.open_key = key.map(String::from);
         self.texts = next;
         self.project = project;
         self.diagnostics = opened.diagnostics;
