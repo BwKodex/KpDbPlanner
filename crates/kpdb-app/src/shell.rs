@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::canvas_dto::TableFields;
+use crate::drilldown_dto::{DrillDown, ViewMode};
 use crate::dto::*;
 use crate::dto_edit::*;
 use crate::dto_external::*;
@@ -186,6 +187,21 @@ fn end_drag(core: State<AppCore>) -> Reply<()> {
 }
 
 #[tauri::command(async)]
+fn drill_down(core: State<AppCore>, group: Option<String>) -> Reply<DrillDown> {
+    core.drill_down(group.as_deref())
+}
+
+#[tauri::command(async)]
+fn view_mode(core: State<AppCore>) -> Reply<ViewMode> {
+    core.view_mode()
+}
+
+#[tauri::command(async)]
+fn set_view_mode(core: State<AppCore>, mode: ViewMode) -> Reply<()> {
+    core.set_view_mode(mode)
+}
+
+#[tauri::command(async)]
 fn table_fields(core: State<AppCore>, ids: Vec<String>) -> Reply<Vec<TableFields>> {
     core.table_fields(&ids)
 }
@@ -337,6 +353,9 @@ pub fn run() {
             set_hidden,
             table_fields,
             end_drag,
+            drill_down,
+            view_mode,
+            set_view_mode,
             undo,
             redo,
             save,

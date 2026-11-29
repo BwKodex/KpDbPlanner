@@ -14,6 +14,8 @@ import type { TableFields } from "./generated/TableFields";
 import type { ProjectSummary } from "./generated/ProjectSummary";
 import type { Scene } from "./generated/Scene";
 import type { ThemeName } from "./generated/ThemeName";
+import type { DrillDown } from "./generated/DrillDown";
+import type { ViewMode } from "./generated/ViewMode";
 import type { DiskChange } from "./generated/DiskChange";
 import type { TerminalExit } from "./generated/TerminalExit";
 import type { TerminalInfo } from "./generated/TerminalInfo";
@@ -36,6 +38,9 @@ export const api: Api & {
   setHidden(ids: string[], hidden: boolean): Promise<ChangeEvent>;
   endDrag(): Promise<void>;
   tableFields(ids: string[]): Promise<TableFields[]>;
+  drillDown(group: string | null): Promise<DrillDown>;
+  viewMode(): Promise<ViewMode>;
+  setViewMode(mode: ViewMode): Promise<void>;
   undo(): Promise<ChangeEvent>;
   redo(): Promise<ChangeEvent>;
   save(): Promise<ChangeEvent>;
@@ -63,6 +68,9 @@ export const api: Api & {
   setHidden: (ids, hidden) => invoke<ChangeEvent>("set_hidden", { ids, hidden }),
   endDrag: () => invoke<void>("end_drag"),
   tableFields: (ids) => invoke<TableFields[]>("table_fields", { ids }),
+  drillDown: (group) => invoke<DrillDown>("drill_down", { group }),
+  viewMode: () => invoke<ViewMode>("view_mode"),
+  setViewMode: (mode) => invoke<void>("set_view_mode", { mode }),
   undo: () => invoke<ChangeEvent>("undo"),
   redo: () => invoke<ChangeEvent>("redo"),
   save: () => invoke<ChangeEvent>("save"),
