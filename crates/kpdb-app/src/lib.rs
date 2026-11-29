@@ -26,6 +26,7 @@
 
 mod core;
 pub mod dto;
+pub mod settings;
 
 #[cfg(feature = "shell")]
 pub mod shell;
