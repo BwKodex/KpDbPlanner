@@ -1,3 +1,5 @@
+mod django_cmd;
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -57,6 +59,23 @@ enum Command {
     /// Show one Object, Group or Field (`table.field`) by Id.
     Show {
         id: String,
+        #[command(flatten)]
+        common: Common,
+    },
+    /// Generate code or schemas for a Target from a Project.
+    Export {
+        #[command(subcommand)]
+        target: ExportTarget,
+    },
+}
+
+#[derive(Subcommand)]
+enum ExportTarget {
+    /// Generate Django models (one `models.py` per app).
+    Django {
+        /// Folder to write `<app>/models.py` files into.
+        #[arg(long, default_value = "export/django")]
+        out: PathBuf,
         #[command(flatten)]
         common: Common,
     },
@@ -200,6 +219,9 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Command::Export { target } => match target {
+            ExportTarget::Django { out, common } => django_cmd::run(&out, &common),
+        },
         Command::Show { id, common } => {
             let Some((project, _warnings)) = open_clean(&common) else {
                 return exit(EXIT_ERRORS);
