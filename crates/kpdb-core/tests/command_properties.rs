@@ -9,9 +9,13 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use kpdb_core::command::{
-    AddField, AddTable, Command, DeleteField, DeleteTable, EditField, EditTable, FieldEdit,
-    Session, TableEdit,
+    AddCheck, AddField, AddForeignKey, AddGroup, AddIndex, AddObject, AddTable, AddUnique,
+    BulkDeleteObjects, BulkEditFields, BulkEditObjects, BulkMoveObjects, Command, ConstraintKind,
+    DeleteConstraint, DeleteEnumValue, DeleteField, DeleteGroup, DeleteObject, DeleteTable,
+    EditField, EditForeignKey, EditGroup, EditObject, EditTable, FieldEdit, GroupContents,
+    GroupEdit, MoveObject, ObjectAttr, Session, SetEnumValue, SetPrimaryKey, TableEdit,
 };
+use kpdb_core::model::ObjectKind;
 use proptest::prelude::*;
 
 static N: AtomicU32 = AtomicU32::new(0);
@@ -41,12 +45,22 @@ group = "billing"
 [tables.invoice.fields.id]
 type="integer"
 
+[tables.customer.indexes.c1]
+fields = ["id"]
+
+[tables.invoice.foreign_keys.c2]
+fields = ["id"]
+references = "customer"
+
+[enums.e1.values.a]
+[enums.e1.values.b]
+
 [views.recent]
 definition = "select 1""#;
 
 const MANIFEST: &str = "format_version = 1\n\n[order]\ntables = [\"customer\", \"t1\"]\n\n# root table\n[tables.t1]\ncomment = \"hi\" # c\n";
-const SALES: &str = "display_name = \"Sales\"\n\n[tables.customer]\nprimary_key = [\"id\"]\n\n[tables.customer.fields.id]\ntype = \"integer\" # key\n";
-const BILLING: &str = "# empty group\ndisplay_name = \"Billing\"";
+const SALES: &str = "display_name = \"Sales\"\n\n[tables.customer]\nprimary_key = [\"id\"]\n\n[tables.customer.fields.id]\ntype = \"integer\" # key\n\n[tables.customer.indexes.c1]\nfields = [\"id\"]\n\n[enums.e1.values.a]\n[enums.e1.values.b]\n";
+const BILLING: &str = "# empty group\ndisplay_name = \"Billing\"\n\n[tables.invoice.fields.id]\ntype = \"integer\"\n\n[tables.invoice.foreign_keys.c2]\nfields = [\"id\"]\nreferences = \"customer\"";
 
 fn make(files: &[(&str, &str)]) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
@@ -76,7 +90,13 @@ fn fixture(split: bool) -> PathBuf {
 
 const TABLES: [&str; 4] = ["customer", "invoice", "t1", "t2"];
 const FIELDS: [&str; 3] = ["id", "a", "b"];
-const GROUPS: [Option<&str>; 3] = [None, Some("sales"), Some("billing")];
+const GROUPS: [Option<&str>; 5] = [None, Some("sales"), Some("billing"), Some("g1"), Some("g2")];
+const GROUP_IDS: [&str; 4] = ["sales", "billing", "g1", "g2"];
+/// Tables first, then other Objects.
+const OBJECTS: [&str; 8] = [
+    "customer", "invoice", "t1", "t2", "recent", "v1", "e1", "q1",
+];
+const CIDS: [&str; 2] = ["c1", "c2"];
 
 #[derive(Debug, Clone)]
 enum Op {
@@ -86,34 +106,131 @@ enum Op {
     AddField(usize, usize, u8),
     EditField(usize, usize, u8),
     DeleteField(usize, usize),
+    // constraints (#25)
+    AddIndex(usize, usize, usize, bool),
+    AddUnique(usize, usize, usize),
+    AddCheck(usize, usize),
+    SetPk(usize, usize),
+    DelConstraint(usize, u8, usize),
+    AddFk(usize, usize, usize, usize, bool),
+    EditFk(usize, usize, u8),
+    // Objects
+    AddObject(u8, usize, usize),
+    EditObject(usize, u8),
+    DeleteObject(usize, bool),
+    SetEnumValue(u8),
+    DeleteEnumValue(u8),
+    MoveObject(usize, usize),
+    // Groups
+    AddGroup(usize, Option<usize>),
+    EditGroup(usize, u8),
+    DeleteGroup(usize, u8),
+    // bulk
+    BulkEditFields(Vec<(usize, usize)>, u8),
+    BulkEditObjects(Vec<usize>),
+    BulkMove(Vec<usize>, usize),
+    BulkDelete(Vec<usize>, bool),
 }
 
 fn op() -> impl Strategy<Value = Op> {
     let t = 0..TABLES.len();
     let f = 0..FIELDS.len();
-    prop_oneof![
+    let o = 0..OBJECTS.len();
+    let g = 0..GROUPS.len();
+    let gi = 0..GROUP_IDS.len();
+    let c = 0..CIDS.len();
+    let arms: Vec<BoxedStrategy<Op>> = vec![
         (
             t.clone(),
             0..GROUPS.len(),
-            proptest::option::of("[A-Za-z ]{1,8}")
+            proptest::option::of("[A-Za-z ]{1,8}"),
         )
-            .prop_map(|(a, b, c)| Op::AddTable(a, b, c)),
-        (t.clone(), 0..4u8).prop_map(|(a, b)| Op::EditTable(a, b)),
-        t.clone().prop_map(Op::DeleteTable),
-        (t.clone(), f.clone(), 0..3u8).prop_map(|(a, b, c)| Op::AddField(a, b, c)),
-        (t.clone(), f.clone(), 0..5u8).prop_map(|(a, b, c)| Op::EditField(a, b, c)),
-        (t, f).prop_map(|(a, b)| Op::DeleteField(a, b)),
-    ]
+            .prop_map(|(a, b, c)| Op::AddTable(a, b, c))
+            .boxed(),
+        (t.clone(), 0..4u8)
+            .prop_map(|(a, b)| Op::EditTable(a, b))
+            .boxed(),
+        t.clone().prop_map(Op::DeleteTable).boxed(),
+        (t.clone(), f.clone(), 0..3u8)
+            .prop_map(|(a, b, c)| Op::AddField(a, b, c))
+            .boxed(),
+        (t.clone(), f.clone(), 0..5u8)
+            .prop_map(|(a, b, c)| Op::EditField(a, b, c))
+            .boxed(),
+        (t.clone(), f.clone())
+            .prop_map(|(a, b)| Op::DeleteField(a, b))
+            .boxed(),
+        (t.clone(), f.clone(), c.clone(), any::<bool>())
+            .prop_map(|(a, b, c, d)| Op::AddIndex(a, b, c, d))
+            .boxed(),
+        (t.clone(), f.clone(), c.clone())
+            .prop_map(|(a, b, c)| Op::AddUnique(a, b, c))
+            .boxed(),
+        (t.clone(), c.clone())
+            .prop_map(|(a, b)| Op::AddCheck(a, b))
+            .boxed(),
+        (t.clone(), f.clone())
+            .prop_map(|(a, b)| Op::SetPk(a, b))
+            .boxed(),
+        (t.clone(), 0..4u8, c.clone())
+            .prop_map(|(a, b, c)| Op::DelConstraint(a, b, c))
+            .boxed(),
+        (t.clone(), t.clone(), f.clone(), c.clone(), any::<bool>())
+            .prop_map(|(a, b, c, d, e)| Op::AddFk(a, b, c, d, e))
+            .boxed(),
+        (t.clone(), c.clone(), 0..3u8)
+            .prop_map(|(a, b, c)| Op::EditFk(a, b, c))
+            .boxed(),
+        (0..5u8, 4..OBJECTS.len(), g.clone())
+            .prop_map(|(a, b, c)| Op::AddObject(a, b, c))
+            .boxed(),
+        (o.clone(), 0..4u8)
+            .prop_map(|(a, b)| Op::EditObject(a, b))
+            .boxed(),
+        (o.clone(), any::<bool>())
+            .prop_map(|(a, b)| Op::DeleteObject(a, b))
+            .boxed(),
+        (0..3u8).prop_map(Op::SetEnumValue).boxed(),
+        (0..3u8).prop_map(Op::DeleteEnumValue).boxed(),
+        (o.clone(), g.clone())
+            .prop_map(|(a, b)| Op::MoveObject(a, b))
+            .boxed(),
+        (gi.clone(), proptest::option::of(0..GROUP_IDS.len()))
+            .prop_map(|(a, b)| Op::AddGroup(a, b))
+            .boxed(),
+        (gi.clone(), 0..3u8)
+            .prop_map(|(a, b)| Op::EditGroup(a, b))
+            .boxed(),
+        (gi, 0..3u8)
+            .prop_map(|(a, b)| Op::DeleteGroup(a, b))
+            .boxed(),
+        (proptest::collection::vec((t, f), 1..4), 0..3u8)
+            .prop_map(|(a, b)| Op::BulkEditFields(a, b))
+            .boxed(),
+        proptest::collection::vec(o.clone(), 1..4)
+            .prop_map(Op::BulkEditObjects)
+            .boxed(),
+        (proptest::collection::vec(o.clone(), 1..4), g)
+            .prop_map(|(a, b)| Op::BulkMove(a, b))
+            .boxed(),
+        (proptest::collection::vec(o, 1..4), any::<bool>())
+            .prop_map(|(a, b)| Op::BulkDelete(a, b))
+            .boxed(),
+    ];
+    proptest::strategy::Union::new(arms)
 }
 
 impl Op {
     fn command(&self) -> Box<dyn Command> {
         let table = |i: usize| TABLES[i].to_string();
         let field = |i: usize| FIELDS[i].to_string();
+        let object = |i: usize| OBJECTS[i].to_string();
+        let group = |i: usize| GROUPS[i].map(String::from);
+        let cid = |i: usize| CIDS[i].to_string();
         match self {
             Op::AddTable(t, g, db) => Box::new(AddTable {
                 id: db.is_none().then(|| table(*t)),
-                group: GROUPS[*g].map(String::from),
+                group: group(*g),
                 db_name: db.clone(),
                 display_name: None,
             }),
@@ -148,35 +265,188 @@ impl Op {
                 table: table(*t),
                 id: field(*f),
             }),
+            Op::AddIndex(t, f, c, u) => Box::new(AddIndex {
+                table: table(*t),
+                id: cid(*c),
+                fields: vec![field(*f)],
+                unique: *u,
+                db_name: None,
+            }),
+            Op::AddUnique(t, f, c) => Box::new(AddUnique {
+                table: table(*t),
+                id: cid(*c),
+                fields: vec![field(*f)],
+                db_name: Some("UQ".into()),
+            }),
+            Op::AddCheck(t, c) => Box::new(AddCheck {
+                table: table(*t),
+                id: cid(*c),
+                expression: "1 = 1".into(),
+                db_name: None,
+            }),
+            Op::SetPk(t, f) => Box::new(SetPrimaryKey {
+                table: table(*t),
+                fields: vec![field(*f)],
+            }),
+            Op::DelConstraint(t, k, c) => Box::new(DeleteConstraint {
+                table: table(*t),
+                kind: [
+                    ConstraintKind::Unique,
+                    ConstraintKind::Index,
+                    ConstraintKind::Check,
+                    ConstraintKind::ForeignKey,
+                ][*k as usize],
+                id: cid(*c),
+            }),
+            Op::AddFk(t, r, f, c, create) => Box::new(AddForeignKey {
+                table: table(*t),
+                id: cid(*c),
+                fields: vec![field(*f)],
+                references: table(*r),
+                references_fields: vec![],
+                on_delete: Some("cascade".into()),
+                on_update: None,
+                db_name: None,
+                create_missing: *create,
+            }),
+            Op::EditFk(t, c, k) => Box::new(EditForeignKey {
+                table: table(*t),
+                id: cid(*c),
+                on_delete: Some(match k {
+                    0 => Some("restrict".into()),
+                    1 => None,
+                    _ => Some("set_null".into()),
+                }),
+                on_update: (*k == 2).then(|| Some("cascade".into())),
+            }),
+            Op::AddObject(k, o, g) => {
+                let kind = [
+                    ObjectKind::View,
+                    ObjectKind::Procedure,
+                    ObjectKind::Sequence,
+                    ObjectKind::Enum,
+                    ObjectKind::Trigger,
+                ][*k as usize];
+                let attrs = match kind {
+                    ObjectKind::View => vec![ObjectAttr::DependsOn(vec![table(0)])],
+                    ObjectKind::Trigger => vec![ObjectAttr::Table(table(1))],
+                    ObjectKind::Sequence => vec![ObjectAttr::Start(Some(5))],
+                    _ => vec![],
+                };
+                Box::new(AddObject {
+                    kind,
+                    id: Some(object(*o)),
+                    group: group(*g),
+                    enum_values: if kind == ObjectKind::Enum {
+                        vec!["a".into()]
+                    } else {
+                        vec![]
+                    },
+                    attrs,
+                })
+            }
+            Op::EditObject(o, k) => Box::new(EditObject {
+                id: object(*o),
+                attrs: vec![match k {
+                    0 => ObjectAttr::Comment(Some("note".into())),
+                    1 => ObjectAttr::DisplayName(Some("Shown".into())),
+                    2 => ObjectAttr::Definition(Some("select 1".into())),
+                    _ => ObjectAttr::Start(Some(9)),
+                }],
+            }),
+            Op::DeleteObject(o, r) => Box::new(DeleteObject {
+                id: object(*o),
+                remove_references: *r,
+            }),
+            Op::SetEnumValue(k) => Box::new(SetEnumValue {
+                enum_id: "e1".into(),
+                key: ["a", "b", "c"][*k as usize].into(),
+                value: Some("V".into()),
+                display_name: None,
+            }),
+            Op::DeleteEnumValue(k) => Box::new(DeleteEnumValue {
+                enum_id: "e1".into(),
+                key: ["a", "b", "c"][*k as usize].into(),
+            }),
+            Op::MoveObject(o, g) => Box::new(MoveObject {
+                id: object(*o),
+                to: group(*g),
+            }),
+            Op::AddGroup(g, p) => Box::new(AddGroup {
+                id: GROUP_IDS[*g].into(),
+                parent: p.map(|p| GROUP_IDS[p].to_string()),
+                display_name: Some("G".into()),
+                comment: None,
+                color: None,
+            }),
+            Op::EditGroup(g, k) => Box::new(EditGroup {
+                id: GROUP_IDS[*g].into(),
+                edits: vec![match k {
+                    0 => GroupEdit::Comment(Some("about".into())),
+                    1 => GroupEdit::DisplayName(None),
+                    _ => GroupEdit::Color(Some("#336699".into())),
+                }],
+            }),
+            Op::DeleteGroup(g, k) => Box::new(DeleteGroup {
+                id: GROUP_IDS[*g].into(),
+                contents: match k {
+                    0 | 1 => GroupContents::MoveToParent,
+                    _ => GroupContents::Delete {
+                        remove_references: true,
+                    },
+                },
+            }),
+            Op::BulkEditFields(ts, k) => Box::new(BulkEditFields {
+                targets: ts.iter().map(|(t, f)| (table(*t), field(*f))).collect(),
+                edits: vec![match k {
+                    0 => FieldEdit::Nullable(true),
+                    1 => FieldEdit::Comment(Some("bulk".into())),
+                    _ => FieldEdit::Length(Some(7)),
+                }],
+            }),
+            Op::BulkEditObjects(os) => Box::new(BulkEditObjects {
+                ids: os.iter().map(|o| object(*o)).collect(),
+                attrs: vec![ObjectAttr::Comment(Some("bulk".into()))],
+            }),
+            Op::BulkMove(os, g) => Box::new(BulkMoveObjects {
+                ids: os.iter().map(|o| object(*o)).collect(),
+                to: group(*g),
+            }),
+            Op::BulkDelete(os, r) => Box::new(BulkDeleteObjects {
+                ids: os.iter().map(|o| object(*o)).collect(),
+                remove_references: *r,
+            }),
         }
     }
 }
 
-fn snapshot(s: &Session, names: &[&str]) -> BTreeMap<String, Option<String>> {
-    names
-        .iter()
-        .map(|n| (n.to_string(), s.file_text(n).map(String::from)))
+/// Every Project file, so created and deleted Group files are covered.
+fn snapshot(s: &Session) -> BTreeMap<String, Option<String>> {
+    s.files()
+        .into_iter()
+        .map(|n| {
+            let text = s.file_text(&n).map(String::from);
+            (n, text)
+        })
         .collect()
 }
 
-const FILES: [&str; 3] = ["kpdb.toml", "sales/group.toml", "billing/group.toml"];
-
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(ProptestConfig::with_cases(256))]
 
     #[test]
     fn apply_then_inverse_restores_every_file_byte_for_byte(
         split in any::<bool>(),
-        ops in proptest::collection::vec(op(), 1..12),
+        ops in proptest::collection::vec(op(), 1..14),
     ) {
         let dir = fixture(split);
         let mut s = Session::open(&dir).unwrap();
-        let original = snapshot(&s, &FILES);
+        let original = snapshot(&s);
         let mut states = vec![original.clone()];
         for o in &ops {
-            let before = snapshot(&s, &FILES);
+            let before = snapshot(&s);
             let result = s.apply(o.command().as_ref());
-            let after = snapshot(&s, &FILES);
+            let after = snapshot(&s);
             match result {
                 Err(_) => prop_assert_eq!(&before, &after, "rejected command changed files"),
                 Ok(_) => {
@@ -184,7 +454,7 @@ proptest! {
                         states.push(after);
                         // inverse of this one step restores the previous bytes
                         s.undo().unwrap();
-                        prop_assert_eq!(snapshot(&s, &FILES), before);
+                        prop_assert_eq!(snapshot(&s), before);
                         s.redo().unwrap();
                     }
                 }
@@ -195,19 +465,19 @@ proptest! {
                 "{:?}", s.diagnostics()
             );
         }
-        let edited = snapshot(&s, &FILES);
+        let edited = snapshot(&s);
         // walk back through every recorded state, then forward again
         for expected in states.iter().rev().skip(1) {
             prop_assert!(s.undo().unwrap());
-            prop_assert_eq!(&snapshot(&s, &FILES), expected);
+            prop_assert_eq!(&snapshot(&s), expected);
         }
         prop_assert!(!s.undo().unwrap());
-        prop_assert_eq!(&snapshot(&s, &FILES), &original);
+        prop_assert_eq!(&snapshot(&s), &original);
         while s.redo().unwrap() {}
-        prop_assert_eq!(&snapshot(&s, &FILES), &edited);
+        prop_assert_eq!(&snapshot(&s), &edited);
 
         // the edited text is a valid Project on disk; undoing and saving
-        // restores the original files exactly
+        // restores the original files exactly (and removes created ones)
         s.save().unwrap();
         let reopened = kpdb_core::open(&dir);
         prop_assert!(!reopened.has_errors(), "{:?}", reopened.diagnostics);
@@ -216,6 +486,11 @@ proptest! {
         for (name, text) in &original {
             let on_disk = fs::read_to_string(dir.join(name)).ok();
             prop_assert_eq!(&on_disk, text);
+        }
+        for f in ["g1", "g2", "sales/g1", "sales/g2", "billing/g1", "billing/g2"] {
+            if !original.contains_key(&format!("{f}/group.toml")) {
+                prop_assert!(!dir.join(f).exists(), "{f} left behind");
+            }
         }
     }
 }
