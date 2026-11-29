@@ -231,6 +231,57 @@ impl Session {
         &self.project
     }
 
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    /// Undo the last edit; `false` when there is nothing to undo.
+    pub fn undo(&mut self) -> Result<bool, Rejected> {
+        let Some(entry) = self.undo.pop() else {
+            return Ok(false);
+        };
+        self.replay(&entry.patch.inverse())?;
+        self.redo.push(entry);
+        Ok(true)
+    }
+
+    /// Redo the last undone edit; `false` when there is nothing to redo.
+    pub fn redo(&mut self) -> Result<bool, Rejected> {
+        let Some(entry) = self.redo.pop() else {
+            return Ok(false);
+        };
+        self.replay(&entry.patch)?;
+        self.undo.push(entry);
+        Ok(true)
+    }
+
+    /// Install the `after` side of a patch recorded earlier. The stacks are
+    /// linear, so the current text always equals the patch's `before`.
+    fn replay(&mut self, patch: &Patch) -> Result<(), Rejected> {
+        let mut next = self.texts.clone();
+        for f in &patch.files {
+            debug_assert_eq!(self.texts.get(&f.path), f.before.as_ref());
+            match &f.after {
+                Some(t) => next.insert(f.path.clone(), t.clone()),
+                None => next.remove(&f.path),
+            };
+        }
+        let opened = open_texts(&next, &self.manifest_file);
+        let Some(project) = opened.project else {
+            return Err(Rejected {
+                diagnostics: opened.diagnostics,
+            });
+        };
+        self.texts = next;
+        self.project = project;
+        self.diagnostics = opened.diagnostics;
+        Ok(())
+    }
+
     /// Diagnostics of the current in-memory state.
     pub fn diagnostics(&self) -> &[Diagnostic] {
         &self.diagnostics

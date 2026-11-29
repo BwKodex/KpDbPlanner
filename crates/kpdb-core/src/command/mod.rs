@@ -15,7 +15,7 @@ mod table;
 pub use session::{
     Applied, FilePatch, IdReservations, NoReservations, Patch, Rejected, Session, Tx,
 };
-pub use table::AddTable;
+pub use table::{AddTable, DeleteTable};
 
 /// Diagnostic codes of the command layer (KP0600-KP0699).
 pub mod codes {

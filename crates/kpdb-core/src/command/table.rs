@@ -2,9 +2,27 @@
 
 use toml_edit::{value, Table};
 
-use super::edit::{diag, insert_table};
+use super::edit::{diag, insert_table, table_at_mut, unsupported};
 use super::{codes, Command, Tx};
 use crate::diagnostic::Diagnostic;
+
+/// Delete a Table with its Fields and constraints. Rejected when anything
+/// still refers to it (a foreign key, a trigger, a view dependency).
+#[derive(Debug, Clone)]
+pub struct DeleteTable {
+    pub id: String,
+}
+
+impl Command for DeleteTable {
+    fn apply(&self, tx: &mut Tx<'_>) -> Result<Vec<String>, Diagnostic> {
+        let file = tx.table_file(&self.id)?;
+        let tables = table_at_mut(tx.doc_mut(&file)?, &["tables"])
+            .ok_or_else(|| unsupported(&format!("Table `{}`", self.id)))?;
+        tables.remove(&self.id);
+        tx.order_remove("tables", &self.id)?;
+        Ok(vec![self.id.clone()])
+    }
+}
 
 /// Add a Table. Without an `id` it defaults from the db name (or display
 /// name) as a slug, made unique. `group` is a Group Id; `None` is the root.

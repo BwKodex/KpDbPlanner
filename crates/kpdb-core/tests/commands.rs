@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use kpdb_core::command::{AddTable, Session};
+use kpdb_core::command::{AddTable, DeleteTable, SaveError, Session};
 
 static N: AtomicU32 = AtomicU32::new(0);
 
@@ -60,4 +60,105 @@ fn add_table_appends_it_and_keeps_hand_written_comments() {
     assert!(s.project().manifest.tables.contains_key("invoice"));
     // nothing on disk until saved
     assert_eq!(read(&dir, "kpdb.toml"), SINGLE);
+}
+
+const WITH_FK: &str = r#"format_version = 1
+
+[tables.customer]
+primary_key = ["id"]
+
+[tables.customer.fields.id]
+type = "integer"
+
+# Invoices point at customers.
+[tables.invoice]
+primary_key = ["id"]
+
+[tables.invoice.fields.id]
+type = "integer"
+
+[tables.invoice.fields.customer_id]
+type = "integer"
+
+[tables.invoice.foreign_keys.fk_customer]
+fields = ["customer_id"]
+references = "customer"
+"#;
+
+#[test]
+fn a_command_that_creates_a_structural_error_is_rejected_without_changes() {
+    let dir = project(&[("kpdb.toml", WITH_FK)]);
+    let mut s = Session::open(&dir).unwrap();
+    let err = s
+        .apply(&DeleteTable {
+            id: "customer".into(),
+        })
+        .unwrap_err();
+    assert!(err.diagnostics.iter().any(|d| d.code == "KP0105"));
+    assert_eq!(s.file_text("kpdb.toml").unwrap(), WITH_FK);
+    assert!(s.project().manifest.tables.contains_key("customer"));
+    assert!(!s.can_undo());
+    // an unreferenced Table can go, and comes back on undo
+    s.apply(&DeleteTable {
+        id: "invoice".into(),
+    })
+    .unwrap();
+    assert!(!s.project().manifest.tables.contains_key("invoice"));
+    assert!(!s.file_text("kpdb.toml").unwrap().contains("Invoices point"));
+    s.undo().unwrap();
+    assert_eq!(s.file_text("kpdb.toml").unwrap(), WITH_FK);
+}
+
+#[test]
+fn save_writes_atomically_and_refuses_to_overwrite_an_external_change() {
+    let dir = project(&[("kpdb.toml", SINGLE)]);
+    let mut s = Session::open(&dir).unwrap();
+    assert!(!s.is_dirty());
+    s.apply(&add("invoice")).unwrap();
+    assert!(s.is_dirty());
+    assert_eq!(s.save().unwrap(), vec!["kpdb.toml".to_string()]);
+    assert!(!s.is_dirty());
+    assert_eq!(read(&dir, "kpdb.toml"), s.file_text("kpdb.toml").unwrap());
+    let names: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, vec!["kpdb.toml".to_string()], "no temp files left");
+    assert!(s.save().unwrap().is_empty(), "nothing changed, nothing written");
+
+    // someone else edits the file; our next save must not clobber it
+    s.apply(&add("payment")).unwrap();
+    let theirs = format!("{SINGLE}\n# edited elsewhere\n");
+    fs::write(dir.join("kpdb.toml"), &theirs).unwrap();
+    assert_eq!(s.changed_on_disk(), vec!["kpdb.toml".to_string()]);
+    match s.save() {
+        Err(SaveError::ChangedOnDisk(files)) => assert_eq!(files, vec!["kpdb.toml".to_string()]),
+        other => panic!("expected ChangedOnDisk, got {other:?}"),
+    }
+    assert_eq!(read(&dir, "kpdb.toml"), theirs);
+    // confirmed overwrite goes through
+    s.save_overwriting().unwrap();
+    assert_eq!(read(&dir, "kpdb.toml"), s.file_text("kpdb.toml").unwrap());
+}
+
+fn add(id: &str) -> AddTable {
+    AddTable {
+        id: Some(id.into()),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn undo_restores_the_exact_bytes_and_redo_reapplies() {
+    let dir = project(&[("kpdb.toml", SINGLE)]);
+    let mut s = Session::open(&dir).unwrap();
+    s.apply(&add("invoice")).unwrap();
+    let edited = s.file_text("kpdb.toml").unwrap().to_string();
+    assert!(s.undo().unwrap());
+    assert_eq!(s.file_text("kpdb.toml").unwrap(), SINGLE);
+    assert!(!s.project().manifest.tables.contains_key("invoice"));
+    assert!(!s.undo().unwrap(), "nothing left to undo");
+    assert!(s.redo().unwrap());
+    assert_eq!(s.file_text("kpdb.toml").unwrap(), edited);
+    assert!(s.project().manifest.tables.contains_key("invoice"));
 }
