@@ -37,6 +37,7 @@
 
 mod app_terminal;
 mod core;
+pub mod connections;
 pub mod dto;
 pub mod dto_edit;
 mod edit;

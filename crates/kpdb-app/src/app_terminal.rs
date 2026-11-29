@@ -35,7 +35,7 @@ const WATCH_DEBOUNCE: Duration = Duration::from_millis(150);
 /// State owned by the terminal feature, held inside [`AppCore`].
 pub struct Extras {
     pub(crate) terminals: Terminals,
-    pub(crate) settings: Settings,
+    pub(crate) settings: std::sync::Arc<Settings>,
     watcher: Mutex<Option<ProjectWatcher>>,
 }
 
@@ -43,7 +43,7 @@ impl Extras {
     pub(crate) fn new(settings: Settings) -> Extras {
         Extras {
             terminals: Terminals::new(),
-            settings,
+            settings: std::sync::Arc::new(settings),
             watcher: Mutex::new(None),
         }
     }
