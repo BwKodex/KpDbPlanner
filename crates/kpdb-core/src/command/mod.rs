@@ -8,12 +8,14 @@
 //! structural error. Writing to disk is a separate, explicit step
 //! ([`Session::save`]).
 
+mod arrange;
 mod edit;
 mod field;
 mod layout;
 mod session;
 mod table;
 
+pub use arrange::{ArrangeLayout, ArrangedEntry};
 pub use field::{AddField, DeleteField, EditField, FieldEdit};
 pub use layout::{
     rebase_layouts, MoveIntoGroup, MoveNode, SetCollapsed, SetDefaultLayout, SetHidden,
