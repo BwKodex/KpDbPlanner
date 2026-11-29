@@ -55,8 +55,21 @@ body {
   margin-left: 8px;
 }
 #toolbar #problems {
+  margin-left: auto;
   color: var(--muted);
-  flex: 1;
+}
+#toolbar #autosave-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+}
+#toolbar #dirty {
+  color: #9a6700;
+  font-weight: 600;
+}
+:root[data-theme="dark"] #toolbar #dirty {
+  color: #d29922;
 }
 button {
   font: inherit;
@@ -104,7 +117,7 @@ main {
   pointer-events: none;
 }
 #details {
-  width: 280px;
+  width: 340px;
   overflow: auto;
   padding: 10px 12px;
   border-left: 1px solid var(--border);
@@ -164,4 +177,144 @@ main {
 .badge {
   font-size: 11px;
   opacity: 0.75;
+}
+
+/* inspector */
+#details .row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 0;
+}
+#details .row .label {
+  flex: 0 0 92px;
+  color: var(--muted);
+}
+#details .row.inline {
+  justify-content: space-between;
+}
+#details input[type="text"],
+#details textarea,
+#details select {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+#details .pair {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+}
+#details h3 {
+  margin: 12px 0 4px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+#details details.field {
+  border-bottom: 1px solid var(--border);
+  padding: 2px 0;
+}
+#details details.field > summary {
+  cursor: pointer;
+}
+#details .constraint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: space-between;
+  margin: 2px 0;
+}
+#details .add-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0;
+}
+button.danger {
+  color: #d1242f;
+}
+.inspector-error {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border: 1px solid #d1242f;
+  border-radius: 6px;
+  color: #d1242f;
+  background: color-mix(in srgb, #d1242f 10%, transparent);
+}
+
+/* dialog */
+.dialog-overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 10;
+}
+.dialog {
+  min-width: 320px;
+  max-width: 520px;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.dialog h3 {
+  margin: 0 0 8px;
+}
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* problems panel */
+#problems-panel {
+  max-height: 200px;
+  overflow: auto;
+  padding: 4px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+.problem-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.problem {
+  display: flex;
+  gap: 10px;
+  padding: 2px 0;
+}
+.problem.link {
+  cursor: pointer;
+}
+.problem.link:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.problem .sev {
+  width: 56px;
+  font-weight: 600;
+}
+.problem.error .sev {
+  color: #d1242f;
+}
+.problem.warning .sev {
+  color: #9a6700;
+}
+.problem .code,
+.problem .where {
+  color: var(--muted);
+}
+.problem .msg {
+  flex: 1;
 }

@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::dto::*;
+use crate::dto_edit::*;
 use crate::terminal::TerminalEvent;
 use crate::watcher::WatchEvent;
 use crate::AppCore;
@@ -138,6 +139,42 @@ fn reload(app: AppHandle, core: State<AppCore>) -> Reply<ChangeEvent> {
 }
 
 #[tauri::command(async)]
+fn edit(app: AppHandle, core: State<AppCore>, request: EditRequest) -> Reply<ChangeEvent> {
+    broadcast(&app, core.edit(request))
+}
+
+#[tauri::command(async)]
+fn inspector(core: State<AppCore>, id: String) -> Reply<Inspector> {
+    core.inspector(&id)
+}
+
+#[tauri::command(async)]
+fn impact(core: State<AppCore>, id: String) -> Reply<Impact> {
+    core.impact(&id)
+}
+
+#[tauri::command(async)]
+fn changed_on_disk(core: State<AppCore>) -> Reply<Vec<String>> {
+    core.changed_on_disk()
+}
+
+/// Only after the user confirmed overwriting files changed on disk.
+#[tauri::command(async)]
+fn save_overwriting(app: AppHandle, core: State<AppCore>) -> Reply<ChangeEvent> {
+    broadcast(&app, core.save_overwriting())
+}
+
+#[tauri::command(async)]
+fn get_setting(core: State<AppCore>, key: String) -> Option<serde_json::Value> {
+    core.get_setting(&key)
+}
+
+#[tauri::command(async)]
+fn set_setting(core: State<AppCore>, key: String, value: serde_json::Value) -> Reply<()> {
+    core.set_setting(&key, value)
+}
+
+#[tauri::command(async)]
 fn open_terminal(
     app: AppHandle,
     core: State<AppCore>,
@@ -216,6 +253,13 @@ pub fn run() {
             redo,
             save,
             reload,
+            edit,
+            inspector,
+            impact,
+            changed_on_disk,
+            save_overwriting,
+            get_setting,
+            set_setting,
             smoke_report,
             open_terminal,
             terminal_write,

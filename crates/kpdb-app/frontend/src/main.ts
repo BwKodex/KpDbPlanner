@@ -3,6 +3,7 @@ import { api, terminalApi } from "./api";
 import { initTerminalPanel } from "./terminal/panel";
 import { Controller } from "./controller";
 import type { CommandError } from "./generated/CommandError";
+import { Editing } from "./editing";
 import { renderScene, sceneBounds } from "./render";
 import {
   effectiveTheme,
@@ -29,6 +30,18 @@ const controller = new Controller(api, effectiveTheme(preference, darkQuery.matc
 let viewport: Viewport = initialViewport();
 let selected: string | null = null;
 let fitOnNextScene = false;
+
+const editing = new Editing({
+  api,
+  getState: () => controller.state,
+  report: (text, isError = false) => say(text, isError),
+  selectOnCanvas: (id) => {
+    const kind = controller.state.scene?.nodes.find((n) => n.id === id)?.kind;
+    selected = kind && kind !== "group" ? id : null;
+    drawScene();
+  },
+  reveal: (id) => reveal(id),
+});
 
 // ---- canvas -------------------------------------------------------------
 
@@ -128,29 +141,24 @@ svg.addEventListener("dblclick", (e) => {
 });
 
 async function selectNode(id: string | null) {
+  // Groups are inspected but not drawn as selected; Objects are both.
   const kind = controller.state.scene?.nodes.find((n) => n.id === id)?.kind;
   selected = kind && kind !== "group" ? id : null;
   drawScene();
-  await run(controller.select(selected));
+  await run(editing.inspect(id));
 }
 
-// ---- details panel ------------------------------------------------------
-
-const details = $("details");
-function drawDetails() {
-  const d = controller.state.details;
-  details.hidden = !d || selected === null;
-  if (!d) return;
-  const rows = d.fields
-    .map(
-      (f) =>
-        `<tr><td>${f.primary_key ? "🔑 " : ""}${escapeHtml(f.id)}</td><td class="muted">${escapeHtml(f.type_label)}${f.nullable ? "?" : ""}</td></tr>`,
-    )
-    .join("");
-  details.innerHTML = `<h2>${escapeHtml(d.header.display_name)}</h2><div class="muted">${escapeHtml(d.header.kind)} · ${escapeHtml(d.header.db_name)}</div>${d.comment ? `<p>${escapeHtml(d.comment)}</p>` : ""}${rows ? `<table>${rows}</table>` : ""}`;
-}
-function escapeHtml(s: string) {
-  return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+/** Centre the canvas on a node (used when the problems panel navigates). */
+function reveal(id: string) {
+  const n = controller.state.scene?.nodes.find((x) => x.id === id);
+  if (!n) return;
+  const r = svg.getBoundingClientRect();
+  viewport = {
+    ...viewport,
+    tx: r.width / 2 - (n.x + n.w / 2) * viewport.scale,
+    ty: r.height / 2 - (n.y + n.h / 2) * viewport.scale,
+  };
+  drawScene();
 }
 
 // ---- toolbar, status, theme --------------------------------------------
@@ -158,12 +166,6 @@ function escapeHtml(s: string) {
 function drawStatus() {
   const { summary, status } = controller.state;
   $("title").textContent = summary ? `${summary.name}${status?.dirty ? " •" : ""}` : "";
-  $("problems").textContent = status
-    ? `${status.errors} errors, ${status.warnings} warnings`
-    : "";
-  $<HTMLButtonElement>("undo").disabled = !status?.can_undo;
-  $<HTMLButtonElement>("redo").disabled = !status?.can_redo;
-  $<HTMLButtonElement>("save").disabled = !status?.dirty;
 }
 
 function say(text: string, isError = false) {
@@ -200,35 +202,22 @@ darkQuery.addEventListener("change", () => run(controller.setTheme(applyTheme())
 async function openPath(path: string) {
   fitOnNextScene = true;
   selected = null;
-  await run(controller.open(path));
+  await run(Promise.all([controller.open(path), editing.inspect(null)]));
 }
 $("open").addEventListener("click", async () => {
   const dir = await pickFolder({ directory: true, title: "Open a KpDbPlanner Project folder" });
   if (typeof dir === "string") await openPath(dir);
 });
-$("undo").addEventListener("click", () => run(api.undo()));
-$("redo").addEventListener("click", () => run(api.redo()));
-$("save").addEventListener("click", () => run(api.save()));
 $("fit").addEventListener("click", () => {
   const scene = controller.state.scene;
   const r = svg.getBoundingClientRect();
   viewport = scene ? fitBounds(sceneBounds(scene), { w: r.width, h: r.height }, 40) : initialViewport();
   drawScene();
 });
-window.addEventListener("keydown", (e) => {
-  if (!(e.ctrlKey || e.metaKey)) return;
-  if (e.key === "z") run(e.shiftKey ? api.redo() : api.undo());
-  else if (e.key === "y") run(api.redo());
-  else if (e.key === "s") {
-    e.preventDefault();
-    run(api.save());
-  }
-});
-
 controller.subscribe(() => {
   drawScene();
-  drawDetails();
   drawStatus();
+  editing.refresh();
 });
 
 // Terminal panel (#52): its own module; main only wires it in.
@@ -253,6 +242,7 @@ terminalApi.onFilesChanged((c) =>
 );
 
 // The event stream is the only way the frontend learns of changes.
-api.onChange((ev) => run(controller.handleChange(ev)));
+api.onChange((ev) => run(Promise.all([controller.handleChange(ev), editing.handleChange(ev)])));
 applyTheme();
+run(editing.loadSettings());
 api.startupPath().then((p) => (p ? openPath(p) : undefined));
