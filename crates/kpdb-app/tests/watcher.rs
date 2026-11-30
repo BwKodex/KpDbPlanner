@@ -15,11 +15,18 @@ fn tmp(name: &str) -> PathBuf {
 }
 
 fn watch(dir: &std::path::Path) -> (ProjectWatcher, Receiver<WatchEvent>) {
+    watch_debounced(dir, Duration::from_millis(100))
+}
+
+fn watch_debounced(
+    dir: &std::path::Path,
+    debounce: Duration,
+) -> (ProjectWatcher, Receiver<WatchEvent>) {
     let (tx, rx) = channel();
     let tx = Mutex::new(tx);
     let w = ProjectWatcher::start(
         dir,
-        Duration::from_millis(100),
+        debounce,
         Arc::new(move |e| {
             let _ = tx.lock().unwrap().send(e);
         }),
@@ -58,7 +65,11 @@ fn an_edit_by_another_program_is_reported_as_a_project_relative_path() {
 fn a_burst_of_writes_is_one_batch_and_git_internals_are_ignored() {
     let dir = tmp("burst");
     std::fs::create_dir_all(dir.join(".git")).unwrap();
-    let (_w, rx) = watch(&dir);
+    // A batch ends after a quiet period with no new event. The period here is
+    // long compared with how far apart a loaded CI runner (Windows especially)
+    // can deliver the notifications of five quick writes; with 100 ms the
+    // burst sometimes split in two.
+    let (_w, rx) = watch_debounced(&dir, Duration::from_millis(1500));
     std::thread::sleep(Duration::from_millis(300));
     std::fs::write(dir.join(".git/index"), "x").unwrap();
     for i in 0..5 {
@@ -66,7 +77,8 @@ fn a_burst_of_writes_is_one_batch_and_git_internals_are_ignored() {
     }
     let mut batches = 0;
     let mut all = Vec::new();
-    let end = Instant::now() + Duration::from_secs(2);
+    // long enough for the batch to close (quiet period) and for a split one to show
+    let end = Instant::now() + Duration::from_secs(6);
     while Instant::now() < end {
         if let Ok(WatchEvent::Changed(p)) = rx.recv_timeout(Duration::from_millis(50)) {
             batches += 1;
