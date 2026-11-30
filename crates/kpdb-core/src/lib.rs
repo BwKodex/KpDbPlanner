@@ -7,6 +7,7 @@ pub mod color;
 pub mod command;
 pub mod convert;
 pub mod diagnostic;
+pub mod eol;
 pub mod export;
 pub mod import;
 mod index;

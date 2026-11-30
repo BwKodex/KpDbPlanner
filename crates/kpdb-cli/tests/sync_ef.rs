@@ -633,3 +633,72 @@ fn a_change_made_in_the_project_regenerates_the_owned_files_and_spares_hand_writ
     let (out, _, _) = sync(&dir, &["--check"]);
     assert!(out.contains("Nothing to sync"), "{out}");
 }
+
+fn crlf(s: &str) -> String {
+    s.replace("\r\n", "\n").replace('\n', "\r\n")
+}
+
+fn breaks(text: &str) -> (usize, usize) {
+    let crlf = text.matches("\r\n").count();
+    (crlf, text.matches('\n').count() - crlf)
+}
+
+/// Every file under `dir`, by relative path, as bytes-as-text.
+fn tree(dir: &Path) -> std::collections::BTreeMap<String, String> {
+    fn walk(base: &Path, d: &Path, out: &mut std::collections::BTreeMap<String, String>) {
+        for e in fs::read_dir(d).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(base, &p, out);
+            } else {
+                let rel = p
+                    .strip_prefix(base)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                out.insert(rel, fs::read_to_string(&p).unwrap());
+            }
+        }
+    }
+    let mut out = std::collections::BTreeMap::new();
+    walk(dir, dir, &mut out);
+    out
+}
+
+#[test]
+fn a_crlf_project_and_crlf_code_keep_their_line_endings_through_a_sync() {
+    let dir = project();
+    // the whole checkout has CRLF, as git's autocrlf leaves it on Windows
+    fs::write(dir.join("kpdb.toml"), crlf(&manifest(&dir))).unwrap();
+    for (rel, text) in tree(&dir.join("ef")) {
+        fs::write(dir.join("ef").join(rel), crlf(&text)).unwrap();
+    }
+    let before = tree(&dir);
+
+    // in agreement: only the Baseline is written; nothing is rewritten in LF
+    let (out, err, code) = sync(&dir, &["--yes"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let after = tree(&dir);
+    for (path, text) in &before {
+        assert_eq!(after.get(path), Some(text), "{path} was rewritten");
+    }
+
+    // a Project change regenerates the owned files; they stay CRLF, and the manifest too
+    edit_project(&dir, "length = 40", "length = 60");
+    let (out, err, code) = sync(&dir, &["--yes"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let after = tree(&dir);
+    let changed: Vec<&String> = after
+        .iter()
+        .filter(|(p, t)| before.get(*p) != Some(*t))
+        .map(|(p, _)| p)
+        .collect();
+    assert!(!changed.is_empty());
+    for (path, text) in &after {
+        if path.starts_with("sync/") {
+            continue; // the Baseline is a file kpdb writes
+        }
+        assert_eq!(breaks(text).1, 0, "{path} has bare LF line breaks");
+    }
+    assert!(manifest(&dir).contains("length = 60\r\n"));
+}

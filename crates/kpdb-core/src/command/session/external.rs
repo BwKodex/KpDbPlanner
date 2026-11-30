@@ -103,7 +103,19 @@ impl Session {
                 }
             }
         }
-        self.reinstall(texts, disk)
+        self.reinstall(texts, disk)?;
+        // the disk version's own line-ending style comes with it
+        for p in paths {
+            match std::fs::read_to_string(self.dir().join(p)) {
+                Ok(raw) => {
+                    self.eols.insert(p.clone(), crate::eol::detect(&raw));
+                }
+                Err(_) => {
+                    self.eols.remove(p);
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Keep our version of `paths` although they changed on disk: from now

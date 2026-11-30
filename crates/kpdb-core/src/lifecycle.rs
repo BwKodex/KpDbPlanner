@@ -89,12 +89,26 @@ pub(crate) fn guide_refresh(dir: &Path, format_version: u32) -> Option<crate::mi
     if !before.starts_with(GUIDE_MARKER) {
         return None;
     }
+    // a guide written with CRLF (git's autocrlf) is not out of date for that,
+    // and is refreshed in its own style
     let after = guide_text(format_version);
-    (after != before).then(|| crate::migrate::FileChange {
-        file: GUIDE_FILE.into(),
-        before,
-        after,
+    (after != crate::eol::normalize(&before)).then(|| {
+        let after = crate::eol::encode(&after, crate::eol::detect(&before));
+        crate::migrate::FileChange {
+            file: GUIDE_FILE.into(),
+            before,
+            after,
+        }
     })
+}
+
+/// `guide_refresh`, for the line-ending tests.
+#[doc(hidden)]
+pub fn guide_refresh_for_test(
+    dir: &Path,
+    format_version: u32,
+) -> Option<crate::migrate::FileChange> {
+    guide_refresh(dir, format_version)
 }
 
 /// Create a new Project in `dir` (created when missing). Refuses to touch a
@@ -127,4 +141,23 @@ pub fn init(dir: &Path, opts: &InitOptions) -> Result<InitReport, Diagnostic> {
     Ok(InitReport {
         written: vec![MANIFEST_FILE.into(), GUIDE_FILE.into()],
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_crlf_guide_that_is_up_to_date_is_left_alone_and_a_stale_one_is_refreshed_in_its_style() {
+        let d = std::env::temp_dir().join(format!("kpdb-guide-eol-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join(GUIDE_FILE), guide_text(1).replace('\n', "\r\n")).unwrap();
+        assert!(
+            guide_refresh(&d, 1).is_none(),
+            "line endings alone are not out of date"
+        );
+        let change = guide_refresh(&d, 2).expect("a new format version refreshes the guide");
+        assert!(change.after.contains("\r\n") && !change.after.replace("\r\n", "").contains('\n'));
+    }
 }

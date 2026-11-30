@@ -317,7 +317,8 @@ pub fn migrate(
     for rel in project_files(&dir) {
         let src = fs::read_to_string(dir.join(&rel))
             .map_err(|e| fail(format!("cannot read {rel}: {e}"), Some(&rel)))?;
-        let doc = src
+        // the TOML library works on LF; a file is written back in its own style
+        let doc = crate::eol::normalize(&src)
             .parse::<DocumentMut>()
             .map_err(|e| fail(format!("invalid TOML: {}", e.message()), Some(&rel)))?;
         before.insert(rel.clone(), src);
@@ -343,11 +344,11 @@ pub fn migrate(
     let mut changes = Vec::new();
     for (rel, doc) in &files {
         let after = doc.to_string();
-        if after != before[rel] {
+        if after != crate::eol::normalize(&before[rel]) {
             changes.push(FileChange {
                 file: rel.clone(),
                 before: before[rel].clone(),
-                after,
+                after: crate::eol::encode(&after, crate::eol::detect(&before[rel])),
             });
         }
     }

@@ -91,6 +91,17 @@ pub fn convert(path: &Path, to: Storage) -> Result<Report, ConvertError> {
     }
 }
 
+/// A file's text with LF line breaks, and the style it was written in (the
+/// TOML library works on LF; conversion writes every file in the manifest's
+/// style so a CRLF Project stays CRLF).
+fn read_lf(path: &Path) -> std::io::Result<(String, crate::eol::Eol)> {
+    let raw = fs::read_to_string(path)?;
+    Ok((
+        crate::eol::normalize(&raw).into_owned(),
+        crate::eol::detect(&raw),
+    ))
+}
+
 fn parse(src: &str, what: &str) -> Result<DocumentMut, ConvertError> {
     src.parse::<DocumentMut>()
         .map_err(|e| ConvertError::Io(format!("{what}: {e}")))
@@ -287,7 +298,7 @@ fn to_split(
     manifest_path: &Path,
     m: &crate::model::Manifest,
 ) -> Result<Report, ConvertError> {
-    let src = io(fs::read_to_string(manifest_path), "read manifest")?;
+    let (src, eol) = io(read_lf(manifest_path), "read manifest")?;
     let mut doc = parse(&src, "manifest")?;
     let mut groups: Vec<GroupOut> = Vec::new();
     let mut id_path = HashMap::new();
@@ -389,7 +400,10 @@ fn to_split(
         if let Some(parent) = path.parent() {
             io(fs::create_dir_all(parent), "create directory")?;
         }
-        io(fs::write(&path, content), &format!("write {rel}"))?;
+        io(
+            fs::write(&path, crate::eol::encode(&content, eol)),
+            &format!("write {rel}"),
+        )?;
         report.written.push(rel);
     }
     Ok(report)
@@ -495,7 +509,7 @@ fn to_single(
     manifest_path: &Path,
     m: &crate::model::Manifest,
 ) -> Result<Report, ConvertError> {
-    let src = io(fs::read_to_string(manifest_path), "read manifest")?;
+    let (src, eol) = io(read_lf(manifest_path), "read manifest")?;
     let mut doc = parse(&src, "manifest")?;
     doc.as_table_mut().remove(ORDER_KEY);
     let mut pool: Pool = HashMap::new();
@@ -573,7 +587,10 @@ fn to_single(
         }
     }
 
-    io(fs::write(manifest_path, doc.to_string()), "write manifest")?;
+    io(
+        fs::write(manifest_path, crate::eol::encode(&doc.to_string(), eol)),
+        "write manifest",
+    )?;
     report.written.insert(
         0,
         manifest_path
@@ -610,7 +627,7 @@ fn build_groups(
         let gdir = path.iter().fold(dir.to_path_buf(), |p, s| p.join(s));
         let file = gdir.join(GROUP_FILE);
         let rel = format!("{}/{GROUP_FILE}", path.join("/"));
-        let text = io(fs::read_to_string(&file), &format!("read {rel}"))?;
+        let (text, _) = io(read_lf(&file), &format!("read {rel}"))?;
         let mut gdoc = parse(&text, &rel)?;
 
         // The Group's own attributes become `[groups.<id>]`.

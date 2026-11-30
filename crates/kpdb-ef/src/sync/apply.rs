@@ -185,20 +185,36 @@ impl SyncPlan {
             .collect();
         for (path, now) in &patched {
             let was = on_disk.get(path.as_str()).copied();
-            if now.as_deref() == was {
+            // the generated text is LF; a file that exists keeps its own line endings
+            let style = was.map(kpdb_core::eol::detect).unwrap_or_default();
+            let now = now.as_ref().map(|t| kpdb_core::eol::encode(t, style));
+            let same = match (&now, was) {
+                (Some(a), Some(b)) => kpdb_core::eol::normalize(a) == kpdb_core::eol::normalize(b),
+                (None, None) => true,
+                _ => false,
+            };
+            if same {
                 continue;
             }
             writes.push(Write {
                 path: self.root.join(path),
-                content: now.clone(),
+                content: now,
                 expected: was.map(String::from),
             });
         }
         let dir = session.dir().to_path_buf();
         for path in session.files() {
-            let now = session.file_text(&path).map(String::from);
+            // the file as it is written to disk (its own line-ending style), so a CRLF
+            // Project file that did not change is not rewritten
+            let now = session.file_text_for_disk(&path);
             let disk = std::fs::read_to_string(dir.join(&path)).ok();
-            if now != disk {
+            // a file whose lines are the same is left as it is, whatever its endings
+            let same = match (&now, &disk) {
+                (Some(a), Some(b)) => kpdb_core::eol::normalize(a) == kpdb_core::eol::normalize(b),
+                (None, None) => true,
+                _ => false,
+            };
+            if !same {
                 writes.push(Write {
                     path: dir.join(&path),
                     content: now,
@@ -208,8 +224,16 @@ impl SyncPlan {
         }
         let baseline_path = kpdb_core::sync::path_for("ef");
         let disk = std::fs::read_to_string(dir.join(&baseline_path)).ok();
-        let text = next.to_toml();
-        if disk.as_deref() != Some(text.as_str()) {
+        // written in the style of the existing Baseline, else of the Project's manifest
+        let style = disk
+            .as_deref()
+            .map(kpdb_core::eol::detect)
+            .unwrap_or_else(|| session.eol_of(&baseline_path));
+        let text = kpdb_core::eol::encode(&next.to_toml(), style);
+        let same = disk
+            .as_deref()
+            .is_some_and(|d| kpdb_core::eol::normalize(d) == kpdb_core::eol::normalize(&text));
+        if !same {
             writes.push(Write {
                 path: dir.join(&baseline_path),
                 content: Some(text),

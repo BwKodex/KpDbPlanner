@@ -608,3 +608,55 @@ fn json_output_describes_the_plan() {
         "json without --yes never writes"
     );
 }
+
+fn crlf(s: &str) -> String {
+    s.replace("\r\n", "\n").replace('\n', "\r\n")
+}
+
+/// (CRLF line breaks, bare LF line breaks)
+fn breaks(text: &str) -> (usize, usize) {
+    let crlf = text.matches("\r\n").count();
+    (crlf, text.matches('\n').count() - crlf)
+}
+
+#[test]
+fn a_crlf_project_and_crlf_code_keep_their_line_endings_through_a_sync() {
+    let dir = project();
+    fs::write(dir.join("kpdb.toml"), crlf(&manifest(&dir))).unwrap();
+    fs::write(dir.join("web/core/models.py"), crlf(&models(&dir))).unwrap();
+    let before = (manifest(&dir), models(&dir));
+
+    // in agreement: nothing but the Baseline is written
+    let (out, err, code) = sync(&dir, &["--yes"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(
+        (manifest(&dir), models(&dir)),
+        before,
+        "an unchanged CRLF Project and code are not rewritten"
+    );
+
+    // a change in code reaches the Project: one line of the manifest differs, still CRLF
+    let code_text = models(&dir).replace("max_length=40", "max_length=60");
+    fs::write(dir.join("web/core/models.py"), &code_text).unwrap();
+    let (out, err, code) = sync(&dir, &["--yes"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let m = manifest(&dir);
+    assert_eq!(breaks(&m).1, 0, "the manifest is still CRLF: {m:?}");
+    assert_eq!(
+        m,
+        before.0.replace("length = 40", "length = 60"),
+        "only the changed line differs"
+    );
+    assert_eq!(models(&dir), code_text, "the code was not touched");
+
+    // a change in the Project reaches the code: one argument differs, still CRLF
+    let m2 = m.replace("length = 80", "length = 90");
+    fs::write(dir.join("kpdb.toml"), &m2).unwrap();
+    let (out, err, code) = sync(&dir, &["--yes"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(
+        models(&dir),
+        code_text.replace("max_length=80", "max_length=90")
+    );
+    assert_eq!(manifest(&dir), m2);
+}

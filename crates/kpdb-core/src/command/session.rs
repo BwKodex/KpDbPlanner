@@ -134,8 +134,12 @@ pub struct Session {
     /// How big files are cut into chunks for editing.
     chunking: Chunking,
     chunk_bytes: usize,
-    /// What each file held on disk when last read or written by us.
+    /// What each file held on disk when last read or written by us (with
+    /// LF line breaks, like the working copy: see `eol`).
     disk: BTreeMap<String, String>,
+    /// The line-ending style each file had on disk, written back on save.
+    /// A file we create follows the manifest's.
+    eols: BTreeMap<String, crate::eol::Eol>,
     project: Project,
     index: Index,
     /// Diagnostics by the check that produced them, so a command only
@@ -368,6 +372,7 @@ impl Session {
         let (layouts, load_diags) = crate::layout::read_dir(&dir);
         texts.extend(layouts);
         texts.extend(crate::baseline::read_dir(&dir).0);
+        let eols = crate::eol::normalize_all(&mut texts);
         let (opened, tagged) = open_texts(&texts, &manifest_file);
         let Some(project) = opened.project else {
             return Err(opened.diagnostics);
@@ -381,6 +386,7 @@ impl Session {
             manifest_file,
             split,
             disk: texts.clone(),
+            eols,
             texts,
             layout_index,
             layout_cache: Default::default(),
@@ -498,8 +504,28 @@ impl Session {
             .collect()
     }
 
+    /// A file as it is on disk, with LF line breaks (like the working copy).
     fn disk_content(&self, path: &str) -> Option<String> {
-        fs::read_to_string(self.dir.join(path)).ok()
+        let raw = fs::read_to_string(self.dir.join(path)).ok()?;
+        Some(crate::eol::normalize(&raw).into_owned())
+    }
+
+    /// The line-ending style a file is written in: its own, else the manifest's.
+    pub fn eol_of(&self, path: &str) -> crate::eol::Eol {
+        self.eols
+            .get(path)
+            .or_else(|| self.eols.get(&self.manifest_file))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// The working text of a file as it is written to disk (in the file's
+    /// own line-ending style). Code that writes Project files itself, such
+    /// as sync, compares and writes this form.
+    pub fn file_text_for_disk(&self, path: &str) -> Option<String> {
+        self.texts
+            .get(path)
+            .map(|t| crate::eol::encode(t, self.eol_of(path)))
     }
 
     /// Files whose content on disk is no longer what we loaded or wrote.
@@ -536,8 +562,9 @@ impl Session {
         let mut written = Vec::new();
         for path in self.dirty_paths() {
             let full = self.dir.join(&path);
+            let eol = self.eol_of(&path);
             let result = match self.texts.get(&path) {
-                Some(text) => write_atomic(&full, text),
+                Some(text) => write_atomic(&full, &crate::eol::encode(text, eol)),
                 None => fs::remove_file(&full),
             };
             result.map_err(|e| {
@@ -546,8 +573,12 @@ impl Session {
                 SaveError::Io(d)
             })?;
             match self.texts.get(&path) {
-                Some(t) => self.disk.insert(path.clone(), t.clone()),
+                Some(t) => {
+                    self.eols.entry(path.clone()).or_insert(eol);
+                    self.disk.insert(path.clone(), t.clone())
+                }
                 None => {
+                    self.eols.remove(&path);
                     // drop directories a deleted Group file left empty
                     let mut dir = full.parent();
                     while let Some(d) = dir {
@@ -573,10 +604,12 @@ impl Session {
         let (layouts, load_diags) = crate::layout::read_dir(&self.dir);
         texts.extend(layouts);
         texts.extend(crate::baseline::read_dir(&self.dir).0);
+        let eols = crate::eol::normalize_all(&mut texts);
         let (opened, tagged) = open_texts(&texts, &self.manifest_file);
         let Some(project) = opened.project else {
             return Err(opened.diagnostics);
         };
+        self.eols = eols;
         self.split = texts.keys().any(|k| k.ends_with(GROUP_FILE));
         self.load_diags = load_diags;
         self.disk = texts.clone();
