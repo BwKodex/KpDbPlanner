@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="KpDbPlanner icon, simplified for 16-64 px">
+  <title>KpDbPlanner (small sizes)</title>
+  <!-- Simplified variant for 16-64 px: fewer details, bolder link, no loop. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1d2538"/>
+      <stop offset="1" stop-color="#090d17"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#ffc063"/>
+      <stop offset="0.5" stop-color="#f5860a"/>
+      <stop offset="1" stop-color="#b94d00"/>
+    </linearGradient>
+    <linearGradient id="glassDeep" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e8740a"/>
+      <stop offset="1" stop-color="#963f00"/>
+    </linearGradient>
+    <linearGradient id="neon" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#2f7dff"/>
+      <stop offset="1" stop-color="#7fd6ff"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="16" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <g id="node">
+      <rect width="320" height="240" rx="56" fill="url(#glass)"/>
+      <path d="M0 56a56 56 0 0 1 56-56h208a56 56 0 0 1 56 56v40H0z" fill="url(#glassDeep)"/>
+      <rect x="48" y="132" width="200" height="34" rx="17" fill="#fff4de" fill-opacity="0.92"/>
+      <rect x="48" y="184" width="130" height="28" rx="14" fill="#fff4de" fill-opacity="0.8"/>
+    </g>
+  </defs>
+
+  <rect width="1024" height="1024" rx="228" fill="url(#tile)"/>
+
+  <!-- A x 110..430 y 130..370 ; B x 600..880 y 200..410 ; C x 352..672 y 620..860 -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="44" filter="url(#glow)" stroke="url(#neon)">
+    <path d="M430 250 C 510 250 530 305 600 305"/>
+    <path d="M740 410 C 740 520 700 590 672 700"/>
+    <path d="M270 370 C 270 500 380 530 420 620"/>
+  </g>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="14" stroke="#eafaff">
+    <path d="M430 250 C 510 250 530 305 600 305"/>
+    <path d="M740 410 C 740 520 700 590 672 700"/>
+    <path d="M270 370 C 270 500 380 530 420 620"/>
+  </g>
+
+  <use href="#node" transform="translate(110 130)"/>
+  <use href="#node" transform="translate(600 200) scale(0.875)"/>
+  <use href="#node" transform="translate(352 620)"/>
+</svg>

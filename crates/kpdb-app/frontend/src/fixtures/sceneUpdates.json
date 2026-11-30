@@ -537,67 +537,80 @@
             {
               "from": "t0001",
               "to": "t0000",
-              "kind": "fk"
+              "kind": "fk",
+              "name": "fk_parent"
             },
             {
               "from": "t0002",
               "to": "t0001",
-              "kind": "fk"
+              "kind": "fk",
+              "name": "fk_parent"
             },
             {
               "from": "t0003",
               "to": "t0001",
-              "kind": "fk"
+              "kind": "fk",
+              "name": "fk_parent"
             },
             {
               "from": "t0004",
               "to": "t0003",
-              "kind": "fk"
+              "kind": "fk",
+              "name": "fk_parent"
             },
             {
               "from": "t0005",
               "to": "t0002",
-              "kind": "fk"
+              "kind": "fk",
+              "name": "fk_parent"
             },
             {
               "from": "t0006",
               "to": "t0001",
-              "kind": "fk"
+              "kind": "fk",
+              "name": "fk_parent"
             },
             {
               "from": "t0007",
               "to": "t0001",
-              "kind": "fk"
+              "kind": "fk",
+              "name": "fk_parent"
             },
             {
               "from": "t0008",
               "to": "t0005",
-              "kind": "fk"
+              "kind": "fk",
+              "name": "fk_parent"
             },
             {
               "from": "t0009",
               "to": "t0003",
-              "kind": "fk"
+              "kind": "fk",
+              "name": "fk_parent"
             },
             {
               "from": "t0011",
               "to": "t0003",
-              "kind": "fk"
+              "kind": "fk",
+              "name": "fk_parent"
             },
             {
               "from": "v000",
               "to": "t0000",
-              "kind": "view"
+              "kind": "view",
+              "name": ""
             },
             {
               "from": "v000",
               "to": "t0001",
-              "kind": "view"
+              "kind": "view",
+              "name": ""
             },
             {
               "from": "trg000",
               "to": "t0000",
-              "kind": "trigger"
+              "kind": "trigger",
+              "name": ""
             }
           ]
         }
@@ -1132,67 +1145,80 @@
           {
             "from": "t0001",
             "to": "t0000",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0002",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0003",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0004",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0005",
             "to": "t0002",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0006",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0007",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0008",
             "to": "t0005",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0009",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0011",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "v000",
             "to": "t0000",
-            "kind": "view"
+            "kind": "view",
+            "name": ""
           },
           {
             "from": "v000",
             "to": "t0001",
-            "kind": "view"
+            "kind": "view",
+            "name": ""
           },
           {
             "from": "trg000",
             "to": "t0000",
-            "kind": "trigger"
+            "kind": "trigger",
+            "name": ""
           }
         ]
       }
@@ -1729,67 +1755,80 @@
           {
             "from": "t0001",
             "to": "t0000",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0002",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0003",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0004",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0005",
             "to": "t0002",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0006",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0007",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0008",
             "to": "t0005",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0009",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0011",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "v000",
             "to": "t0000",
-            "kind": "view"
+            "kind": "view",
+            "name": ""
           },
           {
             "from": "v000",
             "to": "t0001",
-            "kind": "view"
+            "kind": "view",
+            "name": ""
           },
           {
             "from": "trg000",
             "to": "t0000",
-            "kind": "trigger"
+            "kind": "trigger",
+            "name": ""
           }
         ]
       },
@@ -2471,67 +2510,80 @@
           {
             "from": "t0001",
             "to": "t0000",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0002",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0003",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0004",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0005",
             "to": "t0002",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0006",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0007",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0008",
             "to": "t0005",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0009",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0011",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "v000",
             "to": "t0000",
-            "kind": "view"
+            "kind": "view",
+            "name": ""
           },
           {
             "from": "v000",
             "to": "t0001",
-            "kind": "view"
+            "kind": "view",
+            "name": ""
           },
           {
             "from": "trg000",
             "to": "t0000",
-            "kind": "trigger"
+            "kind": "trigger",
+            "name": ""
           }
         ]
       }
@@ -3068,67 +3120,80 @@
           {
             "from": "t0001",
             "to": "t0000",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0002",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0003",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0004",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0005",
             "to": "t0002",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0006",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0007",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0008",
             "to": "t0005",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0009",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0011",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "v000",
             "to": "t0000",
-            "kind": "view"
+            "kind": "view",
+            "name": ""
           },
           {
             "from": "v000",
             "to": "t0001",
-            "kind": "view"
+            "kind": "view",
+            "name": ""
           },
           {
             "from": "trg000",
             "to": "t0000",
-            "kind": "trigger"
+            "kind": "trigger",
+            "name": ""
           }
         ]
       },
@@ -3970,67 +4035,80 @@
           {
             "from": "t0001",
             "to": "t0000",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0002",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0003",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0004",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0005",
             "to": "t0002",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0006",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0007",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0008",
             "to": "t0005",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0009",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0011",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "v000",
             "to": "t0000",
-            "kind": "view"
+            "kind": "view",
+            "name": ""
           },
           {
             "from": "v000",
             "to": "t0001",
-            "kind": "view"
+            "kind": "view",
+            "name": ""
           },
           {
             "from": "trg000",
             "to": "t0000",
-            "kind": "trigger"
+            "kind": "trigger",
+            "name": ""
           }
         ]
       }
@@ -4567,67 +4645,80 @@
           {
             "from": "t0001",
             "to": "t0000",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0002",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0003",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0004",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0005",
             "to": "t0002",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0006",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0007",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0008",
             "to": "t0005",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0009",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0011",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "v000",
             "to": "t0000",
-            "kind": "view"
+            "kind": "view",
+            "name": ""
           },
           {
             "from": "v000",
             "to": "t0001",
-            "kind": "view"
+            "kind": "view",
+            "name": ""
           },
           {
             "from": "trg000",
             "to": "t0000",
-            "kind": "trigger"
+            "kind": "trigger",
+            "name": ""
           }
         ]
       },
@@ -5168,67 +5259,80 @@
           {
             "from": "t0001",
             "to": "t0000",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0002",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0003",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0004",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0005",
             "to": "t0002",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0006",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0007",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0008",
             "to": "t0005",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0009",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0011",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "v000",
             "to": "t0000",
-            "kind": "view"
+            "kind": "view",
+            "name": ""
           },
           {
             "from": "v000",
             "to": "t0001",
-            "kind": "view"
+            "kind": "view",
+            "name": ""
           },
           {
             "from": "trg000",
             "to": "t0000",
-            "kind": "trigger"
+            "kind": "trigger",
+            "name": ""
           }
         ]
       }
@@ -5765,67 +5869,80 @@
           {
             "from": "t0001",
             "to": "t0000",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0002",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0003",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0004",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0005",
             "to": "t0002",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0006",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0007",
             "to": "t0001",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0008",
             "to": "t0005",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0009",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "t0011",
             "to": "t0003",
-            "kind": "fk"
+            "kind": "fk",
+            "name": "fk_parent"
           },
           {
             "from": "v000",
             "to": "t0000",
-            "kind": "view"
+            "kind": "view",
+            "name": ""
           },
           {
             "from": "v000",
             "to": "t0001",
-            "kind": "view"
+            "kind": "view",
+            "name": ""
           },
           {
             "from": "trg000",
             "to": "t0000",
-            "kind": "trigger"
+            "kind": "trigger",
+            "name": ""
           }
         ]
       },

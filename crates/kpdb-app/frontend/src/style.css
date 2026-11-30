@@ -1,30 +1,48 @@
 :root {
+  /* Palette taken from the app icon: deep navy tile, orange glass cards,
+     blue neon links, cream highlights. */
   color-scheme: light;
-  --bg: #ffffff;
-  --panel: #f6f8fa;
-  --text: #1f2328;
-  --muted: #59636e;
-  --border: #d1d9e0;
-  --accent: #0969da;
-  --table-bg: #ffffff;
-  --table-border: #8c959f;
-  --group-bg: #eef1f4;
-  --group-border: #afb8c1;
-  --selected: #0969da;
+  --bg: #f6f7fb;
+  --panel: #ecf0f7;
+  --text: #151b2c;
+  --muted: #55607a;
+  --border: #d3d9e6;
+  --accent: #1f6fe0;       /* neon-blue family: focus, hover, selection, links */
+  --brand: #d96a00;        /* orange-glass family: title, unsaved marker, emphasis */
+  --link: #2f7dff;
+  --table-bg: #fff7ec;
+  --table-border: #e0952f;   /* also the header band of a Table */
+  --table-head-text: #151b2c;
+  --stripe: rgba(150, 90, 0, 0.08);
+  --group-bg: #edf0f8;
+  --group-border: #a9b4cc;
+  --selected: #1f6fe0;
+  --warn: #b25b00;
+  --danger: #d1242f;
+  --glow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 10px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0d1117;
-  --panel: #151b23;
+  --bg: #0b101b;
+  --panel: #131a2a;
   --text: #f0f6fc;
-  --muted: #9198a1;
-  --border: #3d444d;
-  --accent: #4493f8;
-  --table-bg: #151b23;
-  --table-border: #656c76;
-  --group-bg: #1a212b;
-  --group-border: #4b5563;
-  --selected: #4493f8;
+  --muted: #9ba7c0;
+  --border: #27324c;
+  --accent: #5cb2ff;
+  --brand: #ffa733;
+  --link: #5cb2ff;
+  --table-bg: #2a1e12;
+  --table-border: #a85a0a;   /* also the header band of a Table */
+  --table-head-text: #fff4de;
+  --stripe: rgba(255, 255, 255, 0.06);
+  --group-bg: #151c2e;
+  --group-border: #3a4766;
+  --selected: #7fd6ff;
+  --warn: #ffb347;
+  --danger: #ff7b72;
+  --glow: 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent),
+    0 0 12px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 * {
@@ -49,10 +67,12 @@ body {
   padding: 6px 10px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--accent) 22%, transparent);
 }
 #toolbar #title {
-  font-weight: 600;
+  font-weight: 700;
   margin-left: 8px;
+  color: var(--brand);
 }
 #toolbar #problems {
   margin-left: auto;
@@ -65,11 +85,8 @@ body {
   color: var(--muted);
 }
 #toolbar #dirty {
-  color: #9a6700;
+  color: var(--brand);
   font-weight: 600;
-}
-:root[data-theme="dark"] #toolbar #dirty {
-  color: #d29922;
 }
 button {
   font: inherit;
@@ -86,6 +103,15 @@ button:disabled {
 }
 button:hover:not(:disabled) {
   border-color: var(--accent);
+  box-shadow: var(--glow);
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--glow);
 }
 main {
   flex: 1;
@@ -147,7 +173,7 @@ main {
   background: var(--panel);
 }
 #message.error {
-  color: #d1242f;
+  color: var(--danger);
 }
 
 /* canvas */
@@ -156,7 +182,7 @@ main {
 .group rect.body:not([fill]) {
   fill: var(--group-bg);
 }
-.table rect:not([fill]),
+.table rect.box:not([fill]),
 rect.table:not([fill]) {
   fill: var(--table-bg);
 }
@@ -165,13 +191,27 @@ rect.table:not([fill]) {
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
-.table rect,
+/* only a Table's outline has a stroke: no lines inside it */
+.table rect.box,
 rect.table {
   stroke: var(--table-border);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
-.node.selected rect,
+.table rect.stripe {
+  fill: var(--stripe);
+  stroke: none;
+  pointer-events: none;
+}
+.table rect.frow {
+  stroke: none;
+}
+/* the header is a band in the border colour, with the name on it */
+.table .thead {
+  fill: var(--table-border);
+  stroke: none;
+}
+.node.selected rect.box,
 rect.node.selected {
   stroke: var(--selected);
   stroke-width: 2;
@@ -216,6 +256,7 @@ rect.node.selected {
 }
 .table .name {
   font-weight: 600;
+  fill: var(--table-head-text);
 }
 .table .ftype {
   opacity: 0.7;
@@ -223,17 +264,38 @@ rect.node.selected {
 .table .field.pk {
   font-weight: 600;
 }
-.table .sep {
-  stroke: var(--table-border);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-}
 .link {
-  stroke: var(--muted);
-  stroke-width: 1;
-  opacity: 0.6;
+  stroke: var(--link);
+  stroke-width: 1.5;
+  opacity: 0.75;
   vector-effect: non-scaling-stroke;
   pointer-events: none;
+}
+.link.hover {
+  stroke: var(--selected);
+  stroke-width: 3;
+  opacity: 1;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--selected) 70%, transparent));
+}
+.link-tip {
+  position: absolute;
+  z-index: 20;
+  max-width: 340px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), var(--glow);
+  pointer-events: none;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: normal;
+}
+.link-tip-title {
+  font-weight: 700;
+  color: var(--brand);
+  margin-bottom: 2px;
 }
 .link.view {
   stroke-dasharray: 4 3;
@@ -342,15 +404,15 @@ rect.node.selected {
   margin: 6px 0;
 }
 button.danger {
-  color: #d1242f;
+  color: var(--danger);
 }
 .inspector-error {
   margin: 0 0 8px;
   padding: 6px 8px;
-  border: 1px solid #d1242f;
+  border: 1px solid var(--danger);
   border-radius: 6px;
-  color: #d1242f;
-  background: color-mix(in srgb, #d1242f 10%, transparent);
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 
 /* dialog */
@@ -409,10 +471,10 @@ button.danger {
   font-weight: 600;
 }
 .problem.error .sev {
-  color: #d1242f;
+  color: var(--danger);
 }
 .problem.warning .sev {
-  color: #9a6700;
+  color: var(--warn);
 }
 .problem .code,
 .problem .where {

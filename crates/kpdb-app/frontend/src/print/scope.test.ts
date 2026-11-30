@@ -39,8 +39,8 @@ const scene: Scene = {
     node({ id: "t3", parent: "b", x: 1010, y: 40 }),
   ],
   links: [
-    { from: "t1", to: "t2", kind: "fk" },
-    { from: "t2", to: "t3", kind: "fk" },
+    { from: "t1", to: "t2", kind: "fk", name: "" },
+    { from: "t2", to: "t3", kind: "fk", name: "" },
   ],
 };
 
@@ -60,7 +60,7 @@ describe("print scope", () => {
   });
 
   it("keeps only the links with both ends inside the scope", () => {
-    expect(scopeScene(scene, "a").scene.links).toEqual([{ from: "t1", to: "t2", kind: "fk" }]);
+    expect(scopeScene(scene, "a").scene.links).toEqual([{ from: "t1", to: "t2", kind: "fk", name: "" }]);
   });
 
   it("is empty, not a crash, for a Group that is not drawn", () => {

@@ -16,4 +16,9 @@ to: string,
 /**
  * `fk`, `view` (a view's dependency) or `trigger` (a trigger's Table).
  */
-kind: string, };
+kind: string, 
+/**
+ * The foreign key's constraint Id (empty for the other kinds). With
+ * `from`, `to` and `kind` it identifies the link for `link_details`.
+ */
+name: string, };

@@ -11,6 +11,7 @@ import type { Impact } from "./generated/Impact";
 import type { Inspector } from "./generated/Inspector";
 import type { NodeMove } from "./generated/NodeMove";
 import type { ObjectDetails } from "./generated/ObjectDetails";
+import type { LinkDetails } from "./generated/LinkDetails";
 import type { TableFields } from "./generated/TableFields";
 import type { ProjectSummary } from "./generated/ProjectSummary";
 import type { Scene } from "./generated/Scene";
@@ -41,6 +42,7 @@ export const api: Api & {
   setHidden(ids: string[], hidden: boolean): Promise<ChangeEvent>;
   endDrag(): Promise<void>;
   tableFields(ids: string[]): Promise<TableFields[]>;
+  linkDetails(from: string, to: string, kind: string, name: string): Promise<LinkDetails>;
   drillDown(group: string | null): Promise<DrillDown>;
   viewMode(): Promise<ViewMode>;
   setViewMode(mode: ViewMode): Promise<void>;
@@ -79,6 +81,7 @@ export const api: Api & {
   setHidden: (ids, hidden) => invoke<ChangeEvent>("set_hidden", { ids, hidden }),
   endDrag: () => invoke<void>("end_drag"),
   tableFields: (ids) => invoke<TableFields[]>("table_fields", { ids }),
+  linkDetails: (from, to, kind, name) => invoke<LinkDetails>("link_details", { from, to, kind, name }),
   drillDown: (group) => invoke<DrillDown>("drill_down", { group }),
   viewMode: () => invoke<ViewMode>("view_mode"),
   setViewMode: (mode) => invoke<void>("set_view_mode", { mode }),

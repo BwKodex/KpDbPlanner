@@ -38,7 +38,7 @@ const scene: Scene = {
     node({ id: "t2", parent: "g", label: "Payment", x: 1700, y: 60 }),
     node({ id: "t3", parent: "g", label: "Customer", x: 40, y: 800 }),
   ],
-  links: [{ from: "t1", to: "t2", kind: "fk" }],
+  links: [{ from: "t1", to: "t2", kind: "fk", name: "" }],
 };
 const opts: PrintOptions = { paper: "A4", orientation: "landscape", scale: 1.34, theme: "light" };
 const fieldsFor = async (ids: string[]): Promise<TableFields[]> =>

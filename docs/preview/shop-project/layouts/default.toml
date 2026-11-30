@@ -1,0 +1,526 @@
+format_version = 1
+
+[entries.sales]
+parent = ""
+x = 0
+y = 1144
+
+[entries.t0000]
+parent = "sales"
+x = 648
+y = 56
+
+[entries.t0001]
+parent = "sales"
+x = 440
+y = 480
+
+[entries.t0002]
+parent = "sales"
+x = 856
+y = 280
+
+[entries.t0003]
+parent = "sales"
+x = 232
+y = 624
+
+[entries.t0004]
+parent = "sales"
+x = 232
+y = 56
+
+[entries.t0005]
+parent = "sales"
+x = 232
+y = 352
+
+[entries.t0006]
+parent = "sales"
+x = 24
+y = 56
+
+[entries.t0007]
+parent = "sales"
+x = 440
+y = 680
+
+[entries.t0008]
+parent = "sales"
+x = 648
+y = 280
+
+[entries.t0009]
+parent = "sales"
+x = 648
+y = 528
+
+[entries.t0010]
+parent = "sales"
+x = 440
+y = 280
+
+[entries.t0011]
+parent = "sales"
+x = 856
+y = 528
+
+[entries.t0012]
+parent = "sales"
+x = 24
+y = 352
+
+[entries.t0013]
+parent = "sales"
+x = 856
+y = 56
+
+[entries.t0014]
+parent = "sales"
+x = 24
+y = 648
+
+[entries.t0015]
+parent = "sales"
+x = 232
+y = 824
+
+[entries.t0016]
+parent = "sales"
+x = 648
+y = 704
+
+[entries.t0017]
+parent = "sales"
+x = 24
+y = 824
+
+[entries.t0018]
+parent = "sales"
+x = 440
+y = 56
+
+[entries.t0019]
+parent = "sales"
+x = 24
+y = 1048
+
+[entries.inventory]
+parent = ""
+x = 0
+y = 0
+
+[entries.t0020]
+parent = "inventory"
+x = 232
+y = 480
+
+[entries.t0021]
+parent = "inventory"
+x = 232
+y = 256
+
+[entries.t0022]
+parent = "inventory"
+x = 440
+y = 56
+
+[entries.t0023]
+parent = "inventory"
+x = 648
+y = 528
+
+[entries.t0024]
+parent = "inventory"
+x = 232
+y = 56
+
+[entries.t0025]
+parent = "inventory"
+x = 440
+y = 504
+
+[entries.t0026]
+parent = "inventory"
+x = 648
+y = 56
+
+[entries.t0027]
+parent = "inventory"
+x = 856
+y = 256
+
+[entries.t0028]
+parent = "inventory"
+x = 856
+y = 776
+
+[entries.t0029]
+parent = "inventory"
+x = 648
+y = 328
+
+[entries.t0030]
+parent = "inventory"
+x = 24
+y = 304
+
+[entries.t0031]
+parent = "inventory"
+x = 24
+y = 56
+
+[entries.t0032]
+parent = "inventory"
+x = 1064
+y = 304
+
+[entries.t0033]
+parent = "inventory"
+x = 1064
+y = 56
+
+[entries.t0034]
+parent = "inventory"
+x = 856
+y = 56
+
+[entries.t0035]
+parent = "inventory"
+x = 24
+y = 872
+
+[entries.t0036]
+parent = "inventory"
+x = 232
+y = 728
+
+[entries.t0037]
+parent = "inventory"
+x = 440
+y = 328
+
+[entries.t0038]
+parent = "inventory"
+x = 24
+y = 600
+
+[entries.t0039]
+parent = "inventory"
+x = 856
+y = 480
+
+[entries.billing]
+parent = ""
+x = 1088
+y = 2336
+
+[entries.t0040]
+parent = "billing"
+x = 24
+y = 528
+
+[entries.t0041]
+parent = "billing"
+x = 232
+y = 576
+
+[entries.t0042]
+parent = "billing"
+x = 24
+y = 280
+
+[entries.t0043]
+parent = "billing"
+x = 232
+y = 328
+
+[entries.t0044]
+parent = "billing"
+x = 440
+y = 624
+
+[entries.t0045]
+parent = "billing"
+x = 440
+y = 352
+
+[entries.t0046]
+parent = "billing"
+x = 24
+y = 56
+
+[entries.t0047]
+parent = "billing"
+x = 648
+y = 280
+
+[entries.t0048]
+parent = "billing"
+x = 232
+y = 848
+
+[entries.t0049]
+parent = "billing"
+x = 856
+y = 280
+
+[entries.t0050]
+parent = "billing"
+x = 856
+y = 56
+
+[entries.t0051]
+parent = "billing"
+x = 648
+y = 504
+
+[entries.t0052]
+parent = "billing"
+x = 24
+y = 704
+
+[entries.t0053]
+parent = "billing"
+x = 440
+y = 56
+
+[entries.t0054]
+parent = "billing"
+x = 24
+y = 928
+
+[entries.t0055]
+parent = "billing"
+x = 440
+y = 848
+
+[entries.t0056]
+parent = "billing"
+x = 1064
+y = 56
+
+[entries.t0057]
+parent = "billing"
+x = 232
+y = 56
+
+[entries.t0058]
+parent = "billing"
+x = 648
+y = 56
+
+[entries.t0059]
+parent = "billing"
+x = 856
+y = 576
+
+[entries.hr]
+parent = ""
+x = 1088
+y = 1168
+
+[entries.t0060]
+parent = "hr"
+x = 248
+y = 608
+
+[entries.t0061]
+parent = "hr"
+x = 248
+y = 296
+
+[entries.t0062]
+parent = "hr"
+x = 472
+y = 56
+
+[entries.t0063]
+parent = "hr"
+x = 696
+y = 56
+
+[entries.t0064]
+parent = "hr"
+x = 472
+y = 848
+
+[entries.t0065]
+parent = "hr"
+x = 920
+y = 608
+
+[entries.t0066]
+parent = "hr"
+x = 24
+y = 848
+
+[entries.t0067]
+parent = "hr"
+x = 920
+y = 56
+
+[entries.t0068]
+parent = "hr"
+x = 920
+y = 848
+
+[entries.t0069]
+parent = "hr"
+x = 24
+y = 296
+
+[entries.t0070]
+parent = "hr"
+x = 696
+y = 848
+
+[entries.t0071]
+parent = "hr"
+x = 696
+y = 608
+
+[entries.t0072]
+parent = "hr"
+x = 920
+y = 296
+
+[entries.t0073]
+parent = "hr"
+x = 248
+y = 56
+
+[entries.t0074]
+parent = "hr"
+x = 248
+y = 848
+
+[entries.t0075]
+parent = "hr"
+x = 472
+y = 296
+
+[entries.t0076]
+parent = "hr"
+x = 24
+y = 56
+
+[entries.t0077]
+parent = "hr"
+x = 696
+y = 296
+
+[entries.t0078]
+parent = "hr"
+x = 472
+y = 608
+
+[entries.t0079]
+parent = "hr"
+x = 24
+y = 608
+
+[entries.support]
+parent = ""
+x = 1296
+y = 0
+
+[entries.t0080]
+parent = "support"
+x = 24
+y = 632
+
+[entries.t0081]
+parent = "support"
+x = 472
+y = 56
+
+[entries.t0082]
+parent = "support"
+x = 920
+y = 320
+
+[entries.t0083]
+parent = "support"
+x = 248
+y = 56
+
+[entries.t0084]
+parent = "support"
+x = 920
+y = 56
+
+[entries.t0085]
+parent = "support"
+x = 472
+y = 632
+
+[entries.t0086]
+parent = "support"
+x = 696
+y = 320
+
+[entries.t0087]
+parent = "support"
+x = 920
+y = 632
+
+[entries.t0088]
+parent = "support"
+x = 248
+y = 320
+
+[entries.t0089]
+parent = "support"
+x = 696
+y = 632
+
+[entries.t0090]
+parent = "support"
+x = 920
+y = 872
+
+[entries.t0091]
+parent = "support"
+x = 24
+y = 320
+
+[entries.t0092]
+parent = "support"
+x = 472
+y = 320
+
+[entries.t0093]
+parent = "support"
+x = 696
+y = 56
+
+[entries.t0094]
+parent = "support"
+x = 248
+y = 632
+
+[entries.t0095]
+parent = "support"
+x = 248
+y = 872
+
+[entries.t0096]
+parent = "support"
+x = 472
+y = 872
+
+[entries.t0097]
+parent = "support"
+x = 24
+y = 56
+
+[entries.t0098]
+parent = "support"
+x = 696
+y = 872
+
+[entries.t0099]
+parent = "support"
+x = 24
+y = 872

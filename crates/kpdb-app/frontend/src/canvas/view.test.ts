@@ -236,3 +236,74 @@ describe("title behaviour on the canvas", () => {
     expect(wrap.querySelector(".canvas-stats")!.textContent).toContain("2 nodes");
   });
 });
+
+describe("hovering a link", () => {
+  const details = {
+    kind: "fk",
+    name: "fk_x",
+    from: { id: "t", label: "Invoice", kind: "table", role: "child", columns: ["customer_id"] },
+    to: { id: "t2", label: "Customer", kind: "table", role: "parent", columns: ["id"] },
+    on_delete: "cascade",
+    on_update: null,
+    relationship: "one-to-many",
+    optional: false,
+  };
+  const svg = () => wrap.querySelector("svg") as SVGSVGElement;
+  const tip = () => wrap.querySelector(".link-tip") as HTMLElement;
+
+  beforeEach(() => {
+    scene = {
+      ...baseScene(),
+      nodes: [...baseScene().nodes, node({ id: "t2", parent: "g", label: "Customer", x: 500, y: 48, anchor_x: 500, anchor_y: 48, rel_x: 500, rel_y: 48 })],
+      links: [{ from: "t", to: "t2", kind: "fk", name: "fk_x" }],
+    };
+    api.linkDetails = vi.fn(async () => details);
+    view.redraw();
+  });
+
+  it("explains the link in a tooltip and outlines it, asking the core once", async () => {
+    // the line runs centre to centre at y = 88; x = 354 is in the gap between the tables
+    svg().dispatchEvent(ev("pointermove", 354, 90));
+    await tick();
+    expect(tip().hidden).toBe(false);
+    expect(tip().textContent).toContain("Foreign key fk_x");
+    expect(tip().textContent).toContain("Child: Invoice (customer_id)");
+    expect(tip().textContent).toContain("Parent: Customer (id)");
+    expect(wrap.querySelectorAll("line.link.hover").length).toBe(1);
+    svg().dispatchEvent(ev("pointermove", 360, 89));
+    await tick();
+    expect(api.linkDetails).toHaveBeenCalledTimes(1);
+    expect(api.linkDetails).toHaveBeenCalledWith("t", "t2", "fk", "fk_x");
+  });
+
+  it("goes away when the pointer leaves the line", async () => {
+    svg().dispatchEvent(ev("pointermove", 354, 90));
+    await tick();
+    svg().dispatchEvent(ev("pointermove", 354, 300));
+    expect(tip().hidden).toBe(true);
+    expect(wrap.querySelector("line.link.hover")).toBeNull();
+  });
+
+  it("does not show while the pointer is over a Table", async () => {
+    el('[data-id="t"] rect').dispatchEvent(ev("pointermove", 100, 88));
+    await tick();
+    expect(tip().hidden).toBe(true);
+  });
+
+  it("writes the Table names as text, never as markup", async () => {
+    api.linkDetails = vi.fn(async () => ({ ...details, from: { ...details.from, label: "<img src=x onerror=alert(1)>" } }));
+    svg().dispatchEvent(ev("pointermove", 354, 90));
+    await tick();
+    expect(tip().querySelector("img")).toBeNull();
+    expect(tip().textContent).toContain("<img src=x");
+  });
+
+  it("stays quiet when the core cannot explain the link", async () => {
+    api.linkDetails = vi.fn(async () => {
+      throw new Error("gone");
+    });
+    svg().dispatchEvent(ev("pointermove", 354, 90));
+    await tick();
+    expect(tip().hidden).toBe(true);
+  });
+});

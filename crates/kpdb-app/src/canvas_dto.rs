@@ -24,6 +24,45 @@ pub struct SceneLink {
     pub to: String,
     /// `fk`, `view` (a view's dependency) or `trigger` (a trigger's Table).
     pub kind: String,
+    /// The foreign key's constraint Id (empty for the other kinds). With
+    /// `from`, `to` and `kind` it identifies the link for `link_details`.
+    pub name: String,
+}
+
+/// One end of a link, for the tooltip.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+pub struct LinkEnd {
+    pub id: String,
+    /// The display name.
+    pub label: String,
+    /// `table`, `view` or `trigger`.
+    pub kind: String,
+    /// What this end is in the relationship: `child` / `parent` for a
+    /// foreign key, `view` / `reads from`, `trigger` / `fires on`.
+    pub role: String,
+    /// The columns involved (a foreign key's; empty otherwise).
+    pub columns: Vec<String>,
+}
+
+/// What a link means, loaded when the pointer rests on it.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+pub struct LinkDetails {
+    /// `fk`, `view` or `trigger`.
+    pub kind: String,
+    /// The foreign key's constraint Id (or the trigger's own Id).
+    pub name: Option<String>,
+    /// The referencing end: the child, the view, the trigger.
+    pub from: LinkEnd,
+    /// The referenced end: the parent, what the view reads, the Table.
+    pub to: LinkEnd,
+    pub on_delete: Option<String>,
+    pub on_update: Option<String>,
+    /// Foreign keys: `one-to-many`, or `one-to-one` when the child columns
+    /// are unique.
+    pub relationship: Option<String>,
+    /// Foreign keys: the child may have no parent (every child column is
+    /// nullable).
+    pub optional: Option<bool>,
 }
 
 /// The Field rows of one Table, for drawing a Table at the Fields zoom level.

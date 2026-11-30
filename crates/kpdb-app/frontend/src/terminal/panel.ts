@@ -20,8 +20,8 @@ interface View {
   el: HTMLElement;
 }
 
-const LIGHT = { background: "#ffffff", foreground: "#1f2328", cursor: "#1f2328", selectionBackground: "#b6d6f2" };
-const DARK = { background: "#0d1117", foreground: "#f0f6fc", cursor: "#f0f6fc", selectionBackground: "#264f78" };
+const LIGHT = { background: "#f6f7fb", foreground: "#151b2c", cursor: "#d96a00", selectionBackground: "#bcd3f5" };
+const DARK = { background: "#0b101b", foreground: "#f0f6fc", cursor: "#ffa733", selectionBackground: "#24456f" };
 
 export function initTerminalPanel(opts: {
   container: HTMLElement;

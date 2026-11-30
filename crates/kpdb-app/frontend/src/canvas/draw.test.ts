@@ -42,7 +42,7 @@ const small = scene(
     node({ id: "t1", parent: "g", label: "Invoice", x: 100, y: 100 }),
     node({ id: "t2", parent: "g", label: "Payment", x: 400, y: 100 }),
   ],
-  [{ from: "t1", to: "t2", kind: "fk" }],
+  [{ from: "t1", to: "t2", kind: "fk", name: "" }],
 );
 const frame = (s: Scene, scale: number, extra = {}) =>
   drawFrame({
@@ -204,5 +204,37 @@ describe("hit targets", () => {
 
   it("marks the selected node", () => {
     expect(frame(small, 0.3, { selectedId: "t1" }).html).toContain('class="node table selected"');
+  });
+});
+
+describe("table look", () => {
+  const rows: FieldRow[] = [0, 1, 2, 3].map((i) => ({
+    id: `f${i}`,
+    type_label: "string",
+    nullable: false,
+    identity: false,
+    primary_key: i === 0,
+  }));
+  // tall enough for all four Field rows under the 32 px header
+  const tall = scene(
+    [group({ id: "g", label: "Billing", table_count: 2 }), node({ id: "t1", parent: "g", label: "Invoice", x: 100, y: 100, h: 140 }), node({ id: "t2", parent: "g", label: "Payment", x: 400, y: 100 })],
+    [],
+  );
+  const withFields = () => frame(tall, 1, { fields: new Map([["t1", rows]]) }).html;
+
+  it("gives the header its own band, coloured by the border, with the name on it", () => {
+    const html = withFields();
+    expect(count(html, 'class="thead"')).toBe(2); // both tables are drawn with a name
+    expect(html).toMatch(/<path class="thead"[^>]*d="M/);
+  });
+  it("stripes every other Field row instead of drawing lines between them", () => {
+    const html = withFields();
+    expect(count(html, 'class="stripe"')).toBe(2); // rows 1 and 3 of 4
+    expect(html).not.toContain('class="sep"');
+  });
+  it("draws no stroke on rows or stripes (only the table's outline has one)", () => {
+    const html = withFields();
+    expect(html).toContain('class="box"');
+    expect(html).not.toMatch(/class="frow"[^>]*stroke/);
   });
 });

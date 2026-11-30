@@ -4,13 +4,17 @@
 // core, and the scene it draws is whatever the controller last fetched.
 import type { ChangeEvent } from "../generated/ChangeEvent";
 import type { FieldRow } from "../generated/FieldRow";
+import type { LinkDetails } from "../generated/LinkDetails";
 import type { Scene } from "../generated/Scene";
+import type { SceneLink } from "../generated/SceneLink";
 import type { SceneNode } from "../generated/SceneNode";
 import type { TableFields } from "../generated/TableFields";
 import { sceneBounds } from "../render";
 import { fitBounds, initialViewport, panBy, toWorld, zoomAt, type Point, type Viewport } from "../viewport";
 import { dragPosition } from "./drag";
 import { drawFrame, type Frame } from "./draw";
+import { describeLink, nearestLink } from "./linkTip";
+import { linksVisible } from "./lod";
 import { deepestGroupAt, fieldRowAt, marqueeIds, topLevelIds } from "./gestures/geometry";
 import type { GestureHooks } from "./gestures/hooks";
 import { SelectionBar } from "./gestures/selectionBar";
@@ -22,6 +26,8 @@ export interface CanvasApi {
   setCollapsed(id: string, collapsed: boolean): Promise<ChangeEvent>;
   setHidden(ids: string[], hidden: boolean): Promise<ChangeEvent>;
   tableFields(ids: string[]): Promise<TableFields[]>;
+  /** What a link means, for its tooltip. Without it links have no tooltip. */
+  linkDetails?(from: string, to: string, kind: string, name: string): Promise<LinkDetails>;
 }
 
 export interface CanvasDeps {
@@ -43,6 +49,8 @@ const MARGIN = 300;
 /** Pointer travel (px) before a press becomes a drag. */
 const DRAG_THRESHOLD = 3;
 const SVG_NS = "http://www.w3.org/2000/svg";
+/** How close (screen px) the pointer must be to a link's line to hover it. */
+const LINK_HIT_PX = 6;
 
 /** Node lookup and children by parent, built once per scene for the drag preview. */
 const previewIndexes = new WeakMap<Scene, { byId: Map<string, SceneNode>; kids: Map<string, string[]> }>();
@@ -138,6 +146,11 @@ export class CanvasView {
   private placing: "table" | "group" | null = null;
   private bar: SelectionBar | null = null;
   private overlay: SVGElement | null = null;
+  private tip: HTMLElement;
+  private hoverLink: SceneLink | null = null;
+  private hoverEl: SVGLineElement | null = null;
+  private tipDetails = new Map<string, Promise<LinkDetails>>();
+  private tipFor: Scene | null = null;
   private highlighted: Element | null = null;
   private queued = false;
   private rendered: { scale: number; x0: number; y0: number; x1: number; y1: number } | null = null;
@@ -196,9 +209,16 @@ export class CanvasView {
     this.statsEl.className = "canvas-stats";
     wrap.appendChild(this.statsEl);
 
+    this.tip = document.createElement("div");
+    this.tip.className = "link-tip";
+    this.tip.hidden = true;
+    this.tip.setAttribute("role", "tooltip");
+    wrap.appendChild(this.tip);
+
     this.svg.addEventListener("wheel", (e) => this.onWheel(e), { passive: false });
     this.svg.addEventListener("pointerdown", (e) => this.onDown(e));
     this.svg.addEventListener("pointermove", (e) => this.onMove(e));
+    this.svg.addEventListener("pointerleave", () => this.clearHover());
     this.svg.addEventListener("pointerup", (e) => this.onUp(e));
     this.svg.addEventListener("dblclick", (e) => this.onDouble(e));
   }
@@ -281,6 +301,9 @@ export class CanvasView {
       margin: MARGIN,
     });
     this.world.innerHTML = frame.html;
+    this.hoverEl = null;
+    this.hoverLink = null;
+    this.tip.hidden = true;
     this.applyTransform();
     this.applyPreview();
     this.lastDrawMs = performance.now() - t0;
@@ -504,7 +527,11 @@ export class CanvasView {
 
   private onMove(e: MouseEvent) {
     const g = this.gesture;
-    if (!g) return;
+    if (!g) {
+      this.hoverAt(e);
+      return;
+    }
+    this.clearHover();
     const now = this.point(e);
     if (g.kind === "pan") {
       const dx = now.x - g.last.x;
@@ -551,6 +578,103 @@ export class CanvasView {
       this.markTarget(over, "drop-target");
     }
     this.pump(g);
+  }
+
+  // ---- link tooltip ----------------------------------------------------
+
+  /** Outline the link under the pointer and explain it in a tooltip. */
+  private hoverAt(e: MouseEvent) {
+    const scene = this.deps.scene();
+    const api = this.deps.api;
+    if (!scene || !api.linkDetails || !linksVisible(this.viewport.scale)) return this.clearHover();
+    // over a Table or a control the pointer is not "on" a line, even if one passes under it
+    if ((e.target as Element | null)?.closest?.(".node, .canvas-controls, .selection-bar")) return this.clearHover();
+    const at = this.point(e);
+    const link = nearestLink(scene, toWorld(this.viewport, at), LINK_HIT_PX / this.viewport.scale);
+    if (!link) return this.clearHover();
+    if (scene !== this.tipFor) {
+      this.tipDetails = new Map();
+      this.tipFor = scene;
+    }
+    if (link !== this.hoverLink) {
+      this.hoverLink = link;
+      this.outlineHover(scene, link);
+      this.showTip(scene, link);
+    }
+    this.placeTip(at);
+  }
+
+  private outlineHover(scene: Scene, link: SceneLink) {
+    const a = scene.nodes.find((n) => n.id === link.from);
+    const b = scene.nodes.find((n) => n.id === link.to);
+    this.hoverEl?.remove();
+    this.hoverEl = null;
+    if (!a || !b) return;
+    const el = document.createElementNS(SVG_NS, "line");
+    el.setAttribute("class", `link hover ${link.kind}`);
+    el.setAttribute("x1", String(a.x + a.w / 2));
+    el.setAttribute("y1", String(a.y + a.h / 2));
+    el.setAttribute("x2", String(b.x + b.w / 2));
+    el.setAttribute("y2", String(b.y + b.h / 2));
+    this.world.appendChild(el);
+    this.hoverEl = el;
+  }
+
+  private showTip(scene: Scene, link: SceneLink) {
+    const key = `${link.kind}|${link.from}|${link.to}|${link.name}`;
+    let p = this.tipDetails.get(key);
+    if (!p) {
+      p = this.deps.api.linkDetails!(link.from, link.to, link.kind, link.name);
+      this.tipDetails.set(key, p);
+      // a failed lookup is not cached: the link may be fine on the next try
+      p.catch(() => this.tipDetails.delete(key));
+    }
+    p.then(
+      (d) => {
+        // the pointer has moved on, or the scene changed, while the core answered
+        if (this.hoverLink !== link || this.deps.scene() !== scene) return;
+        const text = describeLink(d);
+        this.tip.replaceChildren();
+        const title = document.createElement("div");
+        title.className = "link-tip-title";
+        title.textContent = text.title;
+        this.tip.appendChild(title);
+        for (const l of text.lines) {
+          const row = document.createElement("div");
+          row.textContent = l;
+          this.tip.appendChild(row);
+        }
+        this.tip.hidden = false;
+        this.placeTip(this.lastPointer ?? { x: 0, y: 0 });
+      },
+      () => {
+        if (this.hoverLink === link) this.tip.hidden = true;
+      },
+    );
+  }
+
+  private lastPointer: Point | null = null;
+
+  private placeTip(at: Point) {
+    this.lastPointer = at;
+    if (this.tip.hidden) return;
+    const w = this.wrap.clientWidth;
+    const h = this.wrap.clientHeight;
+    const tw = this.tip.offsetWidth;
+    const th = this.tip.offsetHeight;
+    // right and below the pointer, flipped when it would leave the canvas
+    const x = at.x + 14 + tw > w ? Math.max(0, at.x - 14 - tw) : at.x + 14;
+    const y = at.y + 16 + th > h ? Math.max(0, at.y - 16 - th) : at.y + 16;
+    this.tip.style.left = `${x}px`;
+    this.tip.style.top = `${y}px`;
+  }
+
+  private clearHover() {
+    if (!this.hoverLink && this.tip.hidden) return;
+    this.hoverLink = null;
+    this.tip.hidden = true;
+    this.hoverEl?.remove();
+    this.hoverEl = null;
   }
 
   /** Send the latest pending positions, one command at a time. */

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::arrange_ui::{ArrangeOutcome, ArrangeRequest};
-use crate::canvas_dto::{SceneUpdate, TableFields};
+use crate::canvas_dto::{LinkDetails, SceneUpdate, TableFields};
 use crate::drilldown_dto::{DrillDown, ViewMode};
 use crate::dto::*;
 use crate::dto_edit::*;
@@ -212,6 +212,17 @@ fn set_view_mode(core: State<AppCore>, mode: ViewMode) -> Reply<()> {
 #[tauri::command(async)]
 fn table_fields(core: State<AppCore>, ids: Vec<String>) -> Reply<Vec<TableFields>> {
     core.table_fields(&ids)
+}
+
+#[tauri::command(async)]
+fn link_details(
+    core: State<AppCore>,
+    from: String,
+    to: String,
+    kind: String,
+    name: String,
+) -> Reply<LinkDetails> {
+    core.link_details(&from, &to, &kind, &name)
 }
 
 #[tauri::command(async)]
@@ -448,6 +459,7 @@ pub fn run() {
             set_collapsed,
             set_hidden,
             table_fields,
+            link_details,
             end_drag,
             drill_down,
             view_mode,

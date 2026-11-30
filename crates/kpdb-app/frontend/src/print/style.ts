@@ -9,8 +9,8 @@ import type { Orientation, Paper } from "./tiling";
 export const PRINT_CSS = `
 .print-page {
   --bg: #ffffff; --text: #1f2328; --muted: #59636e; --border: #d1d9e0;
-  --table-bg: #ffffff; --table-border: #6e7781;
-  --group-bg: #eef1f4; --group-border: #8c959f; --selected: #0969da;
+  --table-bg: #fff7ec; --table-border: #e0952f; --table-head-text: #151b2c; --stripe: rgba(150, 90, 0, 0.08);
+  --group-bg: #eef1f8; --group-border: #8c98b4; --selected: #1f6fe0;
   --rule: #8c959f; --band: rgba(9, 105, 218, 0.07); --mark: #1f2328; --cell: #d1242f;
   background: var(--bg); color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -19,14 +19,14 @@ export const PRINT_CSS = `
   -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
 .print-page[data-print-theme="dark"] {
-  --bg: #0d1117; --text: #f0f6fc; --muted: #9198a1; --border: #3d444d;
-  --table-bg: #151b23; --table-border: #656c76;
-  --group-bg: #1a212b; --group-border: #4b5563; --selected: #4493f8;
-  --rule: #656c76; --band: rgba(68, 147, 248, 0.14); --mark: #f0f6fc; --cell: #ff7b72;
+  --bg: #0b101b; --text: #f0f6fc; --muted: #9ba7c0; --border: #27324c;
+  --table-bg: #2a1e12; --table-border: #a85a0a; --table-head-text: #fff4de; --stripe: rgba(255, 255, 255, 0.06);
+  --group-bg: #151c2e; --group-border: #3a4766; --selected: #7fd6ff;
+  --rule: #3a4766; --band: rgba(92, 178, 255, 0.14); --mark: #f0f6fc; --cell: #ffa733;
 }
 .print-page[data-print-theme="greyscale"] {
   --bg: #ffffff; --text: #1a1a1a; --muted: #595959; --border: #d0d0d0;
-  --table-bg: #ffffff; --table-border: #6b6b6b;
+  --table-bg: #ffffff; --table-border: #6b6b6b; --table-head-text: #ffffff; --stripe: rgba(0, 0, 0, 0.06);
   --group-bg: #efefef; --group-border: #8c8c8c; --selected: #404040;
   --rule: #8c8c8c; --band: rgba(64, 64, 64, 0.08); --mark: #1a1a1a; --cell: #333333;
   filter: grayscale(1);

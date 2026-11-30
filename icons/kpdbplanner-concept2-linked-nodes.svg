@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="KpDbPlanner icon: three glass table nodes linked by a neon line">
+  <title>KpDbPlanner — concept 2: linked glass nodes</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b2234"/>
+      <stop offset="1" stop-color="#0a0e18"/>
+    </linearGradient>
+    <radialGradient id="tileGlow" cx="0.3" cy="0.25" r="0.8">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#ffc063"/>
+      <stop offset="0.45" stop-color="#f5860a"/>
+      <stop offset="1" stop-color="#b94d00"/>
+    </linearGradient>
+    <linearGradient id="glassDeep" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e06c00"/>
+      <stop offset="1" stop-color="#8f3a00"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff1d0" stop-opacity="0.95"/>
+      <stop offset="0.5" stop-color="#ffd089" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#ffb347" stop-opacity="0.6"/>
+    </linearGradient>
+    <linearGradient id="neon" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#2f7dff"/>
+      <stop offset="1" stop-color="#7fd6ff"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="14" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="shadow" x="-30%" y="-30%" width="170%" height="180%">
+      <feDropShadow dx="0" dy="22" stdDeviation="20" flood-color="#000" flood-opacity="0.55"/>
+    </filter>
+    <!-- reusable glass node: a card of 300x220 at origin -->
+    <g id="node">
+      <rect width="300" height="220" rx="48" fill="url(#glass)"/>
+      <path d="M0 48a48 48 0 0 1 48-48h204a48 48 0 0 1 48 48v28H0z" fill="url(#glassDeep)"/>
+      <path d="M0 48a48 48 0 0 1 48-48h204a48 48 0 0 1 48 48v40c-90 26-210 26-300-8z" fill="url(#gloss)" opacity="0.5"/>
+      <rect x="40" y="28" width="96" height="22" rx="11" fill="#fff4de" fill-opacity="0.92"/>
+      <rect x="40" y="108" width="190" height="20" rx="10" fill="#fff4de" fill-opacity="0.85"/>
+      <rect x="40" y="152" width="130" height="20" rx="10" fill="#fff4de" fill-opacity="0.85"/>
+      <rect width="300" height="220" rx="48" fill="none" stroke="url(#rim)" stroke-width="4"/>
+    </g>
+  </defs>
+
+  <!-- tile -->
+  <rect width="1024" height="1024" rx="228" fill="url(#tile)"/>
+  <rect width="1024" height="1024" rx="228" fill="url(#tileGlow)"/>
+
+  <!-- neon links, drawn first so the glass sits on top of the line ends -->
+  <g filter="url(#glow)" fill="none" stroke="url(#neon)" stroke-linecap="round" stroke-width="22">
+    <!-- A (top-left) to B (top-right) -->
+    <path d="M394 270 C 470 210, 560 210, 646 262"/>
+    <!-- B (top-right) down to C (bottom) with a loop echoing the KP pulse line -->
+    <path d="M770 340 C 800 470, 700 480, 640 470 C 590 462, 590 400, 640 404 C 690 410, 690 500, 610 560 C 570 590, 540 620, 510 660"/>
+    <!-- A down to C -->
+    <path d="M300 360 C 290 480, 330 580, 410 650"/>
+  </g>
+  <g fill="none" stroke="#e8f8ff" stroke-linecap="round" stroke-width="6" opacity="0.9">
+    <path d="M394 270 C 470 210, 560 210, 646 262"/>
+    <path d="M770 340 C 800 470, 700 480, 640 470 C 590 462, 590 400, 640 404 C 690 410, 690 500, 610 560 C 570 590, 540 620, 510 660"/>
+    <path d="M300 360 C 290 480, 330 580, 410 650"/>
+  </g>
+
+  <!-- nodes: A (large), B (medium, scaled), C (bottom) -->
+  <g filter="url(#shadow)"><use href="#node" transform="translate(150 170)"/></g>
+  <g filter="url(#shadow)"><use href="#node" transform="translate(622 196) scale(0.82)"/></g>
+  <g filter="url(#shadow)"><use href="#node" transform="translate(330 640) scale(0.9)"/></g>
+
+  <!-- connector end nodes -->
+  <g filter="url(#glow)">
+    <circle cx="394" cy="270" r="24" fill="#bfeaff"/>
+    <circle cx="646" cy="262" r="24" fill="#bfeaff"/>
+    <circle cx="770" cy="340" r="24" fill="#bfeaff"/>
+    <circle cx="510" cy="660" r="24" fill="#bfeaff"/>
+    <circle cx="300" cy="360" r="24" fill="#bfeaff"/>
+    <circle cx="410" cy="650" r="24" fill="#bfeaff"/>
+  </g>
+  <g fill="#2f7dff">
+    <circle cx="394" cy="270" r="11"/><circle cx="646" cy="262" r="11"/>
+    <circle cx="770" cy="340" r="11"/><circle cx="510" cy="660" r="11"/>
+    <circle cx="300" cy="360" r="11"/><circle cx="410" cy="650" r="11"/>
+  </g>
+</svg>

@@ -87,32 +87,163 @@ pub(crate) fn links(project: &kpdb_core::project::Project, resolved: &Resolved) 
     let m = &project.manifest;
     let drawn = |id: &str| resolved.nodes.get(id).is_some_and(|n| n.visible);
     let mut out = Vec::new();
-    let mut push = |from: &str, to: &str, kind: &str| {
+    let mut push = |from: &str, to: &str, kind: &str, name: &str| {
         if from != to && drawn(from) && drawn(to) {
             out.push(SceneLink {
                 from: from.into(),
                 to: to.into(),
                 kind: kind.into(),
+                name: name.into(),
             });
         }
     };
     for (id, t) in &m.tables {
-        for fk in t.foreign_keys.values() {
-            push(id, &fk.references, "fk");
+        for (name, fk) in &t.foreign_keys {
+            push(id, &fk.references, "fk", name);
         }
     }
     for (id, v) in &m.views {
         for dep in &v.depends_on {
-            push(id, dep, "view");
+            push(id, dep, "view", "");
         }
     }
     for (id, t) in &m.triggers {
-        push(id, &t.table, "trigger");
+        push(id, &t.table, "trigger", "");
     }
     out
 }
 
+/// The display name of a Table, view or trigger (its Id when it has none).
+fn display(m: &kpdb_core::model::Manifest, id: &str) -> Option<(String, &'static str)> {
+    if let Some(t) = m.tables.get(id) {
+        return Some((t.display_name.clone().unwrap_or_else(|| id.into()), "table"));
+    }
+    if let Some(v) = m.views.get(id) {
+        return Some((v.display_name.clone().unwrap_or_else(|| id.into()), "view"));
+    }
+    if let Some(t) = m.triggers.get(id) {
+        return Some((
+            t.display_name.clone().unwrap_or_else(|| id.into()),
+            "trigger",
+        ));
+    }
+    None
+}
+
 impl AppCore {
+    /// What the link `kind` from `from` to `to` (a foreign key is named by
+    /// `name`) means, for the tooltip. Refused when the link no longer exists.
+    pub fn link_details(
+        &self,
+        from: &str,
+        to: &str,
+        kind: &str,
+        name: &str,
+    ) -> Result<LinkDetails, CommandError> {
+        self.with(|s| {
+            let m = &s.project().manifest;
+            let gone = || {
+                crate::core::error(
+                    crate::core::NOT_FOUND,
+                    &format!("no {kind} link from `{from}` to `{to}`"),
+                )
+            };
+            let (a, a_kind) = display(m, from).ok_or_else(gone)?;
+            let (b, b_kind) = display(m, to).ok_or_else(gone)?;
+            let end =
+                |id: &str, label: String, k: &str, role: &str, columns: Vec<String>| LinkEnd {
+                    id: id.into(),
+                    label,
+                    kind: k.into(),
+                    role: role.into(),
+                    columns,
+                };
+            match kind {
+                "fk" => {
+                    let child = m.tables.get(from).ok_or_else(gone)?;
+                    let fk = child.foreign_keys.get(name).ok_or_else(gone)?;
+                    if fk.references != to {
+                        return Err(gone());
+                    }
+                    let parent = m.tables.get(to).ok_or_else(gone)?;
+                    let parent_cols = if fk.references_fields.is_empty() {
+                        parent.primary_key.clone()
+                    } else {
+                        fk.references_fields.clone()
+                    };
+                    let optional = !fk.fields.is_empty()
+                        && fk
+                            .fields
+                            .iter()
+                            .all(|f| child.fields.get(f).is_some_and(|f| f.nullable));
+                    let covers = |cols: &Vec<String>| {
+                        let mut a = cols.clone();
+                        let mut b = fk.fields.clone();
+                        a.sort();
+                        b.sort();
+                        a == b
+                    };
+                    let one_to_one = covers(&child.primary_key)
+                        || child.unique.values().any(|u| covers(&u.fields))
+                        || child
+                            .indexes
+                            .values()
+                            .any(|i| i.unique && covers(&i.fields));
+                    Ok(LinkDetails {
+                        kind: "fk".into(),
+                        name: Some(name.into()),
+                        from: end(from, a, a_kind, "child", fk.fields.clone()),
+                        to: end(to, b, b_kind, "parent", parent_cols),
+                        on_delete: fk.on_delete.clone(),
+                        on_update: fk.on_update.clone(),
+                        relationship: Some(
+                            if one_to_one {
+                                "one-to-one"
+                            } else {
+                                "one-to-many"
+                            }
+                            .into(),
+                        ),
+                        optional: Some(optional),
+                    })
+                }
+                "view" => {
+                    let v = m.views.get(from).ok_or_else(gone)?;
+                    if !v.depends_on.iter().any(|d| d == to) {
+                        return Err(gone());
+                    }
+                    Ok(LinkDetails {
+                        kind: "view".into(),
+                        name: None,
+                        from: end(from, a, a_kind, "view", vec![]),
+                        to: end(to, b, b_kind, "reads from", vec![]),
+                        on_delete: None,
+                        on_update: None,
+                        relationship: None,
+                        optional: None,
+                    })
+                }
+                "trigger" => {
+                    let t = m.triggers.get(from).ok_or_else(gone)?;
+                    if t.table != to {
+                        return Err(gone());
+                    }
+                    Ok(LinkDetails {
+                        kind: "trigger".into(),
+                        name: Some(from.into()),
+                        from: end(from, a, a_kind, "trigger", vec![]),
+                        to: end(to, b, b_kind, "fires on", vec![]),
+                        on_delete: None,
+                        on_update: None,
+                        relationship: None,
+                        optional: None,
+                    })
+                }
+                _ => Err(gone()),
+            }
+        })?
+    }
+
     /// Hide or unhide Groups and Objects in the active Layout. Hiding a
     /// Group hides what it contains.
     pub fn set_hidden(&self, ids: &[&str], hidden: bool) -> Result<ChangeEvent, CommandError> {

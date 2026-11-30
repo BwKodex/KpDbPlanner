@@ -187,10 +187,20 @@ function drawObject(
     return `<rect class="${cls}" data-id="${esc(t.id)}" x="${num(t.x)}" y="${num(t.y)}" width="${num(t.w)}" height="${num(t.h)}"${fill}/>`;
   }
   const ink = t.fill ? ` fill="${esc(scene.label_color)}"` : "";
-  let out = `<g class="${cls}" data-id="${esc(t.id)}" data-kind="${esc(t.kind)}"><rect x="${num(t.x)}" y="${num(t.y)}" width="${num(t.w)}" height="${num(t.h)}" rx="4"${fill}/>`;
+  const hh = Math.min(HEADER_H, t.h);
+  // The header is a band in the border colour (CSS), rounded at the top to
+  // follow the outline; Field rows are striped, with no lines between them.
+  let out = `<g class="${cls}" data-id="${esc(t.id)}" data-kind="${esc(t.kind)}"><rect class="box" x="${num(t.x)}" y="${num(t.y)}" width="${num(t.w)}" height="${num(t.h)}" rx="4"${fill}/>`;
+  if (rows) {
+    rows.forEach((_, i) => {
+      if (i % 2 === 1 && HEADER_H + (i + 1) * ROW_H <= t.h) {
+        out += `<rect class="stripe" x="${num(t.x)}" y="${num(t.y + HEADER_H + i * ROW_H)}" width="${num(t.w)}" height="${ROW_H}"/>`;
+      }
+    });
+  }
+  out += `<path class="thead" d="M${num(t.x)} ${num(t.y + hh)}V${num(t.y + 4)}Q${num(t.x)} ${num(t.y)} ${num(t.x + 4)} ${num(t.y)}H${num(t.x + t.w - 4)}Q${num(t.x + t.w)} ${num(t.y)} ${num(t.x + t.w)} ${num(t.y + 4)}V${num(t.y + hh)}Z"/>`;
   out += `<text class="name" x="${num(t.x + 8)}" y="${num(t.y + 21)}" font-size="13"${ink}>${esc(trunc(t.label, 24))}</text>`;
   if (rows) {
-    out += `<line class="sep" x1="${num(t.x)}" y1="${num(t.y + HEADER_H)}" x2="${num(t.x + t.w)}" y2="${num(t.y + HEADER_H)}"/>`;
     rows.forEach((f, i) => {
       if (HEADER_H + (i + 1) * ROW_H > t.h) return; // collapsed to its header
       const y = t.y + HEADER_H + i * ROW_H + 16;

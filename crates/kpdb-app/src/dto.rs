@@ -36,6 +36,8 @@ pub fn typescript_files() -> Vec<(String, String)> {
         CommandError,
         crate::canvas_dto::HiddenItem,
         crate::canvas_dto::SceneLink,
+        crate::canvas_dto::LinkEnd,
+        crate::canvas_dto::LinkDetails,
         crate::canvas_dto::TableFields,
         crate::drilldown_dto::Crumb,
         crate::drilldown_dto::DrillItem,
