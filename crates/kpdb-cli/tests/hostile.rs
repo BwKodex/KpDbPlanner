@@ -24,7 +24,13 @@ fn files(root: &Path) -> BTreeSet<String> {
             if p.is_dir() {
                 walk(&p, root, out);
             } else {
-                out.insert(p.strip_prefix(root).unwrap().to_string_lossy().into_owned());
+                // `/` on every OS, so the `proj/` prefix test below holds on Windows too
+                out.insert(
+                    p.strip_prefix(root)
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                );
             }
         }
     }

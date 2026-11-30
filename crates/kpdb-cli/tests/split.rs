@@ -52,11 +52,20 @@ pub fn read_tree(dir: &Path) -> Vec<(String, String)> {
         for e in fs::read_dir(dir).unwrap() {
             let p = e.unwrap().path();
             if p.is_dir() {
-                let rel = p.strip_prefix(base).unwrap().to_string_lossy().into_owned();
+                // `/` on every OS: callers look files up by `sales/group.toml`
+                let rel = p
+                    .strip_prefix(base)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
                 out.push((format!("{rel}/"), String::new()));
                 walk(base, &p, out);
             } else {
-                let rel = p.strip_prefix(base).unwrap().to_string_lossy().into_owned();
+                let rel = p
+                    .strip_prefix(base)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
                 out.push((rel, fs::read_to_string(&p).unwrap()));
             }
         }

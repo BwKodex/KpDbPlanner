@@ -4,7 +4,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync("frontend/src/style.css", "utf8");
+// CRLF on a Windows checkout: the rules below are matched with `\n`
+const css = readFileSync("frontend/src/style.css", "utf8").replace(/\r\n/g, "\n");
 const rule = (selector: string) => {
   const i = css.indexOf(selector + " {");
   expect(i, `${selector} rule`).toBeGreaterThanOrEqual(0);

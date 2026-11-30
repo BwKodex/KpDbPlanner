@@ -65,10 +65,16 @@ fn a_terminal_needs_an_open_project_and_then_starts_in_its_root() {
     app.terminal_write(info.id, probe).unwrap();
     let want = format!("ROOT={}=END", summary.path);
     let mut out = String::new();
-    let end = Instant::now() + Duration::from_secs(5);
+    let end = Instant::now() + Duration::from_secs(30);
     while Instant::now() < end && !out.contains(&want) {
         if let Ok(TerminalEvent::Output { data, .. }) = rx.recv_timeout(Duration::from_millis(100))
         {
+            // Windows' console layer asks "where is the cursor?" (ESC [ 6 n)
+            // and waits for the reply before starting the shell; xterm.js
+            // answers in the app, so the test does the same.
+            if data.contains("\x1b[6n") {
+                let _ = app.terminal_write(info.id, "\x1b[1;1R");
+            }
             out.push_str(&data);
         }
     }
