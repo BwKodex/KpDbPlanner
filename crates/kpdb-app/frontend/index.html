@@ -9,25 +9,44 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <header id="toolbar">
-      <button id="open" type="button">Open Project…</button>
-      <button id="undo" type="button" disabled>Undo</button>
-      <button id="redo" type="button" disabled>Redo</button>
-      <button id="save" type="button" disabled>Save</button>
-      <button id="fit" type="button">Fit</button>
-      <button id="view-toggle" type="button" title="Switch between the canvas and the drill-down (remembered for this Project on this machine)">Drill-down</button>
-      <button id="add-table" type="button" title="Add a Table (inside the selected Group)">Add table</button>
-      <button id="add-group" type="button" title="Add a Group (inside the selected Group)">Add group</button>
-      <button id="arrange" type="button" title="Auto-arrange the Project, or the selected Group">Auto-arrange</button>
-      <label id="autosave-label" title="Save automatically a moment after each change (an app setting, not stored in the Project)">
-        <input id="autosave" type="checkbox" /> Autosave
-      </label>
-      <span id="dirty" hidden>Unsaved changes</span>
-      <button id="plans-open" type="button" title="Import from a database, DDL or code; sync with Django or EF">Import / Sync</button>
-      <button id="terminal-toggle" type="button" title="Show or hide the terminal (Ctrl+`)">Terminal</button>
+    <header id="toolbar" role="toolbar" aria-label="Project toolbar">
+      <div class="tb-group" role="group" aria-label="Project">
+        <button id="new-project" class="tb-btn" type="button" data-icon="new-project" data-tip="New Project…"></button>
+        <button id="open" class="tb-btn" type="button" data-icon="open" data-tip="Open Project…"></button>
+      </div>
+      <div class="tb-group" role="group" aria-label="Edit">
+        <button id="undo" class="tb-btn" type="button" data-icon="undo" data-tip="Undo (Ctrl+Z)" disabled></button>
+        <button id="redo" class="tb-btn" type="button" data-icon="redo" data-tip="Redo (Ctrl+Shift+Z)" disabled></button>
+        <button id="save" class="tb-btn" type="button" data-icon="save" data-tip="Save (Ctrl+S)" disabled>
+          <span id="dirty" class="dirty-dot" hidden></span>
+        </button>
+        <label id="autosave-label" class="switch" data-tip="Autosave: save a moment after each change">
+          <span class="switch-text">Autosave</span>
+          <input id="autosave" type="checkbox" role="switch" />
+          <span class="switch-track" aria-hidden="true"></span>
+        </label>
+      </div>
+      <div class="tb-group" role="group" aria-label="View">
+        <button id="fit" class="tb-btn" type="button" data-icon="fit" data-tip="Fit the whole Project in view"></button>
+        <button id="view-toggle" class="tb-btn" type="button" data-icon="drilldown" data-tip="Switch to the drill-down view"></button>
+      </div>
+      <div class="tb-group" role="group" aria-label="Add and arrange">
+        <button id="add-table" class="tb-btn" type="button" data-icon="add-table" data-tip="Add a Table (inside the selected Group)"></button>
+        <button id="add-group" class="tb-btn" type="button" data-icon="add-group" data-tip="Add a Group (inside the selected Group)"></button>
+        <button id="arrange" class="tb-btn" type="button" data-icon="arrange" data-tip="Auto-arrange the Project, or the selected Group"></button>
+      </div>
+      <div class="tb-group" role="group" aria-label="Tools">
+        <button id="plans-open" class="tb-btn" type="button" data-icon="sync" data-tip="Import from a database, DDL or code; sync with Django or EF"></button>
+        <button id="print" class="tb-btn" type="button" data-icon="print" data-tip="Print tiled pages (Ctrl+P)"></button>
+        <button id="terminal-toggle" class="tb-btn" type="button" data-icon="terminal" data-tip="Show or hide the terminal (Ctrl+`)"></button>
+      </div>
       <span id="title"></span>
-      <button id="problems" type="button" title="Show or hide the problems panel"></button>
-      <button id="theme" type="button" title="Theme: follows the system, or force light or dark"></button>
+      <div class="tb-group end" role="group" aria-label="Status and appearance">
+        <button id="problems" class="tb-btn" type="button" data-icon="problems" data-tip="Problems (no Project open)" disabled>
+          <span class="badge err" hidden></span><span class="badge warn" hidden></span>
+        </button>
+        <button id="theme" class="tb-btn" type="button" data-icon="theme-system" data-tip="Theme"></button>
+      </div>
     </header>
     <section id="external-panel" hidden aria-label="External changes"></section>
     <main>

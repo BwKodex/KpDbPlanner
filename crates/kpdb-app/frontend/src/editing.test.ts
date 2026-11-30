@@ -144,8 +144,9 @@ describe("problems panel", () => {
   it("shows the counts, opens on click with every Diagnostic, and navigates to the Object", async () => {
     state.status = status({ errors: 1, warnings: 2 });
     ed.refresh();
-    expect($("problems").textContent).toContain("1 error");
-    expect($("problems").textContent).toContain("2 warning");
+    expect($("problems").dataset.tip).toBe("Problems: 1 error, 2 warnings");
+    expect($("problems").querySelector(".badge.err")!.textContent).toBe("1");
+    expect($("problems").querySelector(".badge.warn")!.textContent).toBe("2");
     expect($("problems-panel").hidden).toBe(true);
     $("problems").click();
     await vi.waitFor(() => expect($("problems-panel").hidden).toBe(false));
@@ -156,6 +157,7 @@ describe("problems panel", () => {
   });
 
   it("refreshes the list on a change while it is open", async () => {
+    ed.refresh(); // the problems button is off until a Project's status has arrived
     $("problems").click();
     await vi.waitFor(() => expect(api.diagnostics).toHaveBeenCalledTimes(1));
     await ed.handleChange({ revision: 2, changed_ids: [], reset: false, status: status() });

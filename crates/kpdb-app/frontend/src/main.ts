@@ -10,6 +10,7 @@ import { runPerf } from "./canvas/smokePerf";
 import { CanvasView } from "./canvas/view";
 import { createGestureHooks } from "./canvas/gestures/wire";
 import { knownIds } from "./problems";
+import { initToolbar, setIcon, setTip, themeButton } from "./toolbar";
 import { Editing } from "./editing";
 import { initPrint } from "./print/dialog";
 import "./external/external.css";
@@ -26,6 +27,7 @@ import {
 } from "./theme";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+initToolbar(document);
 
 const store = (() => {
   try {
@@ -101,11 +103,22 @@ const drill = new DrillView(drillWrap, {
   },
   run: (p) => run(p),
 });
+/** The view button shows the view a click leads to. */
+function showViewToggle(current: "canvas" | "drill") {
+  const b = $("view-toggle");
+  if (current === "canvas") {
+    setIcon(b, "drilldown");
+    setTip(b, "Switch to the drill-down view");
+  } else {
+    setIcon(b, "canvas");
+    setTip(b, "Switch to the canvas view");
+  }
+}
 const viewSwitch = new ViewSwitch(api, {
   showCanvas: () => {
     drillWrap.hidden = true;
     wrap.hidden = false;
-    $("view-toggle").textContent = "Drill-down";
+    showViewToggle("canvas");
     canvas.setSelected(selection);
     if (fitWhenShown) {
       fitWhenShown = false;
@@ -117,7 +130,7 @@ const viewSwitch = new ViewSwitch(api, {
   showDrill: (group) => {
     wrap.hidden = true;
     drillWrap.hidden = false;
-    $("view-toggle").textContent = "Canvas";
+    showViewToggle("drill");
     drill.setSelected(selection);
     void run(drill.show(group));
   },
@@ -194,7 +207,9 @@ async function run(p: Promise<unknown>) {
 function applyTheme() {
   const theme = effectiveTheme(preference, darkQuery.matches);
   document.documentElement.dataset.theme = theme;
-  $("theme").textContent = `Theme: ${preference}`;
+  const btn = themeButton(preference, nextPreference(preference));
+  setIcon($("theme"), btn.icon);
+  setTip($("theme"), btn.tip);
   return theme;
 }
 
@@ -226,6 +241,22 @@ async function openPath(path: string) {
 $("open").addEventListener("click", async () => {
   const dir = await pickFolder({ directory: true, title: "Open a KpDbPlanner Project folder" });
   if (typeof dir === "string") await openPath(dir);
+});
+$("new-project").addEventListener("click", async () => {
+  const dir = await pickFolder({
+    directory: true,
+    canCreateDirectories: true,
+    title: "Choose or create a folder for the new Project",
+  });
+  if (typeof dir !== "string") return;
+  try {
+    await api.newProject(dir, null);
+  } catch (e) {
+    const err = e as CommandError;
+    say(err.diagnostics ? err.diagnostics.map((d) => `${d.code}: ${d.message}`).join("; ") : String(e), true);
+    return;
+  }
+  await openPath(dir);
 });
 $("fit").addEventListener("click", () => canvas.fit());
 controller.subscribe(() => {

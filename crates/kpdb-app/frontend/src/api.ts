@@ -32,6 +32,7 @@ export const PROJECT_OPENED = "project-opened";
 
 export const api: Api & {
   scene(theme: ThemeName): Promise<Scene>;
+  newProject(path: string, name: string | null): Promise<ProjectSummary>;
   startupPath(): Promise<string | null>;
   smokeMode(): Promise<string | null>;
   smokeText(text: string): Promise<void>;
@@ -67,6 +68,7 @@ export const api: Api & {
   onChange(fn: (ev: ChangeEvent) => void): Promise<UnlistenFn>;
 } = {
   openProject: (path) => invoke<ProjectSummary>("open_project", { path }),
+  newProject: (path, name) => invoke<ProjectSummary>("new_project", { path, name }),
   startupPath: () => invoke<string | null>("startup_path"),
   smokeMode: () => invoke<string | null>("smoke_mode"),
   smokeText: (text) => invoke<void>("smoke_text", { text }),

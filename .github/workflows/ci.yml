@@ -7,6 +7,11 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # Test binaries are linked once per test file (over a hundred of them), each
+  # with the whole dependency tree: debug info and incremental caches made the
+  # Ubuntu runner run out of disk and the linker crash with a bus error.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
 
 jobs:
   test:
@@ -17,6 +22,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
+      - name: Free disk space
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h /
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -35,8 +45,10 @@ jobs:
         run: cargo run -q -p kpdb-cli -- schema | diff - schema/format-v1.schema.json
       # Includes the golden-fixture harness (crates/kpdb-cli/tests/golden.rs),
       # so CLI output is compared with the expected files on every OS.
+      # --no-fail-fast: one failing test file must not hide the failures in
+      # the files after it (a failure used to stop the whole run).
       - name: Test
-        run: cargo test --workspace
+        run: cargo test --workspace --no-fail-fast
       # The integrated terminal (#52) for real: spawns the platform's shell
       # in a pseudo-terminal (ConPTY on Windows, openpty on macOS and Linux),
       # checks cwd, KPDB_PROJECT and PATH, and watches a real folder. Already

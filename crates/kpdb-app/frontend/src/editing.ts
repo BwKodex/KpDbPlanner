@@ -15,6 +15,7 @@ import { describeError, InspectorPanel, type InspectorApi, type InspectorContext
 import { knownIds, renderProblems } from "./problems";
 import { Autosave, saveWithConfirmation, type SaveApi } from "./saveflow";
 import { isTextTarget, shortcutAction } from "./shortcuts";
+import { setTip, showProblems } from "./toolbar";
 
 export type EditingApi = InspectorApi &
   InspectorReadApi &
@@ -139,8 +140,8 @@ export class Editing {
     this.el<HTMLButtonElement>("save").disabled = !status?.dirty;
     this.el<HTMLButtonElement>("undo").disabled = !status?.can_undo;
     this.el<HTMLButtonElement>("redo").disabled = !status?.can_redo;
-    const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-    this.el("problems").textContent = status ? `${plural(status.errors, "error")}, ${plural(status.warnings, "warning")}` : "";
+    setTip(this.el("save"), status?.dirty ? "Save: there are unsaved changes (Ctrl+S)" : "Save (Ctrl+S)");
+    showProblems(this.el("problems"), status ? { errors: status.errors, warnings: status.warnings } : null);
     this.autosave.observe(status);
   }
 

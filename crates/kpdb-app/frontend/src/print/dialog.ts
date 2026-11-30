@@ -253,9 +253,13 @@ export function initPrint(deps: PrintDeps): { open(): void } {
     refresh();
   }
 
-  const toolbarButton = el("button", { id: "print", type: "button", textContent: "Print…", title: "Print tiled pages (Ctrl+P)" });
+  // the button lives in the toolbar markup (icon and tooltip included); a page without one gets a plain one
+  let toolbarButton = document.getElementById("print");
+  if (!toolbarButton) {
+    toolbarButton = el("button", { id: "print", type: "button", textContent: "Print…", title: "Print tiled pages (Ctrl+P)" });
+    document.getElementById("theme")?.before(toolbarButton);
+  }
   toolbarButton.onclick = open;
-  document.getElementById("theme")?.before(toolbarButton);
   window.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") {
       e.preventDefault();

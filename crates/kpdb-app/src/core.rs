@@ -123,10 +123,18 @@ fn summary(s: &Session) -> ProjectSummary {
     let dir = s.dir();
     ProjectSummary {
         path: dir.to_string_lossy().into_owned(),
-        name: dir
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default(),
+        // the manifest's own name, else the folder's
+        name: s
+            .project()
+            .manifest
+            .name
+            .clone()
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or_else(|| {
+                dir.file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            }),
         groups: group_tree(&listing, None),
         objects,
         layout: s.active_layout().map(String::from),
@@ -343,6 +351,30 @@ impl AppCore {
         *self.lock() = Some(session);
         self.forget_sent_scene();
         Ok(out)
+    }
+
+    /// Create a Project in `dir` (made when missing; refused when it already
+    /// holds one) and open it. The name defaults to the folder's name. A
+    /// refusal leaves any open Project open.
+    pub fn new_project(
+        &self,
+        dir: &Path,
+        name: Option<&str>,
+    ) -> Result<ProjectSummary, CommandError> {
+        let name = name
+            .map(str::to_owned)
+            .or_else(|| dir.file_name().map(|n| n.to_string_lossy().into_owned()));
+        kpdb_core::lifecycle::init(
+            dir,
+            &kpdb_core::lifecycle::InitOptions {
+                name,
+                dialects: Vec::new(),
+            },
+        )
+        .map_err(|d| CommandError {
+            diagnostics: vec![dto(&d)],
+        })?;
+        self.open_project(dir)
     }
 
     /// The Layout that edits go to: the active one, else a new `default`.

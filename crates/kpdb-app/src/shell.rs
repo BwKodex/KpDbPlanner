@@ -53,6 +53,19 @@ fn open_project(app: AppHandle, core: State<AppCore>, path: String) -> Reply<Pro
     Ok(s)
 }
 
+#[tauri::command(async)]
+fn new_project(
+    app: AppHandle,
+    core: State<AppCore>,
+    path: String,
+    name: Option<String>,
+) -> Reply<ProjectSummary> {
+    let s = core.new_project(&PathBuf::from(path), name.as_deref())?;
+    let _ = app.emit(PROJECT_OPENED, &s);
+    watch(&app, &core);
+    Ok(s)
+}
+
 /// Watch the Project folder; each batch of changes goes through the
 /// disk-change handler and is announced as `files-changed`, plus
 /// `project-changed` when the Project was reloaded. A watcher that cannot
@@ -449,6 +462,7 @@ pub fn run() {
         .manage(AppCore::new())
         .invoke_handler(tauri::generate_handler![
             open_project,
+            new_project,
             startup_path,
             summary,
             scene,

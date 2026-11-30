@@ -33,13 +33,31 @@ fn probe_command() -> &'static str {
 /// they wait for, so the happy path is not slowed.
 const DEADLINE: Duration = Duration::from_secs(30);
 
-/// Collect output until `needle` shows up or [`DEADLINE`] passes.
-fn read_until(rx: &Receiver<TerminalEvent>, needle: &str) -> String {
+/// A real terminal answers the shell's "where is the cursor?" query
+/// (`ESC [ 6 n`) with `ESC [ row ; col R`. On Windows the console layer
+/// (ConPTY) sends that query at start-up and waits for the answer before it
+/// starts the shell, so a test host that never replies sees nothing but the
+/// query. In the app, xterm.js replies; here the test does.
+fn answer_cursor_query(terminals: &Terminals, id: u32, data: &str) {
+    if data.contains("\x1b[6n") {
+        let _ = terminals.write(id, b"\x1b[1;1R");
+    }
+}
+
+/// Collect output until `needle` shows up or [`DEADLINE`] passes, answering
+/// the cursor-position query on the way.
+fn read_until(
+    terminals: &Terminals,
+    id: u32,
+    rx: &Receiver<TerminalEvent>,
+    needle: &str,
+) -> String {
     let mut out = String::new();
     let deadline = Instant::now() + DEADLINE;
     while Instant::now() < deadline {
         if let Ok(TerminalEvent::Output { data, .. }) = rx.recv_timeout(Duration::from_millis(100))
         {
+            answer_cursor_query(terminals, id, &data);
             out.push_str(&data);
             if out.contains(needle) {
                 break;
@@ -83,7 +101,7 @@ fn the_shell_starts_in_the_project_root_with_the_project_in_its_environment() {
     let want = dir.to_string_lossy().into_owned();
     // The typed command is echoed back, but only the real output contains
     // the expanded values.
-    let out = read_until(&rx, &format!("CWD={want}=END"));
+    let out = read_until(&terminals, id, &rx, &format!("CWD={want}=END"));
     assert!(
         out.contains(&format!("PROJ={want}=END")),
         "KPDB_PROJECT missing: {out:?}"
@@ -120,7 +138,7 @@ fn a_command_in_the_prepended_directory_runs_by_name() {
     }
     let (terminals, id, rx) = spawn(s);
     terminals.write(id, b"kpdb\r").unwrap();
-    let out = read_until(&rx, "FAKE-KPDB-RAN");
+    let out = read_until(&terminals, id, &rx, "FAKE-KPDB-RAN");
     assert!(out.contains("FAKE-KPDB-RAN"), "kpdb did not run: {out:?}");
     terminals.close(id);
 }
@@ -137,12 +155,14 @@ fn the_exit_of_the_shell_is_reported_with_its_status() {
     let deadline = Instant::now() + DEADLINE;
     let mut code = None;
     while Instant::now() < deadline {
-        if let Ok(TerminalEvent::Exit { id: got, code: c }) =
-            rx.recv_timeout(Duration::from_millis(100))
-        {
-            assert_eq!(got, id);
-            code = Some(c);
-            break;
+        match rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(TerminalEvent::Exit { id: got, code: c }) => {
+                assert_eq!(got, id);
+                code = Some(c);
+                break;
+            }
+            Ok(TerminalEvent::Output { data, .. }) => answer_cursor_query(&terminals, id, &data),
+            Err(_) => {}
         }
     }
     assert_eq!(code, Some(Some(3)), "exit event with status 3");
@@ -168,7 +188,7 @@ fn several_terminals_are_independent_and_resizable() {
     assert!(terminals.write(a, b"x").is_err(), "a closed tab is gone");
     terminals.write(b, probe_command().as_bytes()).unwrap();
     let want = dir.to_string_lossy().into_owned();
-    let out = read_until(&rx_b, &format!("CWD={want}=END"));
+    let out = read_until(&terminals, b, &rx_b, &format!("CWD={want}=END"));
     assert!(out.contains(&format!("CWD={want}=END")), "{out:?}");
     terminals.close(b);
 }
