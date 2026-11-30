@@ -21,15 +21,20 @@
 //!   collapsing a Group, a drag step) measured 17-44 ms before #53 and 9-14 ms
 //!   after (release, 2023 laptop, same machine and conditions: the Layout is
 //!   parsed once and cached, no quadratic Group scans, one resolution per
-//!   command). They are gated at the product budget, 50 ms: shared CI runners
-//!   are 2-3x slower than that laptop, so the gate keeps about 3x headroom.
-//!   `MoveObject`, which was just under the old 50 ms product budget at
-//!   43-44 ms here (44-56 ms when #30 measured it), is 12-14 ms.
-//! * Bulk commands that move many Objects while a Layout exists (20 Tables;
-//!   deleting a Group with 125 Tables) resolve the Layout once per command
-//!   since #53 (they re-resolved it per moved Object and took 0.52-0.64 s):
-//!   now 25-35 ms locally, gated at 125 ms (3.5x headroom) - far below the
-//!   0.5 s a regression to per-Object resolution costs.
+//!   command). The product budget (50 ms) is judged on that laptop, where they
+//!   keep 3.5x headroom or more. The CI gate is 75 ms: a shared Ubuntu runner
+//!   measured `MoveObject` to another Group at 50.3 ms (14 ms here, 3.6x
+//!   slower) and failed a 50 ms gate by 0.3 ms. 75 ms still fails on the
+//!   regression this gate exists for: before #53 that command took 44-56 ms
+//!   here, so 110 ms and up on the runner.
+//! * Bulk commands that move many Objects (20 Tables; deleting a Group with
+//!   125 Tables) are gated at 125 ms. With a Layout they resolve it once per
+//!   command since #53 (they re-resolved it per moved Object and took
+//!   0.52-0.64 s): 25-35 ms locally. Moving 20 Tables between files of a
+//!   split Project is bulk work even with no Layout (24 ms here; 55 ms on the
+//!   runner, over a 50 ms gate), so it has the bulk gate in both forms. The
+//!   gate is 3.5x the local figure, far below the 0.5 s a regression to
+//!   per-Object resolution costs.
 //! * Every measurement is the best (minimum) of several repetitions, which
 //!   rejects scheduler noise but still fails when the code is genuinely
 //!   slower.
@@ -111,8 +116,10 @@ struct Scenario {
     cmd: Box<dyn Command>,
     /// Only run when the Project has a Layout.
     needs_layout: bool,
-    /// Tier with a Layout present (without one every command is `Budget`).
+    /// Tier with a Layout present.
     tier_with_layout: Tier,
+    /// Tier with no Layout (`Budget` unless the command is bulk work).
+    tier_without_layout: Tier,
 }
 
 fn scenario(name: &'static str, cmd: impl Command + 'static) -> Scenario {
@@ -121,6 +128,7 @@ fn scenario(name: &'static str, cmd: impl Command + 'static) -> Scenario {
         cmd: Box::new(cmd),
         needs_layout: false,
         tier_with_layout: Tier::Budget,
+        tier_without_layout: Tier::Budget,
     }
 }
 
@@ -219,6 +227,11 @@ fn scenarios() -> Vec<Scenario> {
         s.tier_with_layout = tier;
         s
     };
+    // bulk work stays bulk work without a Layout
+    let bulk = |mut s: Scenario| {
+        s.tier_without_layout = Tier::BulkLayout;
+        s
+    };
     v.push(layout(
         scenario(
             "MoveObject (to another Group)",
@@ -230,13 +243,13 @@ fn scenarios() -> Vec<Scenario> {
         Tier::Layout,
     ));
     v.push(layout(
-        scenario(
+        bulk(scenario(
             "BulkMoveObjects (20 Tables)",
             BulkMoveObjects {
                 ids: (0..20).map(|i| table_id(300 + i * 11)).collect(),
                 to: Some(subgroup_id(45, 3)),
             },
-        ),
+        )),
         Tier::BulkLayout,
     ));
     v.push(layout(
@@ -268,6 +281,7 @@ fn scenarios() -> Vec<Scenario> {
             cmd,
             needs_layout: true,
             tier_with_layout: Tier::Layout,
+            tier_without_layout: Tier::Budget,
         });
     }
     v
@@ -327,7 +341,7 @@ fn run_variant(split: bool, layout: bool, only: Option<&str>, report: &mut Repor
         let tier = if layout {
             s.tier_with_layout
         } else {
-            Tier::Budget
+            s.tier_without_layout
         };
         // apply, undo, redo, undo; then once more: best of two each
         let mut apply = Duration::MAX;

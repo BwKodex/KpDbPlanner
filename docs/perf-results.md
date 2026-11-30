@@ -58,15 +58,17 @@ Same machine and conditions, base commit against this branch.
 
 | Command | Before | After | Gate |
 | --- | --- | --- | --- |
-| Resolve the Layout | 7.1-7.7 ms | 1.8-1.9 ms | 50 ms (was 100) |
-| `MoveObject` to another Group | 43-44 ms | 12-13 ms | 50 ms (was 100) |
+| Resolve the Layout | 7.1-7.7 ms | 1.8-1.9 ms | 75 ms (was 100, briefly 50) |
+| `MoveObject` to another Group | 43-44 ms | 12-13 ms | 75 ms (was 100, briefly 50) |
 | `BulkMoveObjects` (20 Tables) | 521-532 ms | 25-35 ms | 125 ms (was not gated) |
 | `DeleteGroup`, 125 Tables move to the parent | 631-644 ms | 26-33 ms | 125 ms (was not gated) |
-| `MoveNode` (a drag step) | 17 ms | 9.5 ms | 50 ms (was 100) |
-| `SetCollapsed` | 35 ms | 9.5 ms | 50 ms (was 100) |
+| `MoveNode` (a drag step) | 17 ms | 9.5 ms | 75 ms (was 100, briefly 50) |
+| `SetCollapsed` | 35 ms | 9.5 ms | 75 ms (was 100, briefly 50) |
 | Open (single / split) | 256 / 322 ms | 245 / 313 ms | 2,000 ms |
 
-How the thresholds were chosen is written next to them in `crates/kpdb-bench/src/main.rs` and `crates/kpdb-app/tests/canvas_perf.rs`: a gate is the product budget (50 ms) or, for bulk and two-call steps, 2 to 3.5 times it; CI runners are 2 to 3 times slower than the laptop, and a gate that cannot tell a regression to whole-Project work (0.5 s and up) from noise is useless, while one at 1.5 times the local figure is flaky.
+How the thresholds were chosen is written next to them in `crates/kpdb-bench/src/main.rs` and `crates/kpdb-app/tests/canvas_perf.rs`: a gate is the product budget (50 ms) for ordinary commands and, for commands that touch a whole Layout, bulk work and two-call steps, 1.5 to 3.5 times it; CI runners are 2 to 3.6 times slower than the laptop, and a gate that cannot tell a regression to whole-Project work (0.5 s and up) from noise is useless, while one at 1.5 times the local figure is flaky.
+
+The product budget itself (a command under 50 ms) is judged on the laptop figures above. The CI gates are regression detectors for a noisy shared runner. A 50 ms gate on the Layout commands failed once on an Ubuntu runner (`MoveObject` 50.3 ms, 14 ms locally; `BulkMoveObjects` of 20 Tables in a split Project with no Layout 55.3 ms, 24 ms locally), so the Layout gate is 75 ms and bulk moves have the 125 ms bulk gate with or without a Layout.
 
 `canvas_perf` (release, same Project): summary 2.4 ms, object details 1.5 ms, scene 5.1 ms, a drag step as `move_node` plus a delta `scene_update` 22 ms (gate 100 ms for the two calls, 50 ms for single calls).
 
