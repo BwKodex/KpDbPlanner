@@ -1,0 +1,33 @@
+format_version = 1
+name = "shop"
+
+[tables.order_line]
+primary_key = ["order_id", "line_no"]
+
+[tables.order_line.fields.order_id]
+type = "integer"
+
+[tables.order_line.fields.line_no]
+type = "integer"
+
+[tables.order_line.fields.sku]
+type = "string"
+length = 20
+
+[tables.order_line.fields.qty]
+type = "integer"
+
+[tables.order_line.unique.uq_sku]
+fields = ["sku"]
+db_name = "UQ_order_line_sku"
+
+[tables.order_line.indexes.ix_order_sku]
+fields = ["order_id", "sku"]
+
+[tables.order_line.indexes.ix_qty]
+fields = ["qty"]
+unique = true
+
+[tables.order_line.checks.ck_qty]
+expression = "qty > 0"
+db_name = "CK_qty"

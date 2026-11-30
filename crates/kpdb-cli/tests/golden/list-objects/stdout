@@ -1,0 +1,10 @@
+Groups
+  billing  Billing
+Objects
+  table  customer  customer  [billing]
+  table  invoice  invoice  [billing]
+  view  open_invoice  Open invoices  [billing]
+  procedure  close_month  Close month  [billing]
+  trigger  invoice_audit  invoice_audit  [billing]
+  sequence  customer_no  customer_no  [billing]
+  enum  customer_status  customer_status  [billing]

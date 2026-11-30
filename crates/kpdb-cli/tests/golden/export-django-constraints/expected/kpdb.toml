@@ -1,0 +1,40 @@
+format_version = 1
+name = "constraints"
+
+[tables.booking]
+primary_key = ["a", "b"]
+
+[tables.booking.fields.a]
+type = "integer"
+
+[tables.booking.fields.b]
+type = "integer"
+
+[tables.booking.fields.code]
+type = "string"
+length = 10
+
+[tables.booking.fields.qty]
+type = "integer"
+
+[tables.booking.unique.uq_code]
+fields = ["code"]
+db_name = "uq_code"
+
+[tables.booking.unique.uq_pair]
+fields = ["a", "code"]
+
+[tables.booking.indexes.ix_qty]
+fields = ["qty"]
+
+[tables.booking.indexes.ix_bc]
+fields = ["b", "code"]
+unique = true
+
+[tables.booking.checks.ck_qty]
+expression = "qty > 0"
+
+[tables.loose]
+
+[tables.loose.fields.note]
+type = "string"

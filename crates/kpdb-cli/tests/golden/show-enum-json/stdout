@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "kind": "enum",
+  "id": "customer_status",
+  "group": "billing",
+  "group_path": [
+    "billing"
+  ],
+  "db_name": "customer_status",
+  "display_name": "customer_status",
+  "values": [
+    {
+      "id": "active",
+      "value": "active",
+      "display_name": "Active"
+    },
+    {
+      "id": "closed",
+      "value": "C",
+      "comment": "No longer a customer."
+    },
+    {
+      "id": "banned",
+      "value": "banned"
+    }
+  ]
+}

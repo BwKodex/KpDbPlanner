@@ -1,0 +1,10 @@
+format_version = 1
+name = "clash"
+
+[groups.billing]
+
+[tables.billing]
+primary_key = ["id"]
+
+[tables.billing.fields.id]
+type = "integer"

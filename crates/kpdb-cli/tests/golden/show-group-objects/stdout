@@ -1,0 +1,5 @@
+group billing
+  display name: Billing
+  parent: (root)
+  groups: 
+  objects: customer, invoice, open_invoice, close_month, invoice_audit, customer_no, customer_status

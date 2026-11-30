@@ -1,0 +1,61 @@
+format_version = 1
+
+[entries.sales]
+parent = ""
+x = 0
+y = 0
+
+[entries.catalog]
+parent = "sales"
+x = 232
+y = 160
+
+[entries.product]
+parent = "catalog"
+x = 24
+y = 56
+
+[entries.category]
+parent = "catalog"
+x = 248
+y = 56
+
+[entries.customer]
+parent = "sales"
+x = 24
+y = 160
+
+[entries.order]
+parent = "sales"
+x = 24
+y = 56
+
+[entries.order_line]
+parent = "sales"
+x = 232
+y = 56
+
+[entries.billing]
+parent = ""
+x = 736
+y = 0
+
+[entries.invoice]
+parent = "billing"
+x = 24
+y = 56
+
+[entries.payment]
+parent = "billing"
+x = 232
+y = 56
+
+[entries.open_invoices]
+parent = "billing"
+x = 24
+y = 160
+
+[entries.audit_log]
+parent = ""
+x = 0
+y = 368

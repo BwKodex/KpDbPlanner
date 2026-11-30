@@ -1,0 +1,80 @@
+format_version = 1
+name = "fields-valid"
+dialects = ["postgresql"]
+
+# Every Logical type and Field attribute, valid.
+[tables.everything]
+primary_key = ["id"]
+
+[tables.everything.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.everything.fields.flag]
+type = "boolean"
+default = { value = false }
+
+[tables.everything.fields.qty]
+type = "integer"
+bits = 32
+native = { mysql = "int unsigned", postgresql = "bigint" }
+unsigned = true
+default = { value = 0 }
+
+[tables.everything.fields.price]
+type = "decimal"
+precision = 12
+scale = 2
+default = { expression = "0.00" }
+
+[tables.everything.fields.ratio]
+type = "float"
+bits = 32
+default = { value = 1 }
+
+[tables.everything.fields.name]
+type = "string"
+length = 80
+nullable = true
+db_name = "Name"
+display_name = "Display name"
+comment = "A **markdown** comment."
+default = { value = "unnamed" }
+
+[tables.everything.fields.blob]
+type = "binary"
+length = 1024
+nullable = true
+
+[tables.everything.fields.born]
+type = "date"
+
+[tables.everything.fields.at]
+type = "time"
+timezone = false
+
+[tables.everything.fields.created]
+type = "datetime"
+timezone = true
+native = { mysql = "datetime(6)" }
+default = { expression = "now()" }
+
+[tables.everything.fields.ref]
+type = "uuid"
+default = { expression = "gen_random_uuid()" }
+
+[tables.everything.fields.doc]
+type = "json"
+nullable = true
+x-owner = "team-a"
+
+[tables.everything.fields.status]
+type = "enum"
+native = { mysql = "enum('a','b')", postgresql = "status_enum" }
+
+[tables.everything.fields.seq_no]
+type = "integer"
+default = { sequence = "everything-seq" }
+
+[sequences.everything-seq]

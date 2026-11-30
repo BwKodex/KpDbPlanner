@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "groups": [
+    {
+      "id": "billing",
+      "parent": null,
+      "display_name": "Billing"
+    }
+  ],
+  "objects": [
+    {
+      "id": "invoice_audit",
+      "kind": "trigger",
+      "group": "billing",
+      "group_path": [
+        "billing"
+      ],
+      "db_name": "invoice_audit",
+      "display_name": "invoice_audit"
+    }
+  ]
+}

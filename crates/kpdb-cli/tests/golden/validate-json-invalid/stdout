@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "ok": false,
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "KP0102",
+      "message": "table `a` is in group `ghost`, which does not exist",
+      "file": "kpdb.toml",
+      "line": 4,
+      "id_path": "a"
+    },
+    {
+      "severity": "error",
+      "code": "KP0101",
+      "message": "unknown logical type `int`",
+      "file": "kpdb.toml",
+      "line": 7,
+      "id_path": "a.id"
+    }
+  ]
+}

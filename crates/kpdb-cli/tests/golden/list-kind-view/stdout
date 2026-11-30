@@ -1,0 +1,4 @@
+Groups
+  billing  Billing
+Objects
+  view  open_invoice  Open invoices  [billing]

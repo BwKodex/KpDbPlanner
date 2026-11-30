@@ -1,0 +1,287 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "integration/**"]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  # Test binaries are linked once per test file (over a hundred of them), each
+  # with the whole dependency tree: debug info and incremental caches made the
+  # Ubuntu runner run out of disk and the linker crash with a bus error.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Free disk space
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo fmt --all --check
+      - name: Clippy
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      # Fails when schema/format-v*.schema.json no longer matches the Rust
+      # model types (also enforced by the kpdb-core schema test).
+      - name: Generated JSON Schema is up to date
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo run -q -p kpdb-cli -- schema | diff - schema/format-v1.schema.json
+      # Includes the golden-fixture harness (crates/kpdb-cli/tests/golden.rs),
+      # so CLI output is compared with the expected files on every OS.
+      # --no-fail-fast: one failing test file must not hide the failures in
+      # the files after it (a failure used to stop the whole run).
+      - name: Test
+        run: cargo test --workspace --no-fail-fast
+      # The integrated terminal (#52) for real: spawns the platform's shell
+      # in a pseudo-terminal (ConPTY on Windows, openpty on macOS and Linux),
+      # checks cwd, KPDB_PROJECT and PATH, and watches a real folder. Already
+      # part of `cargo test --workspace`; named separately so a failure here
+      # is easy to spot. The tests need no display.
+      - name: Terminal, watcher and settings tests (real PTY)
+        run: cargo test -p kpdb-app --test terminal --test terminal_commands --test watcher --test settings
+      # Core performance gates: open < 2 s and apply/undo/redo < 50 ms on a
+      # synthetic 5,000-Table, 50,000-Field Project (single and split). Fails
+      # the build when a budget is exceeded; see crates/kpdb-bench/src/main.rs
+      # for how the thresholds were chosen. Ubuntu only: shared runners differ
+      # too much between operating systems for a timing gate.
+      - name: Performance budgets
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo run --release -p kpdb-bench
+      # What the canvas asks the core for at 5,000 Tables (summary, details
+      # on demand, scene, a drag step as move_node + a delta scene), release
+      # mode; thresholds in crates/kpdb-app/tests/canvas_perf.rs.
+      - name: Canvas core budgets (release)
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo test --release -p kpdb-app --test canvas_perf -- --ignored
+      # Auto-arrange must give byte-identical output on every OS: compare it
+      # with the checked-in golden files (library and CLI), then check speed
+      # (5,000 Tables within 3 s) and cancel latency in release mode.
+      - name: Arrange output matches golden
+        run: cargo test -p kpdb-arrange -p kpdb-cli --test golden
+      - name: Arrange performance (release)
+        run: cargo test --release -p kpdb-arrange -p kpdb-core --test perf --test auto_arrange -- --ignored
+
+  # The desktop app (crates/kpdb-app). The Tauri shell sits behind the
+  # `shell` cargo feature so `cargo test --workspace` above needs no system
+  # webview libraries: the command layer and the generated-TypeScript check
+  # (tests/generated_types.rs) run there on every OS. This job builds the real
+  # app (frontend, then the Tauri binary with `--features shell`, which the
+  # tauri.conf.json build.features setting turns on) on all three platforms.
+  app:
+    name: app (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: crates/kpdb-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/kpdb-app/package-lock.json
+      - name: System libraries (Linux WebKitGTK)
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev \
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb
+      - run: npm ci
+      - name: Frontend type check and tests
+        run: |
+          npm run typecheck
+          npm test
+      # Draw cost and delta-apply cost on the synthetic 5,000-Table scene,
+      # measured in Node (no webview): every frame must build in under 20 ms
+      # (locally 0.1-0.5 ms) and cull to under half the nodes. See
+      # frontend/src/canvas/perf.test.ts for how the thresholds were chosen.
+      # Ubuntu only: it needs a release build of the scene example.
+      - name: Canvas draw-cost budget (5,000 Tables)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          cargo run --release -q -p kpdb-app --example sample_project -- "$RUNNER_TEMP/full" full
+          cargo run --release -q -p kpdb-app --example scene_json -- "$RUNNER_TEMP/full" "$RUNNER_TEMP/scene.json"
+          KPDB_SCENE="$RUNNER_TEMP/scene.json" npx vitest run src/canvas/perf
+      # Fails when frontend/src/generated no longer matches the Rust types.
+      - name: Generated TypeScript is up to date
+        run: cargo test -p kpdb-app --test generated_types
+      - name: Clippy (with the Tauri shell)
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: .
+        run: cargo clippy -p kpdb-app --features shell --all-targets -- -D warnings
+      - name: Build the app
+        run: npm run tauri -- build --debug --no-bundle
+      # Opens a synthetic Project in the real webview, waits until the canvas
+      # drew it, and exits (see smoke_report in src/shell.rs). Run under a
+      # virtual display on Linux; informational until it has proven itself on
+      # all runners.
+      - name: Smoke test (Linux, virtual display)
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: .
+        continue-on-error: true
+        run: |
+          cargo run -q -p kpdb-app --example sample_project -- "$RUNNER_TEMP/sample" small
+          KPDB_SMOKE=1 timeout 60 xvfb-run -a target/debug/kpdb-app "$RUNNER_TEMP/sample"
+
+  # Smoothness in the real webview of each operating system (WKWebView,
+  # WebView2, WebKitGTK): `KPDB_SMOKE=perf` opens the synthetic 5,000-Table
+  # Project in a release build and prints open -> first draw, IPC, pan, zoom
+  # and drag-step timings (see canvas/smokePerf.ts and docs/perf-results.md).
+  # INFORMATIONAL AND UNRUN: only the macOS numbers in docs/perf-results.md
+  # were measured by hand; this job has never run on GitHub's runners, which
+  # are headless VMs without a GPU, so its numbers say little about a
+  # desktop. It prints the report and never fails the build.
+  webview-perf:
+    name: real-webview perf, informational (${{ matrix.os }})
+    if: github.event_name == 'push'
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: crates/kpdb-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/kpdb-app/package-lock.json
+      - name: System libraries (Linux WebKitGTK)
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev \
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb
+      - run: npm ci
+      - name: Build the app (release)
+        run: npm run tauri -- build --no-bundle
+      - name: Synthetic 5,000-Table Project
+        shell: bash
+        working-directory: .
+        run: cargo run --release -q -p kpdb-app --example sample_project -- "$RUNNER_TEMP/full" full
+      - name: Measure (Linux, virtual display)
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: .
+        run: KPDB_SMOKE=perf timeout 300 xvfb-run -a target/release/kpdb-app "$RUNNER_TEMP/full" | tee perf-report.txt
+      - name: Measure (macOS)
+        if: matrix.os == 'macos-latest'
+        working-directory: .
+        run: KPDB_SMOKE=perf timeout 300 target/release/kpdb-app "$RUNNER_TEMP/full" | tee perf-report.txt
+      - name: Measure (Windows)
+        if: matrix.os == 'windows-latest'
+        working-directory: .
+        shell: bash
+        run: KPDB_SMOKE=perf timeout 300 target/release/kpdb-app.exe "$RUNNER_TEMP/full" | tee perf-report.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webview-perf-${{ matrix.os }}
+          path: perf-report.txt
+          if-no-files-found: ignore
+
+  # Slower job: the live readers against real databases (containerised
+  # PostgreSQL, MySQL, MariaDB and SQL Server services; SQLite runs from
+  # files). Each engine's live import is compared with its DDL fixture, and
+  # MariaDB's catalog differences are tested on a real MariaDB. Includes the synthetic
+  # 5,000-table imports with progress and cancel, and the live-vs-DDL
+  # equivalence test. Kept apart from `test` so the fast matrix stays fast.
+  live-introspection:
+    name: live introspection (PostgreSQL, MySQL, MariaDB, SQL Server, SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: pw
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -ppw"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: pw
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Kpdb_Passw0rd!
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P $MSSQL_SA_PASSWORD -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
+          --health-start-period 20s
+    env:
+      KPDB_TEST_PG_URL: postgres://postgres:postgres@localhost:5432/postgres
+      KPDB_TEST_MYSQL_URL: mysql://root:pw@127.0.0.1:3306
+      KPDB_TEST_MARIADB_URL: mysql://root:pw@127.0.0.1:3307
+      KPDB_TEST_MSSQL_URL: mssql://sa:Kpdb_Passw0rd%21@127.0.0.1:1433?trust_server_certificate=true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # --include-ignored: the database tests are #[ignore] without their
+      # KPDB_TEST_*_URL variables, which are set here.
+      - name: Readers against PostgreSQL, MySQL, MariaDB, SQL Server and SQLite
+        run: cargo test -p kpdb-introspect -- --include-ignored
+      - name: 5,000-table import and Ctrl-C cancel through the CLI (SQLite)
+        run: cargo test -p kpdb-cli --test import_live

@@ -1,0 +1,5 @@
+group sales
+  display name: Sales
+  parent: (root)
+  groups: invoicing
+  objects: customer

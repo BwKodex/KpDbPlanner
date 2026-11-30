@@ -1,0 +1,10 @@
+table invoice
+  display name: invoice
+  db name: invoice
+  group: billing
+  primary key: id
+  fields:
+    id  integer  not null  identity
+    customer_id  integer(bits=64)  not null
+  foreign keys:
+    fk_customer  (customer_id) -> customer  on_delete=cascade  on_update=no_action

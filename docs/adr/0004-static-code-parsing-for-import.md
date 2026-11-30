@@ -1,0 +1,3 @@
+# Static syntax-tree parsing for code import, execution opt-in only
+
+Importing Django and EF code, and patching Django models during sync, uses static syntax-tree parsing (tree-sitter for Python and C#) and never executes project code by default. Constructs that need framework semantics (inheritance, dynamic definitions, conventions beyond the common cases) are reported as unmapped. We rejected execute-the-framework as the default because it needs a runnable Python or .NET project, runs arbitrary project code, and varies with the user's environment; an explicit opt-in path imports SQL produced by `sqlmigrate` or `dotnet ef migrations script` for users who accept that trade-off.

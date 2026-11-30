@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "kind": "table",
+  "id": "customer",
+  "group": "sales",
+  "group_path": [
+    "sales"
+  ],
+  "db_name": "customer",
+  "display_name": "Customer",
+  "primary_key": [
+    "id"
+  ],
+  "fields": [
+    {
+      "id": "id",
+      "type": "integer",
+      "bits": 64,
+      "nullable": false,
+      "identity": true
+    },
+    {
+      "id": "email",
+      "type": "string",
+      "length": 255,
+      "nullable": false,
+      "identity": false
+    },
+    {
+      "id": "nickname",
+      "type": "string",
+      "nullable": true,
+      "identity": false
+    }
+  ],
+  "unique": [],
+  "indexes": [],
+  "checks": [],
+  "foreign_keys": []
+}

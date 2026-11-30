@@ -1,0 +1,81 @@
+format_version = 1
+name = "constraints-valid"
+dialects = ["postgresql"]
+
+[tables.account]
+primary_key = ["id"]
+
+[tables.account.fields.id]
+type = "integer"
+bits = 64
+
+[tables.account.fields.email]
+type = "string"
+length = 255
+
+[tables.account.fields.region]
+type = "string"
+length = 8
+
+[tables.account.fields.balance]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.account.unique.uq_email]
+fields = ["email"]
+db_name = "uq_account_email"
+
+[tables.account.indexes.ix_region_email]
+fields = ["region", "email"]
+
+[tables.account.indexes.ix_balance]
+fields = ["balance"]
+unique = false
+
+[tables.account.checks.ck_balance]
+expression = "balance >= 0"
+db_name = "ck_account_balance"
+
+# Composite primary key, composite foreign key, every referential action.
+[tables.entry]
+primary_key = ["account_id", "seq"]
+
+[tables.entry.fields.account_id]
+type = "integer"
+bits = 64
+
+[tables.entry.fields.seq]
+type = "integer"
+bits = 32
+
+[tables.entry.fields.parent_account_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.entry.fields.parent_seq]
+type = "integer"
+bits = 32
+nullable = true
+
+[tables.entry.foreign_keys.fk_account]
+fields = ["account_id"]
+references = "account"
+on_delete = "cascade"
+on_update = "no_action"
+
+[tables.entry.foreign_keys.fk_parent]
+fields = ["parent_account_id", "parent_seq"]
+references = "entry"
+references_fields = ["account_id", "seq"]
+on_delete = "set_null"
+on_update = "restrict"
+db_name = "fk_entry_parent"
+x-style = "dashed"
+
+[tables.entry.foreign_keys.fk_restrict]
+fields = ["account_id"]
+references = "account"
+references_fields = ["id"]
+on_delete = "set_default"

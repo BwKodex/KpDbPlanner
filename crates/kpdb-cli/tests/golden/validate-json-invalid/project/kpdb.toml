@@ -1,0 +1,7 @@
+format_version = 1
+
+[tables.a]
+group = "ghost"
+
+[tables.a.fields.id]
+type = "int"

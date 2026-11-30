@@ -1,0 +1,28 @@
+display_name = "Invoicing"
+
+[tables.invoice]
+db_name = "invoices"
+primary_key = ["id"]
+
+[tables.invoice.fields.id]
+type = "integer"
+
+[tables.invoice.fields.customer_id]
+type = "integer"
+bits = 64
+
+[tables.invoice.fields.total]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.invoice.foreign_keys.fk_customer]
+fields = ["customer_id"]
+references = "customer"
+references_fields = ["id"]
+
+[tables.customer]
+primary_key = ["id"]
+
+[tables.customer.fields.id]
+type = "integer"

@@ -1,0 +1,28 @@
+format_version = 1
+name = "ignored when namespace is set"
+
+[targets.ef]
+namespace = "Acme.Data"
+db_context = "AppDb"
+nullable = false
+group_namespaces = false
+
+[groups.core]
+
+[tables.person]
+group = "core"
+primary_key = ["id"]
+
+[tables.person.fields.id]
+type = "integer"
+
+[tables.person.fields.name]
+type = "string"
+
+[tables.person.fields.nickname]
+type = "string"
+nullable = true
+
+[tables.person.fields.age]
+type = "integer"
+nullable = true

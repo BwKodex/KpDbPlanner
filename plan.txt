@@ -1,0 +1,17 @@
+/wayfinder I want to develop an application for visualizing and managing database schemas, small ones as well as very large
+- The project should be developed using Rust with Tauri
+- It should support storing the schemas in a toml-format
+- It should support grouping table together visually and logically
+  - The groups should be possible to show and hide their components for
+  - It should be possible to have nested groups
+- It should support metadata such as
+  - display name and db name for tables
+  - comments for fields, tables, and groups respectively
+- The stored structure should also be suitable for handling with agents
+- The application should be cross platform
+- It should be possible to edit the fields, indexes, keys, foreign keys and metadata etc, for the tables and groups
+- The application should support printing of the database visualization
+  - It should be possible to manually move tables and groups around in the visualizer and the application should store information on how the user has structured them in the file structure
+- The application should optionally divide each group into separate files in the filesystem
+- The application should support both dark and light mode
+- The application should support exporting (and syncing) the structure to a Django project, entity framework based .Net project, json-schema (more formats to come later but left in the fog for now)

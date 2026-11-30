@@ -1,0 +1,175 @@
+format_version = 1
+source = "ef"
+dialect = "postgresql"
+
+[groups]
+sales = "sales"
+
+[objects.orderstatus]
+kind = "enum"
+values = [
+    "Draft",
+    "Placed",
+    "Shipped",
+]
+
+[objects.orderstatus.name]
+name = "OrderStatus"
+
+[objects.invoice_numbers]
+kind = "sequence"
+start = 1000
+increment = 1
+
+[objects.invoice_numbers.name]
+schema = "sales"
+name = "invoice_numbers"
+
+[objects.customers]
+kind = "table"
+primary_key = ["Id"]
+
+[objects.customers.name]
+name = "Customers"
+
+[objects.customers.columns.Id]
+type = "integer"
+bits = 32
+identity = true
+
+[objects.customers.columns.Name]
+type = "string"
+length = 80
+
+[objects.customers.columns.Email]
+type = "string"
+length = 200
+nullable = true
+
+[objects.customers.columns.Registered]
+type = "datetime"
+timezone = false
+
+[objects.customers.columns.Registered.default]
+kind = "expression"
+text = "now()"
+
+[[objects.customers.indexes]]
+name = "ux_customer_email"
+columns = ["Email"]
+unique = true
+
+[objects.orders]
+kind = "table"
+primary_key = ["Id"]
+
+[objects.orders.name]
+schema = "sales"
+name = "orders"
+
+[objects.orders.columns.Id]
+type = "integer"
+bits = 32
+identity = true
+
+[objects.orders.columns.CustomerId]
+type = "integer"
+bits = 32
+
+[objects.orders.columns.Status]
+type = "enum"
+
+[objects.orders.columns.Status.user_type]
+name = "OrderStatus"
+
+[objects.orders.columns.Total]
+type = "decimal"
+native = "numeric(12,2)"
+
+[objects.orders.columns.ShippedAt]
+type = "datetime"
+timezone = true
+nullable = true
+
+[[objects.orders.foreign_keys]]
+columns = ["CustomerId"]
+on_delete = "cascade"
+
+[objects.orders.foreign_keys.references]
+name = "Customers"
+
+[objects.orderlines]
+kind = "table"
+primary_key = [
+    "OrderId",
+    "LineNo",
+]
+
+[objects.orderlines.name]
+name = "OrderLines"
+
+[objects.orderlines.columns.OrderId]
+type = "integer"
+bits = 32
+
+[objects.orderlines.columns.LineNo]
+type = "integer"
+bits = 32
+
+[objects.orderlines.columns.ProductId]
+type = "uuid"
+
+[objects.orderlines.columns.Quantity]
+type = "integer"
+bits = 32
+
+[[objects.orderlines.checks]]
+name = "ck_line_qty"
+expression = "quantity > 0"
+
+[[objects.orderlines.foreign_keys]]
+columns = ["OrderId"]
+on_delete = "cascade"
+
+[objects.orderlines.foreign_keys.references]
+schema = "sales"
+name = "orders"
+
+[[objects.orderlines.foreign_keys]]
+columns = ["ProductId"]
+on_delete = "cascade"
+
+[objects.orderlines.foreign_keys.references]
+name = "product"
+
+[objects.product]
+comment = "Things for sale"
+kind = "table"
+primary_key = ["Sku"]
+
+[objects.product.name]
+name = "product"
+
+[objects.product.columns.Sku]
+type = "uuid"
+
+[objects.product.columns.Title]
+type = "string"
+length = 120
+comment = "Display title"
+
+[objects.product.columns.Price]
+type = "decimal"
+precision = 10
+scale = 2
+
+[objects.product.columns.Price.default]
+kind = "int"
+value = 0
+
+[objects.product.columns.Active]
+type = "boolean"
+
+[objects.product.columns.Active.default]
+kind = "bool"
+value = true

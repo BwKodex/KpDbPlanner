@@ -1,0 +1,2 @@
+error[KP0123]: group `sales` is nested inside itself; Groups form a strict tree
+  --> sales/invoicing/sales/group.toml:1 (sales)

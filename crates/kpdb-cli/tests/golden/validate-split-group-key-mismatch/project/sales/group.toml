@@ -1,0 +1,19 @@
+display_name = "Sales"
+
+[tables.customer]
+group = "invoicing"
+display_name = "Customer"
+primary_key = ["id"]
+
+[tables.customer.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.customer.fields.email]
+type = "string"
+length = 255
+
+[tables.customer.fields.nickname]
+type = "string"
+nullable = true

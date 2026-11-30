@@ -1,0 +1,62 @@
+format_version = 1
+name = "shop"
+
+[groups.sales]
+display_name = "Sales"
+
+[groups.sales.groups.invoicing]
+display_name = "Invoicing"
+
+[tables.customer]
+group = "sales"
+primary_key = ["id"]
+
+[tables.customer.fields.id]
+type = "integer"
+
+[tables.invoice]
+group = "invoicing"
+primary_key = ["id"]
+
+[tables.invoice.fields.id]
+type = "integer"
+
+[tables.invoice.fields.customer_id]
+type = "integer"
+
+[tables.invoice.fields.status]
+type = "enum"
+enum = "invoice_status"
+
+[tables.invoice.foreign_keys.fk_customer]
+fields = ["customer_id"]
+references = "customer"
+on_delete = "set_default"
+on_update = "cascade"
+
+[tables.log_entry]
+
+[tables.log_entry.fields.message]
+type = "string"
+length = 200
+
+[views.open_invoice]
+group = "invoicing"
+db_name = "v_open_invoice"
+comment = "Invoices not yet paid."
+depends_on = ["invoice"]
+definition = "select * from invoice"
+
+[triggers.invoice_audit]
+group = "invoicing"
+db_name = "trg_invoice_audit"
+table = "invoice"
+timing = "after"
+events = ["insert"]
+
+[procedures.close_month]
+definition = "call close_month()"
+
+[enums.invoice_status.values.open]
+
+[enums.invoice_status.values.paid]

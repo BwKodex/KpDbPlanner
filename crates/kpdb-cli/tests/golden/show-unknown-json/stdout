@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "ok": false,
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "KP0200",
+      "message": "no Object, Group or Field with Id `nope`",
+      "file": "kpdb.toml",
+      "line": null,
+      "id_path": "nope"
+    }
+  ]
+}

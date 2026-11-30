@@ -1,0 +1,29 @@
+Plan for source `shop` (mssql): 7 changes
+  add group `dbo`
+  add group `billing`
+  add sequence `ticketseq` in group `dbo` [dbo.TicketSeq]
+  add table `customer` in group `dbo` [dbo.Customer]: 9 fields, primary key (id), 1 other constraints
+  add table `order` in group `dbo` [dbo.Order]: 3 fields, primary key (id), 2 other constraints, 1 foreign keys
+  add table `invoice` in group `billing` [billing.Invoice]: 2 fields, primary key (id), 1 foreign keys
+  add view `openorders` in group `dbo` [dbo.OpenOrders]: reads order
+Imported source `shop`: 7 changes
+  wrote kpdb.toml
+  wrote sync/shop.baseline.toml
+warning[KP1201]: sqlparser cannot read computed columns; `Upper` was rewritten (its definition is kept in the native option)
+  --> db/schema.sql:17
+warning[KP1201]: sqlparser cannot read `NEXT VALUE FOR`; it was read as `nextval()`
+  --> db/schema.sql:17
+warning[KP1200]: the INCLUDE columns of index `IX_Order_Customer`: not imported (the model cannot express it)
+  --> db/schema.sql:46
+warning[KP1200]: expression or filtered index `IX_Customer_Vip`: not imported (the model cannot express it)
+  --> db/schema.sql:48
+warning[KP1200]: engine-specific index `[CS_Order]` (columnstore, XML or spatial): not imported (the model cannot express it)
+  --> db/schema.sql:50
+warning[KP1200]: trigger `dbo.trg_Order_Insert`: not imported (the model cannot express it)
+  --> db/schema.sql:67
+warning[KP1200]: stored procedure `dbo.usp_Cleanup`: not imported (the model cannot express it)
+  --> db/schema.sql:73
+warning[KP1200]: permissions (CREATE USER): not imported (the model cannot express it)
+  --> db/schema.sql:82
+warning[KP1200]: permissions (GRANT): not imported (the model cannot express it)
+  --> db/schema.sql:84

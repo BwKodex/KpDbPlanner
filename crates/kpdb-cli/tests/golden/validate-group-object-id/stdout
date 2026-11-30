@@ -1,0 +1,2 @@
+error[KP0125]: Id `billing` is used by both a group and a table; Ids are unique across Groups and Objects
+  --> kpdb.toml:6 (billing)

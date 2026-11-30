@@ -1,0 +1,19 @@
+Plan for source `shop` (mariadb): 3 changes
+  add sequence `invoice_seq` at the root [invoice_seq]
+  add table `account` at the root [account]: 5 fields, primary key (id), 2 other constraints
+  add table `plain` at the root [plain]: 1 fields, primary key (id)
+Imported source `shop`: 3 changes
+  wrote kpdb.toml
+  wrote sync/shop.baseline.toml
+warning[KP1200]: storage options of table `account` (ENGINE=InnoDB, DEFAULT CHARSET=utf8mb4, COLLATE=utf8mb4_general_ci) are not imported (the model cannot express them)
+  --> db/schema.sql:15 (account)
+warning[KP1102]: type `inet6` is not modelled; imported as a string with the native type
+  --> db/schema.sql:15 (account.last_ip)
+error[KP1100]: cannot parse statement: Expected: end of statement, found: TRANSACTIONAL
+  --> db/schema.sql:28
+error[KP1100]: cannot parse statement: Expected: (, found: SYSTEM
+  --> db/schema.sql:33
+error[KP1100]: cannot parse statement: Expected: ',' or ')' after column definition, found: `booked`
+  --> db/schema.sql:39
+error[KP1100]: cannot parse statement: Expected: ',' or ')' after column definition, found: PERSISTENT
+  --> db/schema.sql:45

@@ -1,0 +1,4 @@
+Exported Django models to out
+  wrote out/billing_app/models.py
+  wrote out/core/models.py
+  wrote out/sales/models.py

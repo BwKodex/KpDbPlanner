@@ -1,0 +1,14 @@
+format_version = 1
+name = "shop"
+dialects = ["postgresql"]
+
+[order]
+tables = ["customer", "invoice", "audit_log"]
+
+[tables.audit_log]
+comment = "Lives at the Project root."
+
+[tables.audit_log.fields.at]
+type = "datetime"
+
+[groups.extra]

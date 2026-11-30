@@ -1,0 +1,2 @@
+error[KP0200]: no Object, Group or Field with Id `nope`
+  --> kpdb.toml (nope)

@@ -1,0 +1,47 @@
+format_version = 1
+
+[tables.p]
+primary_key = ["a", "b"]
+
+[tables.p.fields.a]
+type = "integer"
+
+[tables.p.fields.b]
+type = "integer"
+
+[tables.t]
+primary_key = ["id", "id"]
+
+[tables.t.fields.id]
+type = "integer"
+
+[tables.t.unique.u_empty]
+fields = []
+
+[tables.t.unique.u_missing]
+fields = ["nope"]
+
+[tables.t.unique.u_dup]
+fields = ["id", "id"]
+
+[tables.t.indexes.ix_missing]
+fields = ["nope"]
+
+[tables.t.checks.ck_empty]
+expression = " "
+
+[tables.t.checks.Bad_Check]
+expression = "id > 0"
+
+[tables.t.indexes.ck_empty]
+fields = ["id"]
+
+[tables.t.foreign_keys.fk_arity]
+fields = ["id"]
+references = "p"
+
+[tables.t.foreign_keys.fk_bad_action]
+fields = ["id"]
+references = "p"
+references_fields = ["a"]
+on_delete = "explode"

@@ -1,0 +1,12 @@
+Plan for source `shop` (postgresql): 9 changes
+  add group `public`
+  add group `billing`
+  add enum `order_status` in group `public` [public.order_status]: 3 values
+  add sequence `ticket_seq` in group `public` [public.ticket_seq]
+  add table `public_customer` in group `public` [public.customer]: 4 fields, primary key (id), 1 other constraints
+  add table `order` in group `public` [public.Order]: 6 fields, primary key (id), 2 other constraints, 1 foreign keys
+  add table `invoice` in group `billing` [billing.invoice]: 3 fields, primary key (id), 1 foreign keys
+  add table `billing_customer` in group `billing` [billing.customer]: 2 fields, primary key (id)
+  add view `open_orders` in group `public` [public.open_orders]: reads order, public_customer
+warning[KP1101]: CREATE EXTENSION is not imported (the model cannot express it)
+  --> db/schema.sql:50

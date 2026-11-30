@@ -1,0 +1,2 @@
+error[KP0003]: format_version 3 is newer than the supported version 1; upgrade kpdb
+  --> kpdb.toml:1

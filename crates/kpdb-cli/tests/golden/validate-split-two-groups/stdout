@@ -1,0 +1,2 @@
+error[KP0122]: table `customer` is defined in more than one place; an Object belongs to exactly one Group
+  --> sales/invoicing/group.toml:24 (customer)

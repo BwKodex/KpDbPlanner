@@ -1,0 +1,9 @@
+KP1410 entity `Animal` is the base type of `Dog`; left unmapped and not imported
+KP1410 entity `Dog` derives from `Animal`; left unmapped and not imported
+KP1410 entity `Cat` derives from `Animal`; left unmapped and not imported
+KP1411 property `Keeper.Home` is an owned or complex type; not imported
+KP1414 property `Keeper.Nicknames` has type `List<string>`, which the model cannot express; not imported
+KP1412 entity `Pen` shares table `Pens` with `PenDetail` (table splitting); left unmapped and not imported
+KP1412 entity `PenDetail` shares table `Pens` with `Pen` (table splitting); left unmapped and not imported
+KP1413 many-to-many between `Keeper` and `Course` (implicit join table) is not imported
+KP1413 foreign key from `Course` to `Animal` is not imported: `Animal` is unmapped

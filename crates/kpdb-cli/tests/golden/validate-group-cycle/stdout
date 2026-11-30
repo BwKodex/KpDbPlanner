@@ -1,0 +1,2 @@
+error[KP0123]: group `a` is nested inside itself; Groups form a strict tree
+  --> kpdb.toml:8 (a)

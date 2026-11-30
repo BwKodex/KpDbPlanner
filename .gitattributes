@@ -1,0 +1,6 @@
+# Text files are LF in the working tree on every OS. Golden files, fixtures and
+# the tests' expected strings are LF; Windows' default CRLF checkout made them
+# differ (and a Project's files should not change line endings by checkout).
+* text=auto eol=lf
+crates/kpdb-cli/tests/golden/** text eol=lf
+crates/kpdb-arrange/tests/golden/** text eol=lf
