@@ -61,8 +61,9 @@ fn nested_groups_inherit_their_parent_colour_lightened_per_depth() {
     // each level mixes 20% toward white
     assert_eq!(hex(&l, "mid").as_deref(), Some("#404d59"));
     assert_eq!(hex(&l, "leaf").as_deref(), Some("#66717a"));
-    // Objects take their Group's colour as it is
-    assert_eq!(hex(&l, "in_leaf").as_deref(), Some("#66717a"));
+    // an Object with no colour of its own takes the complement (the hue
+    // turned half way round) of its Group's colour
+    assert_eq!(hex(&l, "in_leaf").as_deref(), Some("#7a6f66"));
     // nothing to inherit from
     assert_eq!(hex(&l, "other"), None);
     assert_eq!(hex(&l, "plain"), None);
@@ -194,4 +195,37 @@ color = "hsl(0, 0%, 0%)"
     // another Layout is unaffected
     let plain = s.resolve_layout(None);
     assert_eq!(hex(&plain, "top").as_deref(), Some("#102030"));
+}
+
+#[test]
+fn an_objects_own_layout_colour_is_used_as_it_is() {
+    let layout = "format_version = 1\n\n[entries.in_leaf]\ncolor = \"#336699\"\n";
+    let dir = project(&[("kpdb.toml", NESTED), ("layouts/alt.toml", layout)]);
+    let l = Session::open(&dir).unwrap().resolve_layout(Some("alt"));
+    assert_eq!(hex(&l, "in_leaf").as_deref(), Some("#336699"));
+}
+
+#[test]
+fn the_complement_turns_the_hue_half_way_round_and_keeps_lightness() {
+    use kpdb_core::color::Rgb;
+    assert_eq!(Rgb(0xf5, 0x86, 0x0a).complement().to_hex(), "#0a79f5");
+    assert_eq!(Rgb(0xfd, 0xe0, 0x47).complement().to_hex(), "#4764fd");
+    // greys have no hue to turn
+    assert_eq!(Rgb(0x80, 0x80, 0x80).complement(), Rgb(0x80, 0x80, 0x80));
+}
+
+#[test]
+fn the_label_stays_the_themes_unless_it_would_be_hard_to_read() {
+    use kpdb_core::color::{contrast, label_for, Rgb, Theme, MIN_CONTRAST};
+    // a pale fill: the light theme's dark label is fine
+    assert_eq!(label_for(Theme::Light, Rgb(0xff, 0xf0, 0xd0)), Theme::Light.label());
+    // a dark fill in the light theme: switch to the light label
+    let dark = Rgb(0x10, 0x20, 0x40);
+    assert_eq!(label_for(Theme::Light, dark), Theme::Dark.label());
+    // a pale fill in the dark theme: switch to the dark label
+    let pale = Rgb(0xfd, 0xe0, 0x47);
+    assert_eq!(label_for(Theme::Dark, pale), Theme::Light.label());
+    for (t, f) in [(Theme::Light, dark), (Theme::Dark, pale)] {
+        assert!(contrast(f, label_for(t, f)) >= MIN_CONTRAST);
+    }
 }

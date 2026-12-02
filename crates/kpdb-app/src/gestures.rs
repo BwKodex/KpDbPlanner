@@ -149,19 +149,21 @@ impl AppCore {
         })?
     }
 
-    /// Create a Group in `parent` at `x`, `y` (relative to the parent).
+    /// Create a Group in `parent` at `x`, `y` (relative to the parent). With no
+    /// `id`, a free one is picked.
     pub fn add_group_at(
         &self,
-        id: &str,
+        id: Option<&str>,
         parent: Option<&str>,
         x: i64,
         y: i64,
     ) -> Result<ChangeEvent, CommandError> {
         self.with(|s| {
             let layout = Self::edit_layout(s);
+            let id = id.map(String::from).unwrap_or_else(|| Self::free_group_id(s));
             let cmd = AddPlaced::new(
                 Box::new(AddGroup {
-                    id: id.into(),
+                    id,
                     parent: parent.map(String::from),
                     display_name: None,
                     comment: None,

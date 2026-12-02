@@ -28,7 +28,8 @@
               "group_count": 4,
               "object_count": 6,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "g00_s0",
@@ -48,7 +49,8 @@
               "group_count": 0,
               "object_count": 2,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0000",
@@ -68,7 +70,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0001",
@@ -88,7 +91,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "g00_s1",
@@ -108,7 +112,8 @@
               "group_count": 0,
               "object_count": 1,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0002",
@@ -128,7 +133,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "g00_s2",
@@ -148,7 +154,8 @@
               "group_count": 0,
               "object_count": 2,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0003",
@@ -168,7 +175,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0004",
@@ -188,7 +196,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "g00_s3",
@@ -208,7 +217,8 @@
               "group_count": 0,
               "object_count": 1,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0005",
@@ -228,7 +238,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "g01",
@@ -248,7 +259,8 @@
               "group_count": 4,
               "object_count": 6,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "g01_s0",
@@ -268,7 +280,8 @@
               "group_count": 0,
               "object_count": 2,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0006",
@@ -288,7 +301,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0007",
@@ -308,7 +322,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "g01_s1",
@@ -328,7 +343,8 @@
               "group_count": 0,
               "object_count": 1,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0008",
@@ -348,7 +364,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "g01_s2",
@@ -368,7 +385,8 @@
               "group_count": 0,
               "object_count": 2,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0009",
@@ -388,7 +406,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0010",
@@ -408,7 +427,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "g01_s3",
@@ -428,7 +448,8 @@
               "group_count": 0,
               "object_count": 1,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0011",
@@ -448,7 +469,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "v000",
@@ -468,7 +490,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "trg000",
@@ -488,7 +511,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "seq_0",
@@ -508,7 +532,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "status_0",
@@ -528,7 +553,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             }
           ],
           "label_color": "#1f2328",
@@ -538,79 +564,92 @@
               "from": "t0001",
               "to": "t0000",
               "kind": "fk",
-              "name": "fk_parent"
+              "name": "fk_parent",
+              "cardinality": "many"
             },
             {
               "from": "t0002",
               "to": "t0001",
               "kind": "fk",
-              "name": "fk_parent"
+              "name": "fk_parent",
+              "cardinality": "many"
             },
             {
               "from": "t0003",
               "to": "t0001",
               "kind": "fk",
-              "name": "fk_parent"
+              "name": "fk_parent",
+              "cardinality": "many"
             },
             {
               "from": "t0004",
               "to": "t0003",
               "kind": "fk",
-              "name": "fk_parent"
+              "name": "fk_parent",
+              "cardinality": "many"
             },
             {
               "from": "t0005",
               "to": "t0002",
               "kind": "fk",
-              "name": "fk_parent"
+              "name": "fk_parent",
+              "cardinality": "many"
             },
             {
               "from": "t0006",
               "to": "t0001",
               "kind": "fk",
-              "name": "fk_parent"
+              "name": "fk_parent",
+              "cardinality": "many"
             },
             {
               "from": "t0007",
               "to": "t0001",
               "kind": "fk",
-              "name": "fk_parent"
+              "name": "fk_parent",
+              "cardinality": "many"
             },
             {
               "from": "t0008",
               "to": "t0005",
               "kind": "fk",
-              "name": "fk_parent"
+              "name": "fk_parent",
+              "cardinality": "many"
             },
             {
               "from": "t0009",
               "to": "t0003",
               "kind": "fk",
-              "name": "fk_parent"
+              "name": "fk_parent",
+              "cardinality": "many"
             },
             {
               "from": "t0011",
               "to": "t0003",
               "kind": "fk",
-              "name": "fk_parent"
+              "name": "fk_parent",
+              "cardinality": "many"
             },
             {
               "from": "v000",
               "to": "t0000",
               "kind": "view",
-              "name": ""
+              "name": "",
+              "cardinality": ""
             },
             {
               "from": "v000",
               "to": "t0001",
               "kind": "view",
-              "name": ""
+              "name": "",
+              "cardinality": ""
             },
             {
               "from": "trg000",
               "to": "t0000",
               "kind": "trigger",
-              "name": ""
+              "name": "",
+              "cardinality": ""
             }
           ]
         }
@@ -636,7 +675,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s0",
@@ -656,7 +696,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0000",
@@ -676,7 +717,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0001",
@@ -696,7 +738,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s1",
@@ -716,7 +759,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0002",
@@ -736,7 +780,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s2",
@@ -756,7 +801,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0003",
@@ -776,7 +822,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0004",
@@ -796,7 +843,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s3",
@@ -816,7 +864,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0005",
@@ -836,7 +885,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01",
@@ -856,7 +906,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s0",
@@ -876,7 +927,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0006",
@@ -896,7 +948,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0007",
@@ -916,7 +969,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s1",
@@ -936,7 +990,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0008",
@@ -956,7 +1011,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s2",
@@ -976,7 +1032,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0009",
@@ -996,7 +1053,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0010",
@@ -1016,7 +1074,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s3",
@@ -1036,7 +1095,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0011",
@@ -1056,7 +1116,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "v000",
@@ -1076,7 +1137,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "trg000",
@@ -1096,7 +1158,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "seq_0",
@@ -1116,7 +1179,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "status_0",
@@ -1136,7 +1200,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           }
         ],
         "label_color": "#1f2328",
@@ -1146,79 +1211,92 @@
             "from": "t0001",
             "to": "t0000",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0002",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0003",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0004",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0005",
             "to": "t0002",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0006",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0007",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0008",
             "to": "t0005",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0009",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0011",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "v000",
             "to": "t0000",
             "kind": "view",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           },
           {
             "from": "v000",
             "to": "t0001",
             "kind": "view",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           },
           {
             "from": "trg000",
             "to": "t0000",
             "kind": "trigger",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           }
         ]
       }
@@ -1246,7 +1324,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s0",
@@ -1266,7 +1345,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0000",
@@ -1286,7 +1366,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0001",
@@ -1306,7 +1387,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s1",
@@ -1326,7 +1408,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0002",
@@ -1346,7 +1429,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s2",
@@ -1366,7 +1450,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0003",
@@ -1386,7 +1471,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0004",
@@ -1406,7 +1492,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s3",
@@ -1426,7 +1513,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0005",
@@ -1446,7 +1534,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01",
@@ -1466,7 +1555,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s0",
@@ -1486,7 +1576,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0006",
@@ -1506,7 +1597,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0007",
@@ -1526,7 +1618,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s1",
@@ -1546,7 +1639,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0008",
@@ -1566,7 +1660,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s2",
@@ -1586,7 +1681,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0009",
@@ -1606,7 +1702,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0010",
@@ -1626,7 +1723,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s3",
@@ -1646,7 +1744,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0011",
@@ -1666,7 +1765,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "v000",
@@ -1686,7 +1786,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "trg000",
@@ -1706,7 +1807,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "seq_0",
@@ -1726,7 +1828,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "status_0",
@@ -1746,7 +1849,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           }
         ],
         "label_color": "#1f2328",
@@ -1756,79 +1860,92 @@
             "from": "t0001",
             "to": "t0000",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0002",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0003",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0004",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0005",
             "to": "t0002",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0006",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0007",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0008",
             "to": "t0005",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0009",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0011",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "v000",
             "to": "t0000",
             "kind": "view",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           },
           {
             "from": "v000",
             "to": "t0001",
             "kind": "view",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           },
           {
             "from": "trg000",
             "to": "t0000",
             "kind": "trigger",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           }
         ]
       },
@@ -1856,7 +1973,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s0",
@@ -1876,7 +1994,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0000",
@@ -1896,87 +2015,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
-          },
-          {
-            "id": "v000",
-            "kind": "view",
-            "parent": null,
-            "label": "v000",
-            "x": 112.0,
-            "y": 2448.0,
-            "w": 192.0,
-            "h": 40.0,
-            "anchor_x": 112.0,
-            "anchor_y": 2448.0,
-            "rel_x": 112.0,
-            "rel_y": 2448.0,
-            "collapsed": false,
-            "table_count": null,
-            "group_count": null,
-            "object_count": null,
-            "preview": [],
-            "fill": null
-          },
-          {
-            "id": "trg000",
-            "kind": "trigger",
-            "parent": null,
-            "label": "trg000",
-            "x": 336.0,
-            "y": 2448.0,
-            "w": 192.0,
-            "h": 40.0,
-            "anchor_x": 336.0,
-            "anchor_y": 2448.0,
-            "rel_x": 336.0,
-            "rel_y": 2448.0,
-            "collapsed": false,
-            "table_count": null,
-            "group_count": null,
-            "object_count": null,
-            "preview": [],
-            "fill": null
-          },
-          {
-            "id": "seq_0",
-            "kind": "sequence",
-            "parent": null,
-            "label": "seq_0",
-            "x": 112.0,
-            "y": 2520.0,
-            "w": 192.0,
-            "h": 40.0,
-            "anchor_x": 112.0,
-            "anchor_y": 2520.0,
-            "rel_x": 112.0,
-            "rel_y": 2520.0,
-            "collapsed": false,
-            "table_count": null,
-            "group_count": null,
-            "object_count": null,
-            "preview": [],
-            "fill": null
-          },
-          {
-            "id": "status_0",
-            "kind": "enum",
-            "parent": null,
-            "label": "status_0",
-            "x": 336.0,
-            "y": 2520.0,
-            "w": 192.0,
-            "h": 40.0,
-            "anchor_x": 336.0,
-            "anchor_y": 2520.0,
-            "rel_x": 336.0,
-            "rel_y": 2520.0,
-            "collapsed": false,
-            "table_count": null,
-            "group_count": null,
-            "object_count": null,
-            "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           }
         ]
       },
@@ -2001,7 +2041,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s0",
@@ -2021,7 +2062,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0000",
@@ -2041,7 +2083,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0001",
@@ -2061,7 +2104,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s1",
@@ -2081,7 +2125,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0002",
@@ -2101,7 +2146,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s2",
@@ -2121,7 +2167,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0003",
@@ -2141,7 +2188,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0004",
@@ -2161,7 +2209,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s3",
@@ -2181,7 +2230,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0005",
@@ -2201,7 +2251,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01",
@@ -2221,7 +2272,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s0",
@@ -2241,7 +2293,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0006",
@@ -2261,7 +2314,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0007",
@@ -2281,7 +2335,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s1",
@@ -2301,7 +2356,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0008",
@@ -2321,7 +2377,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s2",
@@ -2341,7 +2398,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0009",
@@ -2361,7 +2419,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0010",
@@ -2381,7 +2440,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s3",
@@ -2401,7 +2461,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0011",
@@ -2421,87 +2482,92 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "v000",
             "kind": "view",
             "parent": null,
             "label": "v000",
-            "x": 112.0,
+            "x": -48.0,
             "y": 2448.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 112.0,
+            "anchor_x": -48.0,
             "anchor_y": 2448.0,
-            "rel_x": 112.0,
+            "rel_x": -48.0,
             "rel_y": 2448.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "trg000",
             "kind": "trigger",
             "parent": null,
             "label": "trg000",
-            "x": 336.0,
+            "x": 176.0,
             "y": 2448.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 336.0,
+            "anchor_x": 176.0,
             "anchor_y": 2448.0,
-            "rel_x": 336.0,
+            "rel_x": 176.0,
             "rel_y": 2448.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "seq_0",
             "kind": "sequence",
             "parent": null,
             "label": "seq_0",
-            "x": 112.0,
+            "x": -48.0,
             "y": 2520.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 112.0,
+            "anchor_x": -48.0,
             "anchor_y": 2520.0,
-            "rel_x": 112.0,
+            "rel_x": -48.0,
             "rel_y": 2520.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "status_0",
             "kind": "enum",
             "parent": null,
             "label": "status_0",
-            "x": 336.0,
+            "x": 176.0,
             "y": 2520.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 336.0,
+            "anchor_x": 176.0,
             "anchor_y": 2520.0,
-            "rel_x": 336.0,
+            "rel_x": 176.0,
             "rel_y": 2520.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           }
         ],
         "label_color": "#1f2328",
@@ -2511,79 +2577,92 @@
             "from": "t0001",
             "to": "t0000",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0002",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0003",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0004",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0005",
             "to": "t0002",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0006",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0007",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0008",
             "to": "t0005",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0009",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0011",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "v000",
             "to": "t0000",
             "kind": "view",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           },
           {
             "from": "v000",
             "to": "t0001",
             "kind": "view",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           },
           {
             "from": "trg000",
             "to": "t0000",
             "kind": "trigger",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           }
         ]
       }
@@ -2611,7 +2690,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s0",
@@ -2631,7 +2711,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0000",
@@ -2651,7 +2732,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0001",
@@ -2671,7 +2753,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s1",
@@ -2691,7 +2774,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0002",
@@ -2711,7 +2795,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s2",
@@ -2731,7 +2816,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0003",
@@ -2751,7 +2837,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0004",
@@ -2771,7 +2858,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s3",
@@ -2791,7 +2879,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0005",
@@ -2811,7 +2900,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01",
@@ -2831,7 +2921,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s0",
@@ -2851,7 +2942,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0006",
@@ -2871,7 +2963,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0007",
@@ -2891,7 +2984,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s1",
@@ -2911,7 +3005,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0008",
@@ -2931,7 +3026,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s2",
@@ -2951,7 +3047,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0009",
@@ -2971,7 +3068,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0010",
@@ -2991,7 +3089,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s3",
@@ -3011,7 +3110,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0011",
@@ -3031,87 +3131,92 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "v000",
             "kind": "view",
             "parent": null,
             "label": "v000",
-            "x": 112.0,
+            "x": -48.0,
             "y": 2448.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 112.0,
+            "anchor_x": -48.0,
             "anchor_y": 2448.0,
-            "rel_x": 112.0,
+            "rel_x": -48.0,
             "rel_y": 2448.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "trg000",
             "kind": "trigger",
             "parent": null,
             "label": "trg000",
-            "x": 336.0,
+            "x": 176.0,
             "y": 2448.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 336.0,
+            "anchor_x": 176.0,
             "anchor_y": 2448.0,
-            "rel_x": 336.0,
+            "rel_x": 176.0,
             "rel_y": 2448.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "seq_0",
             "kind": "sequence",
             "parent": null,
             "label": "seq_0",
-            "x": 112.0,
+            "x": -48.0,
             "y": 2520.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 112.0,
+            "anchor_x": -48.0,
             "anchor_y": 2520.0,
-            "rel_x": 112.0,
+            "rel_x": -48.0,
             "rel_y": 2520.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "status_0",
             "kind": "enum",
             "parent": null,
             "label": "status_0",
-            "x": 336.0,
+            "x": 176.0,
             "y": 2520.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 336.0,
+            "anchor_x": 176.0,
             "anchor_y": 2520.0,
-            "rel_x": 336.0,
+            "rel_x": 176.0,
             "rel_y": 2520.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           }
         ],
         "label_color": "#1f2328",
@@ -3121,79 +3226,92 @@
             "from": "t0001",
             "to": "t0000",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0002",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0003",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0004",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0005",
             "to": "t0002",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0006",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0007",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0008",
             "to": "t0005",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0009",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0011",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "v000",
             "to": "t0000",
             "kind": "view",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           },
           {
             "from": "v000",
             "to": "t0001",
             "kind": "view",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           },
           {
             "from": "trg000",
             "to": "t0000",
             "kind": "trigger",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           }
         ]
       },
@@ -3221,7 +3339,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s0",
@@ -3241,7 +3360,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0000",
@@ -3261,7 +3381,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0001",
@@ -3281,7 +3402,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s1",
@@ -3301,7 +3423,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0002",
@@ -3321,7 +3444,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s2",
@@ -3341,7 +3465,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0003",
@@ -3361,7 +3486,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0004",
@@ -3381,7 +3507,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s3",
@@ -3401,7 +3528,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0005",
@@ -3421,87 +3549,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
-          },
-          {
-            "id": "v000",
-            "kind": "view",
-            "parent": null,
-            "label": "v000",
-            "x": 512.0,
-            "y": 2448.0,
-            "w": 192.0,
-            "h": 40.0,
-            "anchor_x": 512.0,
-            "anchor_y": 2448.0,
-            "rel_x": 512.0,
-            "rel_y": 2448.0,
-            "collapsed": false,
-            "table_count": null,
-            "group_count": null,
-            "object_count": null,
-            "preview": [],
-            "fill": null
-          },
-          {
-            "id": "trg000",
-            "kind": "trigger",
-            "parent": null,
-            "label": "trg000",
-            "x": 736.0,
-            "y": 2448.0,
-            "w": 192.0,
-            "h": 40.0,
-            "anchor_x": 736.0,
-            "anchor_y": 2448.0,
-            "rel_x": 736.0,
-            "rel_y": 2448.0,
-            "collapsed": false,
-            "table_count": null,
-            "group_count": null,
-            "object_count": null,
-            "preview": [],
-            "fill": null
-          },
-          {
-            "id": "seq_0",
-            "kind": "sequence",
-            "parent": null,
-            "label": "seq_0",
-            "x": 512.0,
-            "y": 2520.0,
-            "w": 192.0,
-            "h": 40.0,
-            "anchor_x": 512.0,
-            "anchor_y": 2520.0,
-            "rel_x": 512.0,
-            "rel_y": 2520.0,
-            "collapsed": false,
-            "table_count": null,
-            "group_count": null,
-            "object_count": null,
-            "preview": [],
-            "fill": null
-          },
-          {
-            "id": "status_0",
-            "kind": "enum",
-            "parent": null,
-            "label": "status_0",
-            "x": 736.0,
-            "y": 2520.0,
-            "w": 192.0,
-            "h": 40.0,
-            "anchor_x": 736.0,
-            "anchor_y": 2520.0,
-            "rel_x": 736.0,
-            "rel_y": 2520.0,
-            "collapsed": false,
-            "table_count": null,
-            "group_count": null,
-            "object_count": null,
-            "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           }
         ]
       },
@@ -3526,7 +3575,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s0",
@@ -3546,7 +3596,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0000",
@@ -3566,7 +3617,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0001",
@@ -3586,7 +3638,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s1",
@@ -3606,7 +3659,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0002",
@@ -3626,7 +3680,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s2",
@@ -3646,7 +3701,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0003",
@@ -3666,7 +3722,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0004",
@@ -3686,7 +3743,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s3",
@@ -3706,7 +3764,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0005",
@@ -3726,7 +3785,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01",
@@ -3746,7 +3806,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s0",
@@ -3766,7 +3827,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0006",
@@ -3786,7 +3848,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0007",
@@ -3806,7 +3869,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s1",
@@ -3826,7 +3890,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0008",
@@ -3846,7 +3911,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s2",
@@ -3866,7 +3932,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0009",
@@ -3886,7 +3953,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0010",
@@ -3906,7 +3974,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s3",
@@ -3926,7 +3995,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0011",
@@ -3946,87 +4016,92 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "v000",
             "kind": "view",
             "parent": null,
             "label": "v000",
-            "x": 512.0,
+            "x": -48.0,
             "y": 2448.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 512.0,
+            "anchor_x": -48.0,
             "anchor_y": 2448.0,
-            "rel_x": 512.0,
+            "rel_x": -48.0,
             "rel_y": 2448.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "trg000",
             "kind": "trigger",
             "parent": null,
             "label": "trg000",
-            "x": 736.0,
+            "x": 176.0,
             "y": 2448.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 736.0,
+            "anchor_x": 176.0,
             "anchor_y": 2448.0,
-            "rel_x": 736.0,
+            "rel_x": 176.0,
             "rel_y": 2448.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "seq_0",
             "kind": "sequence",
             "parent": null,
             "label": "seq_0",
-            "x": 512.0,
+            "x": -48.0,
             "y": 2520.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 512.0,
+            "anchor_x": -48.0,
             "anchor_y": 2520.0,
-            "rel_x": 512.0,
+            "rel_x": -48.0,
             "rel_y": 2520.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "status_0",
             "kind": "enum",
             "parent": null,
             "label": "status_0",
-            "x": 736.0,
+            "x": 176.0,
             "y": 2520.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 736.0,
+            "anchor_x": 176.0,
             "anchor_y": 2520.0,
-            "rel_x": 736.0,
+            "rel_x": 176.0,
             "rel_y": 2520.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           }
         ],
         "label_color": "#1f2328",
@@ -4036,79 +4111,92 @@
             "from": "t0001",
             "to": "t0000",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0002",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0003",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0004",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0005",
             "to": "t0002",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0006",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0007",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0008",
             "to": "t0005",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0009",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0011",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "v000",
             "to": "t0000",
             "kind": "view",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           },
           {
             "from": "v000",
             "to": "t0001",
             "kind": "view",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           },
           {
             "from": "trg000",
             "to": "t0000",
             "kind": "trigger",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           }
         ]
       }
@@ -4136,7 +4224,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s0",
@@ -4156,7 +4245,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0000",
@@ -4176,7 +4266,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0001",
@@ -4196,7 +4287,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s1",
@@ -4216,7 +4308,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0002",
@@ -4236,7 +4329,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s2",
@@ -4256,7 +4350,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0003",
@@ -4276,7 +4371,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0004",
@@ -4296,7 +4392,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s3",
@@ -4316,7 +4413,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0005",
@@ -4336,7 +4434,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01",
@@ -4356,7 +4455,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s0",
@@ -4376,7 +4476,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0006",
@@ -4396,7 +4497,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0007",
@@ -4416,7 +4518,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s1",
@@ -4436,7 +4539,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0008",
@@ -4456,7 +4560,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s2",
@@ -4476,7 +4581,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0009",
@@ -4496,7 +4602,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0010",
@@ -4516,7 +4623,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s3",
@@ -4536,7 +4644,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0011",
@@ -4556,87 +4665,92 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "v000",
             "kind": "view",
             "parent": null,
             "label": "v000",
-            "x": 512.0,
+            "x": -48.0,
             "y": 2448.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 512.0,
+            "anchor_x": -48.0,
             "anchor_y": 2448.0,
-            "rel_x": 512.0,
+            "rel_x": -48.0,
             "rel_y": 2448.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "trg000",
             "kind": "trigger",
             "parent": null,
             "label": "trg000",
-            "x": 736.0,
+            "x": 176.0,
             "y": 2448.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 736.0,
+            "anchor_x": 176.0,
             "anchor_y": 2448.0,
-            "rel_x": 736.0,
+            "rel_x": 176.0,
             "rel_y": 2448.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "seq_0",
             "kind": "sequence",
             "parent": null,
             "label": "seq_0",
-            "x": 512.0,
+            "x": -48.0,
             "y": 2520.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 512.0,
+            "anchor_x": -48.0,
             "anchor_y": 2520.0,
-            "rel_x": 512.0,
+            "rel_x": -48.0,
             "rel_y": 2520.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "status_0",
             "kind": "enum",
             "parent": null,
             "label": "status_0",
-            "x": 736.0,
+            "x": 176.0,
             "y": 2520.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 736.0,
+            "anchor_x": 176.0,
             "anchor_y": 2520.0,
-            "rel_x": 736.0,
+            "rel_x": 176.0,
             "rel_y": 2520.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           }
         ],
         "label_color": "#1f2328",
@@ -4646,79 +4760,92 @@
             "from": "t0001",
             "to": "t0000",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0002",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0003",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0004",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0005",
             "to": "t0002",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0006",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0007",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0008",
             "to": "t0005",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0009",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0011",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "v000",
             "to": "t0000",
             "kind": "view",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           },
           {
             "from": "v000",
             "to": "t0001",
             "kind": "view",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           },
           {
             "from": "trg000",
             "to": "t0000",
             "kind": "trigger",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           }
         ]
       },
@@ -4750,7 +4877,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s0",
@@ -4770,7 +4898,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0000",
@@ -4790,7 +4919,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0001",
@@ -4810,7 +4940,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s1",
@@ -4830,7 +4961,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0002",
@@ -4850,7 +4982,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s2",
@@ -4870,7 +5003,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0003",
@@ -4890,7 +5024,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0004",
@@ -4910,7 +5045,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s3",
@@ -4930,7 +5066,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0005",
@@ -4950,7 +5087,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01",
@@ -4970,7 +5108,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s0",
@@ -4990,7 +5129,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0006",
@@ -5010,7 +5150,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0007",
@@ -5030,7 +5171,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s1",
@@ -5050,7 +5192,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0008",
@@ -5070,7 +5213,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s2",
@@ -5090,7 +5234,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0009",
@@ -5110,7 +5255,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0010",
@@ -5130,7 +5276,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s3",
@@ -5150,7 +5297,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0011",
@@ -5170,87 +5318,92 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "v000",
             "kind": "view",
             "parent": null,
             "label": "v000",
-            "x": 512.0,
+            "x": -48.0,
             "y": 2448.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 512.0,
+            "anchor_x": -48.0,
             "anchor_y": 2448.0,
-            "rel_x": 512.0,
+            "rel_x": -48.0,
             "rel_y": 2448.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "trg000",
             "kind": "trigger",
             "parent": null,
             "label": "trg000",
-            "x": 736.0,
+            "x": 176.0,
             "y": 2448.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 736.0,
+            "anchor_x": 176.0,
             "anchor_y": 2448.0,
-            "rel_x": 736.0,
+            "rel_x": 176.0,
             "rel_y": 2448.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "seq_0",
             "kind": "sequence",
             "parent": null,
             "label": "seq_0",
-            "x": 512.0,
+            "x": -48.0,
             "y": 2520.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 512.0,
+            "anchor_x": -48.0,
             "anchor_y": 2520.0,
-            "rel_x": 512.0,
+            "rel_x": -48.0,
             "rel_y": 2520.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "status_0",
             "kind": "enum",
             "parent": null,
             "label": "status_0",
-            "x": 736.0,
+            "x": 176.0,
             "y": 2520.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 736.0,
+            "anchor_x": 176.0,
             "anchor_y": 2520.0,
-            "rel_x": 736.0,
+            "rel_x": 176.0,
             "rel_y": 2520.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           }
         ],
         "label_color": "#1f2328",
@@ -5260,79 +5413,92 @@
             "from": "t0001",
             "to": "t0000",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0002",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0003",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0004",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0005",
             "to": "t0002",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0006",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0007",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0008",
             "to": "t0005",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0009",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0011",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "v000",
             "to": "t0000",
             "kind": "view",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           },
           {
             "from": "v000",
             "to": "t0001",
             "kind": "view",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           },
           {
             "from": "trg000",
             "to": "t0000",
             "kind": "trigger",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           }
         ]
       }
@@ -5360,7 +5526,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s0",
@@ -5380,7 +5547,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0000",
@@ -5400,7 +5568,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0001",
@@ -5420,7 +5589,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s1",
@@ -5440,7 +5610,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0002",
@@ -5460,7 +5631,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s2",
@@ -5480,7 +5652,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0003",
@@ -5500,7 +5673,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0004",
@@ -5520,7 +5694,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g00_s3",
@@ -5540,7 +5715,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0005",
@@ -5560,7 +5736,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01",
@@ -5580,7 +5757,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s0",
@@ -5600,7 +5778,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0006",
@@ -5620,7 +5799,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0007",
@@ -5640,7 +5820,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s1",
@@ -5660,7 +5841,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0008",
@@ -5680,7 +5862,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s2",
@@ -5700,7 +5883,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0009",
@@ -5720,7 +5904,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0010",
@@ -5740,7 +5925,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s3",
@@ -5760,7 +5946,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0011",
@@ -5780,87 +5967,92 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "v000",
             "kind": "view",
             "parent": null,
             "label": "v000",
-            "x": 512.0,
+            "x": -48.0,
             "y": 2448.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 512.0,
+            "anchor_x": -48.0,
             "anchor_y": 2448.0,
-            "rel_x": 512.0,
+            "rel_x": -48.0,
             "rel_y": 2448.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "trg000",
             "kind": "trigger",
             "parent": null,
             "label": "trg000",
-            "x": 736.0,
+            "x": 176.0,
             "y": 2448.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 736.0,
+            "anchor_x": 176.0,
             "anchor_y": 2448.0,
-            "rel_x": 736.0,
+            "rel_x": 176.0,
             "rel_y": 2448.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "seq_0",
             "kind": "sequence",
             "parent": null,
             "label": "seq_0",
-            "x": 512.0,
+            "x": -48.0,
             "y": 2520.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 512.0,
+            "anchor_x": -48.0,
             "anchor_y": 2520.0,
-            "rel_x": 512.0,
+            "rel_x": -48.0,
             "rel_y": 2520.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "status_0",
             "kind": "enum",
             "parent": null,
             "label": "status_0",
-            "x": 736.0,
+            "x": 176.0,
             "y": 2520.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 736.0,
+            "anchor_x": 176.0,
             "anchor_y": 2520.0,
-            "rel_x": 736.0,
+            "rel_x": 176.0,
             "rel_y": 2520.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           }
         ],
         "label_color": "#1f2328",
@@ -5870,79 +6062,92 @@
             "from": "t0001",
             "to": "t0000",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0002",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0003",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0004",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0005",
             "to": "t0002",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0006",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0007",
             "to": "t0001",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0008",
             "to": "t0005",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0009",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "t0011",
             "to": "t0003",
             "kind": "fk",
-            "name": "fk_parent"
+            "name": "fk_parent",
+            "cardinality": "many"
           },
           {
             "from": "v000",
             "to": "t0000",
             "kind": "view",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           },
           {
             "from": "v000",
             "to": "t0001",
             "kind": "view",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           },
           {
             "from": "trg000",
             "to": "t0000",
             "kind": "trigger",
-            "name": ""
+            "name": "",
+            "cardinality": ""
           }
         ]
       },
@@ -5976,7 +6181,8 @@
                 "Sub 0.2",
                 "Sub 0.3"
               ],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "g01",
@@ -5996,7 +6202,8 @@
               "group_count": 4,
               "object_count": 6,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "g01_s0",
@@ -6016,7 +6223,8 @@
               "group_count": 0,
               "object_count": 2,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0006",
@@ -6036,7 +6244,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0007",
@@ -6056,7 +6265,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "g01_s1",
@@ -6076,7 +6286,8 @@
               "group_count": 0,
               "object_count": 1,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0008",
@@ -6096,7 +6307,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "g01_s2",
@@ -6116,7 +6328,8 @@
               "group_count": 0,
               "object_count": 2,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0009",
@@ -6136,7 +6349,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0010",
@@ -6156,7 +6370,8 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "g01_s3",
@@ -6176,7 +6391,8 @@
               "group_count": 0,
               "object_count": 1,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "t0011",
@@ -6196,92 +6412,162 @@
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "v000",
               "kind": "view",
               "parent": null,
               "label": "v000",
-              "x": 400.0,
+              "x": -48.0,
               "y": 2448.0,
               "w": 192.0,
               "h": 40.0,
-              "anchor_x": 400.0,
+              "anchor_x": -48.0,
               "anchor_y": 2448.0,
-              "rel_x": 400.0,
+              "rel_x": -48.0,
               "rel_y": 2448.0,
               "collapsed": false,
               "table_count": null,
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "trg000",
               "kind": "trigger",
               "parent": null,
               "label": "trg000",
-              "x": 624.0,
+              "x": 176.0,
               "y": 2448.0,
               "w": 192.0,
               "h": 40.0,
-              "anchor_x": 624.0,
+              "anchor_x": 176.0,
               "anchor_y": 2448.0,
-              "rel_x": 624.0,
+              "rel_x": 176.0,
               "rel_y": 2448.0,
               "collapsed": false,
               "table_count": null,
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "seq_0",
               "kind": "sequence",
               "parent": null,
               "label": "seq_0",
-              "x": 400.0,
+              "x": -48.0,
               "y": 2520.0,
               "w": 192.0,
               "h": 40.0,
-              "anchor_x": 400.0,
+              "anchor_x": -48.0,
               "anchor_y": 2520.0,
-              "rel_x": 400.0,
+              "rel_x": -48.0,
               "rel_y": 2520.0,
               "collapsed": false,
               "table_count": null,
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             },
             {
               "id": "status_0",
               "kind": "enum",
               "parent": null,
               "label": "status_0",
-              "x": 624.0,
+              "x": 176.0,
               "y": 2520.0,
               "w": 192.0,
               "h": 40.0,
-              "anchor_x": 624.0,
+              "anchor_x": 176.0,
               "anchor_y": 2520.0,
-              "rel_x": 624.0,
+              "rel_x": 176.0,
               "rel_y": 2520.0,
               "collapsed": false,
               "table_count": null,
               "group_count": null,
               "object_count": null,
               "preview": [],
-              "fill": null
+              "fill": null,
+              "text_color": null
             }
           ],
           "label_color": "#1f2328",
           "hidden": [],
-          "links": []
+          "links": [
+            {
+              "from": "t0006",
+              "to": "t0001",
+              "kind": "fk",
+              "name": "fk_parent",
+              "cardinality": "many",
+              "to_box": "g00"
+            },
+            {
+              "from": "t0007",
+              "to": "t0001",
+              "kind": "fk",
+              "name": "fk_parent",
+              "cardinality": "many",
+              "to_box": "g00"
+            },
+            {
+              "from": "t0008",
+              "to": "t0005",
+              "kind": "fk",
+              "name": "fk_parent",
+              "cardinality": "many",
+              "to_box": "g00"
+            },
+            {
+              "from": "t0009",
+              "to": "t0003",
+              "kind": "fk",
+              "name": "fk_parent",
+              "cardinality": "many",
+              "to_box": "g00"
+            },
+            {
+              "from": "t0011",
+              "to": "t0003",
+              "kind": "fk",
+              "name": "fk_parent",
+              "cardinality": "many",
+              "to_box": "g00"
+            },
+            {
+              "from": "v000",
+              "to": "t0000",
+              "kind": "view",
+              "name": "",
+              "cardinality": "",
+              "to_box": "g00"
+            },
+            {
+              "from": "v000",
+              "to": "t0001",
+              "kind": "view",
+              "name": "",
+              "cardinality": "",
+              "to_box": "g00"
+            },
+            {
+              "from": "trg000",
+              "to": "t0000",
+              "kind": "trigger",
+              "name": "",
+              "cardinality": "",
+              "to_box": "g00"
+            }
+          ]
         }
       },
       "expected": {
@@ -6310,7 +6596,8 @@
               "Sub 0.2",
               "Sub 0.3"
             ],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01",
@@ -6330,7 +6617,8 @@
             "group_count": 4,
             "object_count": 6,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s0",
@@ -6350,7 +6638,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0006",
@@ -6370,7 +6659,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0007",
@@ -6390,7 +6680,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s1",
@@ -6410,7 +6701,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0008",
@@ -6430,7 +6722,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s2",
@@ -6450,7 +6743,8 @@
             "group_count": 0,
             "object_count": 2,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0009",
@@ -6470,7 +6764,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0010",
@@ -6490,7 +6785,8 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "g01_s3",
@@ -6510,7 +6806,8 @@
             "group_count": 0,
             "object_count": 1,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "t0011",
@@ -6530,92 +6827,162 @@
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "v000",
             "kind": "view",
             "parent": null,
             "label": "v000",
-            "x": 400.0,
+            "x": -48.0,
             "y": 2448.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 400.0,
+            "anchor_x": -48.0,
             "anchor_y": 2448.0,
-            "rel_x": 400.0,
+            "rel_x": -48.0,
             "rel_y": 2448.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "trg000",
             "kind": "trigger",
             "parent": null,
             "label": "trg000",
-            "x": 624.0,
+            "x": 176.0,
             "y": 2448.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 624.0,
+            "anchor_x": 176.0,
             "anchor_y": 2448.0,
-            "rel_x": 624.0,
+            "rel_x": 176.0,
             "rel_y": 2448.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "seq_0",
             "kind": "sequence",
             "parent": null,
             "label": "seq_0",
-            "x": 400.0,
+            "x": -48.0,
             "y": 2520.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 400.0,
+            "anchor_x": -48.0,
             "anchor_y": 2520.0,
-            "rel_x": 400.0,
+            "rel_x": -48.0,
             "rel_y": 2520.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           },
           {
             "id": "status_0",
             "kind": "enum",
             "parent": null,
             "label": "status_0",
-            "x": 624.0,
+            "x": 176.0,
             "y": 2520.0,
             "w": 192.0,
             "h": 40.0,
-            "anchor_x": 624.0,
+            "anchor_x": 176.0,
             "anchor_y": 2520.0,
-            "rel_x": 624.0,
+            "rel_x": 176.0,
             "rel_y": 2520.0,
             "collapsed": false,
             "table_count": null,
             "group_count": null,
             "object_count": null,
             "preview": [],
-            "fill": null
+            "fill": null,
+            "text_color": null
           }
         ],
         "label_color": "#1f2328",
         "hidden": [],
-        "links": []
+        "links": [
+          {
+            "from": "t0006",
+            "to": "t0001",
+            "kind": "fk",
+            "name": "fk_parent",
+            "cardinality": "many",
+            "to_box": "g00"
+          },
+          {
+            "from": "t0007",
+            "to": "t0001",
+            "kind": "fk",
+            "name": "fk_parent",
+            "cardinality": "many",
+            "to_box": "g00"
+          },
+          {
+            "from": "t0008",
+            "to": "t0005",
+            "kind": "fk",
+            "name": "fk_parent",
+            "cardinality": "many",
+            "to_box": "g00"
+          },
+          {
+            "from": "t0009",
+            "to": "t0003",
+            "kind": "fk",
+            "name": "fk_parent",
+            "cardinality": "many",
+            "to_box": "g00"
+          },
+          {
+            "from": "t0011",
+            "to": "t0003",
+            "kind": "fk",
+            "name": "fk_parent",
+            "cardinality": "many",
+            "to_box": "g00"
+          },
+          {
+            "from": "v000",
+            "to": "t0000",
+            "kind": "view",
+            "name": "",
+            "cardinality": "",
+            "to_box": "g00"
+          },
+          {
+            "from": "v000",
+            "to": "t0001",
+            "kind": "view",
+            "name": "",
+            "cardinality": "",
+            "to_box": "g00"
+          },
+          {
+            "from": "trg000",
+            "to": "t0000",
+            "kind": "trigger",
+            "name": "",
+            "cardinality": "",
+            "to_box": "g00"
+          }
+        ]
       }
     }
   ]

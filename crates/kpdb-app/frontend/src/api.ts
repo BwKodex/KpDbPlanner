@@ -51,6 +51,8 @@ export const api: Api & {
   redo(): Promise<ChangeEvent>;
   save(): Promise<ChangeEvent>;
   reload(): Promise<ChangeEvent>;
+  storage(): Promise<string>;
+  setStorage(to: string): Promise<ChangeEvent>;
   edit(request: EditRequest): Promise<ChangeEvent>;
   inspector(id: string): Promise<Inspector>;
   impact(id: string): Promise<Impact>;
@@ -58,7 +60,7 @@ export const api: Api & {
   moveNodes(moves: NodeMove[], drag: boolean): Promise<ChangeEvent>;
   dropIntoGroup(moves: NodeMove[], to: string | null): Promise<ChangeEvent>;
   addTableAt(group: string | null, x: number, y: number): Promise<ChangeEvent>;
-  addGroupAt(id: string, parent: string | null, x: number, y: number): Promise<ChangeEvent>;
+  addGroupAt(id: string | null, parent: string | null, x: number, y: number): Promise<ChangeEvent>;
   setCollapsedMany(ids: string[], collapsed: boolean): Promise<ChangeEvent>;
   impactMany(ids: string[]): Promise<Impact>;
   changedOnDisk(): Promise<string[]>;
@@ -91,6 +93,8 @@ export const api: Api & {
   redo: () => invoke<ChangeEvent>("redo"),
   save: () => invoke<ChangeEvent>("save"),
   reload: () => invoke<ChangeEvent>("reload"),
+  storage: () => invoke<string>("storage"),
+  setStorage: (to) => invoke<ChangeEvent>("set_storage", { to }),
   edit: (request) => invoke<ChangeEvent>("edit", { request }),
   inspector: (id) => invoke<Inspector>("inspector", { id }),
   impact: (id) => invoke<Impact>("impact", { id }),

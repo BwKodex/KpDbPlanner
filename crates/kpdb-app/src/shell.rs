@@ -254,6 +254,16 @@ fn save(app: AppHandle, core: State<AppCore>) -> Reply<ChangeEvent> {
 }
 
 #[tauri::command(async)]
+fn storage(core: State<AppCore>) -> Reply<String> {
+    core.storage()
+}
+
+#[tauri::command(async)]
+fn set_storage(app: AppHandle, core: State<AppCore>, to: String) -> Reply<ChangeEvent> {
+    broadcast(&app, core.set_storage(&to))
+}
+
+#[tauri::command(async)]
 fn reload(app: AppHandle, core: State<AppCore>) -> Reply<ChangeEvent> {
     broadcast(&app, core.reload())
 }
@@ -313,14 +323,14 @@ fn add_table_at(
 fn add_group_at(
     app: AppHandle,
     core: State<AppCore>,
-    id: String,
+    id: Option<String>,
     parent: Option<String>,
     x: f64,
     y: f64,
 ) -> Reply<ChangeEvent> {
     broadcast(
         &app,
-        core.add_group_at(&id, parent.as_deref(), x.round() as i64, y.round() as i64),
+        core.add_group_at(id.as_deref(), parent.as_deref(), x.round() as i64, y.round() as i64),
     )
 }
 
@@ -481,6 +491,8 @@ pub fn run() {
             undo,
             redo,
             save,
+            storage,
+            set_storage,
             reload,
             edit,
             inspector,

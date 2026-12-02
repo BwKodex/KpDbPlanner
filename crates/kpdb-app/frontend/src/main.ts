@@ -9,9 +9,9 @@ import type { CommandError } from "./generated/CommandError";
 import { runPerf } from "./canvas/smokePerf";
 import { CanvasView } from "./canvas/view";
 import { createGestureHooks } from "./canvas/gestures/wire";
-import { knownIds } from "./problems";
-import { initToolbar, setIcon, setTip, themeButton } from "./toolbar";
+import { initToolbar, setIcon, setTip, storageButton, themeButton } from "./toolbar";
 import { Editing } from "./editing";
+import { addRecent, loadRecent, removeRecent } from "./recent";
 import { initPrint } from "./print/dialog";
 import "./external/external.css";
 import { externalApi } from "./external/api";
@@ -84,8 +84,7 @@ const canvas = new CanvasView(wrap, {
   gestures: createGestureHooks({
     api,
     scene: () => controller.state.scene,
-    takenIds: () => knownIds(controller.state.summary),
-    run: (p) => run(p),
+    run: async (p) => void (await run(p)),
     say: (text, isError = false) => say(text, isError),
   }),
 });
@@ -101,7 +100,7 @@ const drill = new DrillView(drillWrap, {
     canvas.setSelected(id);
     void selectNode(id);
   },
-  run: (p) => run(p),
+  run: async (p) => void (await run(p)),
 });
 /** The view button shows the view a click leads to. */
 function showViewToggle(current: "canvas" | "drill") {
@@ -194,13 +193,15 @@ function say(text: string, isError = false) {
 }
 
 /** Await a command; show a refusal's diagnostics instead of throwing. */
-async function run(p: Promise<unknown>) {
+async function run(p: Promise<unknown>): Promise<boolean> {
   try {
     await p;
     say("");
+    return true;
   } catch (e) {
     const err = e as CommandError;
     say(err.diagnostics ? err.diagnostics.map((d) => `${d.code}: ${d.message}`).join("; ") : String(e), true);
+    return false;
   }
 }
 
@@ -229,11 +230,13 @@ async function openPath(path: string) {
   try {
     await Promise.all([controller.open(path), editing.inspect(null)]);
     say("");
+    addRecent(path);
     void external.offerRecovery();
     await run(viewSwitch.load(null, controller.state.scene?.nodes ?? []));
   } catch (e) {
     // a Project that cannot be read into a model: list why instead of a canvas
     const err = e as CommandError;
+    if (!err.diagnostics) removeRecent(path); // the folder is gone or unreadable
     if (err.diagnostics) external.showOpenFailure(err);
     say(err.diagnostics ? err.diagnostics.map((d) => `${d.code}: ${d.message}`).join("; ") : String(e), true);
   }
@@ -242,6 +245,50 @@ $("open").addEventListener("click", async () => {
   const dir = await pickFolder({ directory: true, title: "Open a KpDbPlanner Project folder" });
   if (typeof dir === "string") await openPath(dir);
 });
+// ---- recent Projects: a menu under the toolbar button --------------------
+
+const recentBtn = $("recent");
+const recentMenu = $("recent-menu");
+function closeRecent() {
+  recentMenu.hidden = true;
+  recentBtn.setAttribute("aria-expanded", "false");
+}
+recentBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (!recentMenu.hidden) return closeRecent();
+  recentMenu.replaceChildren();
+  const list = loadRecent();
+  if (list.length === 0) {
+    const none = document.createElement("div");
+    none.className = "recent-empty";
+    none.textContent = "No recent Projects yet";
+    recentMenu.append(none);
+  }
+  for (const p of list) {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "recent-item";
+    item.setAttribute("role", "menuitem");
+    const name = p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+    const strong = document.createElement("strong");
+    strong.textContent = name;
+    const rest = document.createElement("span");
+    rest.textContent = p;
+    item.append(strong, rest);
+    item.addEventListener("click", () => {
+      closeRecent();
+      void openPath(p);
+    });
+    recentMenu.append(item);
+  }
+  recentMenu.hidden = false;
+  recentBtn.setAttribute("aria-expanded", "true");
+});
+document.addEventListener("click", closeRecent);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeRecent();
+});
+
 $("new-project").addEventListener("click", async () => {
   const dir = await pickFolder({
     directory: true,
@@ -259,11 +306,43 @@ $("new-project").addEventListener("click", async () => {
   await openPath(dir);
 });
 $("fit").addEventListener("click", () => canvas.fit());
+
+// Storage: one file, or a file per Group. The click converts the Project on disk.
+let storageNow: string | null = null;
+function showStorage() {
+  const b = storageButton(storageNow);
+  const el = $("storage") as HTMLButtonElement;
+  setIcon(el, b.icon);
+  setTip(el, b.tip);
+  el.disabled = b.disabled;
+}
+async function refreshStorage() {
+  try {
+    storageNow = controller.state.summary ? await api.storage() : null;
+  } catch {
+    storageNow = null;
+  }
+  showStorage();
+}
+$("storage").addEventListener("click", async () => {
+  if (!storageNow) return;
+  const to = storageNow === "split" ? "single" : "split";
+  const ok = await run(api.setStorage(to));
+  if (ok) say(`The Project is now stored as ${to === "split" ? "a file per Group" : "one file"}.`);
+  await refreshStorage();
+});
+let storageFor: string | null | undefined;
 controller.subscribe(() => {
+  const path = controller.state.summary?.path ?? null;
+  if (path !== storageFor) {
+    storageFor = path;
+    void refreshStorage();
+  }
   drawScene();
   drawStatus();
   editing.refresh();
   external.setStatus(controller.state.status);
+  plansUi.setDirty(!!controller.state.status?.dirty);
 });
 
 // Auto-arrange (#50): button, confirmation, progress and result dialog.
@@ -291,6 +370,13 @@ const plansUi = initPlansUi({
   overlay: $("plans-overlay"),
   say,
   isProjectOpen: () => !!controller.state.summary,
+  saveProject: () => editing.save(),
+  projectDir: () => controller.state.summary?.path ?? null,
+  pick: async (what, title) => {
+    const dir = controller.state.summary?.path;
+    const picked = await pickFolder({ directory: what === "folder", multiple: false, title, defaultPath: dir });
+    return typeof picked === "string" ? picked : null;
+  },
 });
 $("plans-open").addEventListener("click", () => plansUi.open());
 

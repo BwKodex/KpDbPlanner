@@ -7,6 +7,7 @@ import type { FieldRow } from "../generated/FieldRow";
 import type { Scene } from "../generated/Scene";
 import type { SceneNode } from "../generated/SceneNode";
 import type { Viewport } from "../viewport";
+import { boxOf, linkSvg, routerFor } from "./routing";
 import { detailLevel, linksVisible, MIN_BOX_PX, TILE_DETAIL_MIN_ZOOM, type DetailLevel } from "./lod";
 import { titlePlacement } from "./title";
 
@@ -101,25 +102,27 @@ export function drawFrame(input: FrameInput): Frame {
   const inView = (n: SceneNode) => n.x < x1 && n.x + n.w > x0 && n.y < y1 && n.y + n.h > y0;
   const out: string[] = [];
   const needFields: string[] = [];
+  const titled: SceneNode[] = [];
   let drawn = 0;
   let linkCount = 0;
 
   for (const g of ix.groups) {
     if (g.w * scale < MIN_BOX_PX || !inView(g)) continue;
     drawn++;
-    out.push(drawGroup(g, scene, scale, g.id === selectedId || !!input.selectedIds?.has(g.id), ix));
+    out.push(drawGroup(g, scene, scale, g.id === selectedId || !!input.selectedIds?.has(g.id)));
+    titled.push(g);
   }
 
   if (linksVisible(scale)) {
+    const router = routerFor(scene);
     for (const l of scene.links) {
       if (linkCount >= MAX_LINKS) break;
-      const a = ix.byId.get(l.from);
-      const b = ix.byId.get(l.to);
+      const a = ix.byId.get(boxOf(l, "from"));
+      const b = ix.byId.get(boxOf(l, "to"));
       if (!a || !b || !(inView(a) || inView(b))) continue;
       linkCount++;
-      out.push(
-        `<line class="link ${esc(l.kind)}" x1="${num(a.x + a.w / 2)}" y1="${num(a.y + a.h / 2)}" x2="${num(b.x + b.w / 2)}" y2="${num(b.y + b.h / 2)}"/>`,
-      );
+      const route = router.route(l);
+      if (route) out.push(linkSvg(l, route, scale, esc));
     }
   }
 
@@ -134,14 +137,49 @@ export function drawFrame(input: FrameInput): Frame {
       out.push(drawObject(t, scene, level, t.id === selectedId || !!input.selectedIds?.has(t.id), rows, input.highlight?.has(t.id) ?? false));
     }
   }
+  // Group titles go on top of everything, so they stay readable when zoomed out
+  for (const g of titled) out.push(drawGroupTitle(g, scene, scale, g.id === selectedId || !!input.selectedIds?.has(g.id), ix));
+  if (drawn > 0 && ix.groups.length > 0) out.unshift(GLASS_DEFS);
   return { html: out.join(""), drawn, links: linkCount, level, needFields };
 }
 
-function drawGroup(g: SceneNode, scene: Scene, scale: number, selected: boolean, ix: SceneIndex): string {
+/** The glass look of a Group: a light sheen from the top edge, a soft shade below. */
+const GLASS_DEFS =
+  '<defs><linearGradient id="kp-sheen" x1="0" y1="0" x2="0.25" y2="1">' +
+  '<stop offset="0" stop-color="#fff" stop-opacity="0.55"/>' +
+  '<stop offset="0.35" stop-color="#fff" stop-opacity="0.12"/>' +
+  '<stop offset="0.7" stop-color="#fff" stop-opacity="0"/>' +
+  '<stop offset="1" stop-color="#000" stop-opacity="0.1"/></linearGradient></defs>';
+
+function drawGroup(g: SceneNode, scene: Scene, scale: number, selected: boolean): string {
   const cls = `node group${g.collapsed ? " collapsed" : ""}${selected ? " selected" : ""}`;
   const fill = g.fill ? ` fill="${esc(g.fill)}"` : "";
-  const label = esc(scene.label_color);
   let out = `<g class="${cls}" data-id="${esc(g.id)}" data-kind="group"><rect class="body" x="${num(g.x)}" y="${num(g.y)}" width="${num(g.w)}" height="${num(g.h)}" rx="${g.collapsed ? 8 : 4}"${fill}/>`;
+  out += `<rect class="sheen" x="${num(g.x)}" y="${num(g.y)}" width="${num(g.w)}" height="${num(g.h)}" rx="${g.collapsed ? 8 : 4}" fill="url(#kp-sheen)"/>`;
+  // the grab area for moving the whole Group: a header strip that stays
+  // clickable zoomed out (the title text, drawn on top, is a grab area too)
+  const hdr = Math.min(Math.max(HEADER_H, 14 / scale), g.h / 2);
+  if (!g.collapsed) {
+    out += `<rect class="hdr" data-part="header" x="${num(g.x)}" y="${num(g.y)}" width="${num(g.w)}" height="${num(hdr)}"/>`;
+  }
+  const label = esc(g.text_color ?? scene.label_color);
+  if (g.collapsed && scale >= TILE_DETAIL_MIN_ZOOM) {
+    const lines = [
+      `${g.table_count ?? 0} tables${g.group_count ? ` · ${g.group_count} groups` : ""}`,
+      ...g.preview.map((s) => trunc(s, 26)),
+    ];
+    lines.forEach((s, i) => {
+      out += `<text class="tile-line${i === 0 ? " counts" : ""}" x="${num(g.x + 10)}" y="${num(g.y + 40 + i * 12)}" font-size="10" style="fill:${label}">${esc(s)}</text>`;
+    });
+  }
+  return out + "</g>";
+}
+
+/** The header strip and title of a Group, drawn above its Tables and the links. */
+function drawGroupTitle(g: SceneNode, scene: Scene, scale: number, selected: boolean, ix: SceneIndex): string {
+  const cls = `node group group-title${g.collapsed ? " collapsed" : ""}${selected ? " selected" : ""}`;
+  const label = esc(g.text_color ?? scene.label_color);
+  let out = `<g class="${cls}" data-id="${esc(g.id)}" data-kind="group">`;
   const badge = g.table_count !== null ? String(g.table_count) : "";
   const container =
     !g.collapsed && (ix.childGroups.get(g.id) ?? []).some((c) => c.w * scale >= CONTAINER_CHILD_PX);
@@ -151,24 +189,9 @@ function drawGroup(g: SceneNode, scene: Scene, scale: number, selected: boolean,
     text: g.label + (badge ? "  " + badge : ""),
     container,
   });
-  // the grab area for moving the whole Group: a header strip that stays
-  // clickable zoomed out, plus the title text itself
-  const hdr = Math.min(Math.max(HEADER_H, 14 / scale), g.h / 2);
-  if (!g.collapsed) {
-    out += `<rect class="hdr" data-part="header" x="${num(g.x)}" y="${num(g.y)}" width="${num(g.w)}" height="${num(hdr)}"/>`;
-  }
-  out += `<text class="title" data-part="header" x="${num(p.x)}" y="${num(p.y)}" font-size="${num(p.size)}" fill="${label}">${esc(g.label)}${
+  out += `<text class="title" data-part="header" x="${num(p.x)}" y="${num(p.y)}" font-size="${num(p.size)}" style="fill:${label}">${esc(g.label)}${
     badge ? `<tspan class="badge" dx="${num(p.size * 0.4)}" font-size="${num(p.size * 0.8)}">${badge}</tspan>` : ""
   }</text>`;
-  if (g.collapsed && scale >= TILE_DETAIL_MIN_ZOOM) {
-    const lines = [
-      `${g.table_count ?? 0} tables${g.group_count ? ` · ${g.group_count} groups` : ""}`,
-      ...g.preview.map((s) => trunc(s, 26)),
-    ];
-    lines.forEach((s, i) => {
-      out += `<text class="tile-line${i === 0 ? " counts" : ""}" x="${num(g.x + 10)}" y="${num(g.y + 40 + i * 12)}" font-size="10" fill="${label}">${esc(s)}</text>`;
-    });
-  }
   return out + "</g>";
 }
 
@@ -186,11 +209,16 @@ function drawObject(
     // thousands of these are on screen at once: a bare rect, no wrapper
     return `<rect class="${cls}" data-id="${esc(t.id)}" x="${num(t.x)}" y="${num(t.y)}" width="${num(t.w)}" height="${num(t.h)}"${fill}/>`;
   }
-  const ink = t.fill ? ` fill="${esc(scene.label_color)}"` : "";
+  // the name sits on the header colour; the Fields sit on the table's own body
+  const ink = t.fill || t.text_color ? ` style="fill:${esc(t.text_color ?? scene.label_color)}"` : "";
+  // a text colour set by hand is for all of the Table's text, not just its name
+  const bodyInk = t.text_manual && t.text_color ? ` style="fill:${esc(t.text_color)}"` : "";
+  // the body takes a pale tint of the header colour
+  const tint = t.fill ? ` style="fill:color-mix(in srgb, ${esc(t.fill)} 22%, var(--table-bg))"` : "";
   const hh = Math.min(HEADER_H, t.h);
   // The header is a band in the border colour (CSS), rounded at the top to
   // follow the outline; Field rows are striped, with no lines between them.
-  let out = `<g class="${cls}" data-id="${esc(t.id)}" data-kind="${esc(t.kind)}"><rect class="box" x="${num(t.x)}" y="${num(t.y)}" width="${num(t.w)}" height="${num(t.h)}" rx="4"${fill}/>`;
+  let out = `<g class="${cls}" data-id="${esc(t.id)}" data-kind="${esc(t.kind)}"><rect class="box" x="${num(t.x)}" y="${num(t.y)}" width="${num(t.w)}" height="${num(t.h)}" rx="4"${tint}/>`;
   if (rows) {
     rows.forEach((_, i) => {
       if (i % 2 === 1 && HEADER_H + (i + 1) * ROW_H <= t.h) {
@@ -198,7 +226,7 @@ function drawObject(
       }
     });
   }
-  out += `<path class="thead" d="M${num(t.x)} ${num(t.y + hh)}V${num(t.y + 4)}Q${num(t.x)} ${num(t.y)} ${num(t.x + 4)} ${num(t.y)}H${num(t.x + t.w - 4)}Q${num(t.x + t.w)} ${num(t.y)} ${num(t.x + t.w)} ${num(t.y + 4)}V${num(t.y + hh)}Z"/>`;
+  out += `<path class="thead" d="M${num(t.x)} ${num(t.y + hh)}V${num(t.y + 4)}Q${num(t.x)} ${num(t.y)} ${num(t.x + 4)} ${num(t.y)}H${num(t.x + t.w - 4)}Q${num(t.x + t.w)} ${num(t.y)} ${num(t.x + t.w)} ${num(t.y + 4)}V${num(t.y + hh)}Z"${fill}/>`;
   out += `<text class="name" x="${num(t.x + 8)}" y="${num(t.y + 21)}" font-size="13"${ink}>${esc(trunc(t.label, 24))}</text>`;
   if (rows) {
     rows.forEach((f, i) => {
@@ -206,7 +234,7 @@ function drawObject(
       const y = t.y + HEADER_H + i * ROW_H + 16;
       // a transparent row: the grab area for dragging a Field to another Table (foreign key)
       out += `<rect class="frow" data-field="${esc(f.id)}" x="${num(t.x)}" y="${num(y - 16)}" width="${num(t.w)}" height="${ROW_H}" fill="transparent"/>`;
-      out += `<text class="field${f.primary_key ? " pk" : ""}" data-field="${esc(f.id)}" x="${num(t.x + 8)}" y="${num(y)}" font-size="11"${ink}>${f.primary_key ? "● " : ""}${esc(trunc(f.id, 16))}</text><text class="ftype" data-field="${esc(f.id)}" x="${num(t.x + t.w - 8)}" y="${num(y)}" font-size="10" text-anchor="end"${ink}>${esc(trunc(compactType(f.type_label), 16))}${f.nullable ? "?" : ""}</text>`;
+      out += `<text class="field${f.primary_key ? " pk" : ""}" data-field="${esc(f.id)}" x="${num(t.x + 8)}" y="${num(y)}" font-size="11"${bodyInk}>${f.primary_key ? "● " : ""}${esc(trunc(f.id, 16))}</text><text class="ftype" data-field="${esc(f.id)}" x="${num(t.x + t.w - 8)}" y="${num(y)}" font-size="10" text-anchor="end"${bodyInk}>${esc(trunc(compactType(f.type_label), 16))}${f.nullable ? "?" : ""}</text>`;
     });
   }
   return out + "</g>";

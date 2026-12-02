@@ -21,7 +21,7 @@ const node = (o: Partial<SceneNode>): SceneNode => ({
   group_count: null,
   object_count: null,
   preview: [],
-  fill: null,
+  fill: null, text_color: null,
   ...o,
 });
 const group = (o: Partial<SceneNode>) => node({ kind: "group", table_count: 0, ...o });
@@ -39,8 +39,8 @@ const scene: Scene = {
     node({ id: "t3", parent: "b", x: 1010, y: 40 }),
   ],
   links: [
-    { from: "t1", to: "t2", kind: "fk", name: "" },
-    { from: "t2", to: "t3", kind: "fk", name: "" },
+    { from: "t1", to: "t2", kind: "fk", name: "", cardinality: "many" },
+    { from: "t2", to: "t3", kind: "fk", name: "", cardinality: "many" },
   ],
 };
 
@@ -60,7 +60,7 @@ describe("print scope", () => {
   });
 
   it("keeps only the links with both ends inside the scope", () => {
-    expect(scopeScene(scene, "a").scene.links).toEqual([{ from: "t1", to: "t2", kind: "fk", name: "" }]);
+    expect(scopeScene(scene, "a").scene.links).toEqual([{ from: "t1", to: "t2", kind: "fk", name: "", cardinality: "many" }]);
   });
 
   it("is empty, not a crash, for a Group that is not drawn", () => {

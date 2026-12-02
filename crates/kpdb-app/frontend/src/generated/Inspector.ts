@@ -17,9 +17,15 @@ kind: string,
  */
 group: string | null, db_name: string | null, display_name: string, comment: string | null, 
 /**
- * Groups: the colour as written.
+ * The colour as written: a Group's own, or an Object's in the active
+ * Layout.
  */
 color: string | null, 
+/**
+ * The text colour set by hand in the active Layout (a Group's or an
+ * Object's); absent when it is chosen automatically.
+ */
+text_color?: string, 
 /**
  * Kind-specific attributes of views, procedures, triggers, sequences.
  */

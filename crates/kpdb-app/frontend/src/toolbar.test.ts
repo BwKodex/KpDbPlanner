@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import html from "../index.html?raw";
 import { beforeEach, describe, expect, it } from "vitest";
-import { initToolbar, problemsButton, setIcon, setTip, showProblems, themeButton } from "./toolbar";
+import { initToolbar, problemsButton, setIcon, setTip, showProblems, storageButton, themeButton } from "./toolbar";
 
 const toolbar = () => document.getElementById("toolbar")!;
 
@@ -27,7 +27,7 @@ describe("the toolbar", () => {
       name: g.getAttribute("aria-label"),
       ids: [...g.querySelectorAll("button, label.switch")].map((b) => b.id),
     }));
-    expect(groups[0]).toEqual({ name: "Project", ids: ["new-project", "open"] });
+    expect(groups[0]).toEqual({ name: "Project", ids: ["new-project", "open", "recent", "storage"] });
     expect(groups.map((g) => g.name)).toEqual(["Project", "Edit", "View", "Add and arrange", "Tools", "Status and appearance"]);
     expect(groups[1].ids).toEqual(["undo", "redo", "save", "autosave-label"]);
     expect(groups[4].ids).toEqual(["plans-open", "print", "terminal-toggle"]);
@@ -70,6 +70,16 @@ describe("theme button", () => {
   it("shows the current choice and what a click does next", () => {
     expect(themeButton("system", "light")).toEqual({ icon: "theme-system", tip: "Theme: follow the system (click for light)" });
     expect(themeButton("dark", "system")).toEqual({ icon: "theme-dark", tip: "Theme: dark (click for follow the system)" });
+  });
+});
+
+describe("storage button", () => {
+  it("shows how the Project is stored and says what a click does", () => {
+    expect(storageButton("single")).toMatchObject({ icon: "storage-single", disabled: false });
+    expect(storageButton("single").tip).toContain("split");
+    expect(storageButton("split")).toMatchObject({ icon: "storage-split", disabled: false });
+    expect(storageButton("split").tip).toContain("one file");
+    expect(storageButton(null).disabled).toBe(true);
   });
 });
 

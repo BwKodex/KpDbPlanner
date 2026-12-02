@@ -119,3 +119,45 @@ impl Command for SetLayoutColor {
         Ok(vec![self.id.clone()])
     }
 }
+
+/// Set the text colour of a Group or Object in one Layout by hand (`None`
+/// removes it, so the colour is chosen automatically again).
+#[derive(Debug, Clone)]
+pub struct SetLayoutTextColor {
+    pub layout: String,
+    pub id: String,
+    pub color: Option<String>,
+}
+
+impl SetLayoutTextColor {
+    pub fn new(layout: &str, id: &str, color: Option<&str>) -> Self {
+        SetLayoutTextColor {
+            layout: layout.into(),
+            id: id.into(),
+            color: color.map(String::from),
+        }
+    }
+}
+
+impl Command for SetLayoutTextColor {
+    fn apply(&self, tx: &mut Tx<'_>) -> Result<Vec<String>, Diagnostic> {
+        check_color(&self.color)?;
+        locate(tx, &self.id)?;
+        let doc = layout_doc(tx, &self.layout)?;
+        match &self.color {
+            Some(c) => set_value(entry_mut(doc, &self.id)?, "text_color", Value::from(c.as_str())),
+            None => {
+                let Some(entries) = table_at_mut(doc, &["entries"]) else {
+                    return Ok(vec![self.id.clone()]);
+                };
+                if let Some(e) = entries.get_mut(&self.id).and_then(|e| e.as_table_mut()) {
+                    e.remove("text_color");
+                    if e.is_empty() {
+                        entries.remove(&self.id);
+                    }
+                }
+            }
+        }
+        Ok(vec![self.id.clone()])
+    }
+}

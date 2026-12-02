@@ -188,7 +188,7 @@ fn creating_a_table_on_the_canvas_places_it_in_one_step() {
 #[test]
 fn creating_a_group_on_the_canvas_places_it() {
     let app = project();
-    let ev = app.add_group_at("archive", Some("sales"), 40, 40).unwrap();
+    let ev = app.add_group_at(Some("archive"), Some("sales"), 40, 40).unwrap();
     assert_eq!(ev.changed_ids, vec!["archive".to_string()]);
     let n = node(&app, "archive");
     assert_eq!((n.rel_x, n.rel_y), (40.0, 40.0));
@@ -198,7 +198,7 @@ fn creating_a_group_on_the_canvas_places_it() {
 #[test]
 fn creating_a_group_with_a_taken_id_is_refused() {
     let app = project();
-    let err = app.add_group_at("sales", None, 0, 0).unwrap_err();
+    let err = app.add_group_at(Some("sales"), None, 0, 0).unwrap_err();
     assert_eq!(err.diagnostics[0].code, "KP0602");
     assert!(!app.summary().unwrap().status.dirty);
 }
@@ -333,4 +333,58 @@ fn an_empty_selection_is_refused_with_a_reason() {
     assert_eq!(err.diagnostics[0].code, "KP1670");
     let err = app.impact_many(&[]).unwrap_err();
     assert_eq!(err.diagnostics[0].code, "KP1670");
+}
+
+/// The canvas sends nothing while a Table is dragged and one `drop_into_group`
+/// on release, so the drop has to land the Table exactly where the preview
+/// showed it, whichever Group it leaves and enters.
+#[test]
+fn a_drop_with_no_earlier_move_lands_where_the_preview_showed_it_and_is_one_undo_step() {
+    let app = project();
+    let before = node(&app, "customer");
+    let billing = node(&app, "billing");
+    // drag by a whole number of grid cells that puts the Table inside Billing
+    let grid = |v: f64| (v / 8.0).round() * 8.0;
+    let (dx, dy) = (
+        grid(billing.x + 40.0 - before.x),
+        grid(billing.y + 56.0 - before.y),
+    );
+    let moved = mv("customer", before.rel_x + dx, before.rel_y + dy);
+
+    app.drop_into_group(&[moved], Some("billing")).unwrap();
+    app.end_drag().unwrap();
+
+    let after = node(&app, "customer");
+    assert_eq!(after.parent.as_deref(), Some("billing"));
+    assert_eq!(
+        (after.x, after.y),
+        (before.x + dx, before.y + dy),
+        "the Table is where the preview showed it"
+    );
+    app.undo().unwrap();
+    let back = node(&app, "customer");
+    assert_eq!(back.parent.as_deref(), Some("sales"));
+    assert_eq!((back.x, back.y), (before.x, before.y));
+    assert!(
+        !app.summary().unwrap().status.can_undo,
+        "the whole drop was one step"
+    );
+}
+
+#[test]
+fn a_plain_move_on_release_lands_at_the_snapped_pointer_position() {
+    let app = project();
+    let before = node(&app, "order");
+    // a drag of (+43, +21) world units snaps to the grid, as the canvas does before sending
+    let snap = |v: f64| (v / 8.0).round() * 8.0;
+    let (x, y) = (snap(before.rel_x + 43.0), snap(before.rel_y + 21.0));
+    app.move_node("order", x as i64, y as i64, false).unwrap();
+    let after = node(&app, "order");
+    assert_eq!((after.rel_x, after.rel_y), (x, y));
+    assert_eq!(
+        (after.x - before.x, after.y - before.y),
+        (x - before.rel_x, y - before.rel_y)
+    );
+    app.undo().unwrap();
+    assert_eq!(node(&app, "order").x, before.x);
 }

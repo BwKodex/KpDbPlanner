@@ -21,7 +21,7 @@ const node = (id: string): SceneNode => ({
   group_count: null,
   object_count: null,
   preview: [],
-  fill: null,
+  fill: null, text_color: null,
 });
 const scene: Scene = {
   layout: "main",

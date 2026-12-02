@@ -212,6 +212,22 @@ pub(crate) fn scene(s: &Session, theme: ThemeName) -> Scene {
                     .map(|g| g.preview.clone())
                     .unwrap_or_default(),
                 fill: n.resolved_color.map(|c| core_theme.fill(c).to_hex()),
+                // set by hand, else black or white for the best contrast
+                // with the fill
+                text_color: n
+                    .text_color
+                    .as_deref()
+                    .and_then(|c| kpdb_core::color::parse(c).ok())
+                    .or_else(|| {
+                        n.resolved_color
+                            .map(|c| kpdb_core::color::best_text(core_theme.fill(c)))
+                    })
+                    .map(|l| l.to_hex()),
+                text_manual: n
+                    .text_color
+                    .as_deref()
+                    .is_some_and(|c| kpdb_core::color::parse(c).is_ok())
+                    .then_some(true),
             }
         })
         .collect();
@@ -459,6 +475,41 @@ impl AppCore {
         })?
     }
 
+    /// How the Project is stored: `single` (one manifest file) or `split`
+    /// (a directory per Group).
+    pub fn storage(&self) -> Result<String, CommandError> {
+        self.with(|s| if kpdb_core::split::is_split(s.dir()) { "split" } else { "single" }.to_string())
+    }
+
+    /// Convert the Project to `single` or `split` storage. Unsaved edits are
+    /// saved first (the conversion works on the files); the Project is then
+    /// re-read, which clears the undo history.
+    pub fn set_storage(&self, to: &str) -> Result<ChangeEvent, CommandError> {
+        let target = match to {
+            "single" => kpdb_core::convert::Storage::Single,
+            "split" => kpdb_core::convert::Storage::Split,
+            _ => return Err(error(NOT_FOUND, "storage is `single` or `split`")),
+        };
+        self.with(|s| {
+            if kpdb_core::split::is_split(s.dir()) == (target == kpdb_core::convert::Storage::Split) {
+                return Err(error(NOT_FOUND, &format!("the Project already uses {to} storage")));
+            }
+            s.save().map_err(save_error)?;
+            let dir = s.dir().to_path_buf();
+            kpdb_core::convert::convert(&dir, target).map_err(|e| {
+                use kpdb_core::convert::ConvertError as E;
+                match e {
+                    E::Invalid(d) => CommandError { diagnostics: d.iter().map(dto).collect() },
+                    E::Refused(m) | E::Io(m) => error(NOT_FOUND, &m),
+                }
+            })?;
+            s.reload().map_err(|d| CommandError {
+                diagnostics: d.iter().map(dto).collect(),
+            })?;
+            Ok(self.event(s, Vec::new(), true))
+        })?
+    }
+
     /// Re-read every file, discarding unsaved edits and the undo history.
     pub fn reload(&self) -> Result<ChangeEvent, CommandError> {
         self.with(|s| {
@@ -475,11 +526,53 @@ impl AppCore {
         self.with(|s| {
             let mut out: Vec<DiagnosticDto> = s.diagnostics().iter().map(dto).collect();
             out.extend(s.layout().diagnostics.iter().map(dto));
+            let listing = s.project().list(None);
+            let names: HashMap<&str, &str> = listing
+                .groups
+                .iter()
+                .map(|g| (g.id.as_str(), g.display_name.as_str()))
+                .chain(listing.objects.iter().map(|o| (o.id.as_str(), o.display_name.as_str())))
+                .collect();
+            for d in &mut out {
+                name_the_element(s.project(), &names, d);
+            }
             out
         })
     }
 
     pub fn summary(&self) -> Result<ProjectSummary, CommandError> {
         self.with(|s| summary(s))
+    }
+}
+
+/// Add the display name of the element a Diagnostic is about to its message,
+/// so it can be told apart on the canvas, where only display names show.
+/// `id_path` is `object` (or Group) or `table.field`; nothing is added when
+/// the display name is the Id or nothing is known.
+fn name_the_element(
+    project: &kpdb_core::project::Project,
+    names: &HashMap<&str, &str>,
+    d: &mut DiagnosticDto,
+) {
+    let Some(path) = d.id_path.as_deref() else { return };
+    let mut parts = path.split('.');
+    let Some(first) = parts.next() else { return };
+    let Some(&owner) = names.get(first) else { return };
+    let mut label = owner.to_string();
+    if let Some(field) = parts.next() {
+        // only a Field has a display name; a constraint (foreign key, unique,
+        // index) is named by its Id in the message, so only its Table is added
+        let shown = project
+            .manifest
+            .tables
+            .get(first)
+            .and_then(|t| t.fields.get(field))
+            .map(|f| f.display_name.as_deref().unwrap_or(field));
+        if let Some(shown) = shown {
+            label = format!("{label} \u{203a} {shown}");
+        }
+    }
+    if label != path && !d.message.contains(&label) {
+        d.message = format!("{} (display name: {label})", d.message);
     }
 }

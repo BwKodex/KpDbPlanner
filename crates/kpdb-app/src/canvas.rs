@@ -85,32 +85,96 @@ pub(crate) fn group_stats<'a>(
 /// dependencies and triggers.
 pub(crate) fn links(project: &kpdb_core::project::Project, resolved: &Resolved) -> Vec<SceneLink> {
     let m = &project.manifest;
-    let drawn = |id: &str| resolved.nodes.get(id).is_some_and(|n| n.visible);
+    // The box an Object is drawn as: itself, or the collapsed Group hiding it
+    // (so a line still points at the Group). None when it is hidden.
+    let drawn_as = |id: &str| -> Option<String> {
+        let mut cur = id;
+        loop {
+            let n = resolved.nodes.get(cur)?;
+            if n.visible {
+                return Some(cur.to_string());
+            }
+            if n.hidden {
+                return None;
+            }
+            cur = n.parent.as_deref()?;
+        }
+    };
     let mut out = Vec::new();
-    let mut push = |from: &str, to: &str, kind: &str, name: &str| {
-        if from != to && drawn(from) && drawn(to) {
-            out.push(SceneLink {
-                from: from.into(),
-                to: to.into(),
-                kind: kind.into(),
-                name: name.into(),
-            });
+    let mut push = |from: &str, to: &str, kind: &str, name: &str, cardinality: &str| {
+        if from == to {
+            return;
+        }
+        if let (Some(from_box), Some(to_box)) = (drawn_as(from), drawn_as(to)) {
+            if from_box != to_box {
+                out.push(SceneLink {
+                    from: from.into(),
+                    to: to.into(),
+                    kind: kind.into(),
+                    name: name.into(),
+                    cardinality: cardinality.into(),
+                    from_box: (from_box != from).then_some(from_box),
+                    to_box: (to_box != to).then_some(to_box),
+                });
+            }
         }
     };
     for (id, t) in &m.tables {
         for (name, fk) in &t.foreign_keys {
-            push(id, &fk.references, "fk", name);
+            let card = if fk_shape(t, fk).one_to_one {
+                "one"
+            } else {
+                "many"
+            };
+            push(id, &fk.references, "fk", name, card);
         }
     }
     for (id, v) in &m.views {
         for dep in &v.depends_on {
-            push(id, dep, "view", "");
+            push(id, dep, "view", "", "");
         }
     }
     for (id, t) in &m.triggers {
-        push(id, &t.table, "trigger", "");
+        push(id, &t.table, "trigger", "", "");
     }
     out
+}
+
+/// What a foreign key is, as seen from its child Table.
+pub(crate) struct FkShape {
+    /// The child columns are the primary key or unique, so a parent has at
+    /// most one child.
+    pub one_to_one: bool,
+    /// Every child column is nullable: a child may have no parent.
+    pub optional: bool,
+}
+
+pub(crate) fn fk_shape(
+    child: &kpdb_core::model::Table,
+    fk: &kpdb_core::model::ForeignKey,
+) -> FkShape {
+    let optional = !fk.fields.is_empty()
+        && fk
+            .fields
+            .iter()
+            .all(|f| child.fields.get(f).is_some_and(|f| f.nullable));
+    let covers = |cols: &Vec<String>| {
+        let mut a = cols.clone();
+        let mut b = fk.fields.clone();
+        a.sort();
+        b.sort();
+        a == b
+    };
+    let one_to_one = covers(&child.primary_key)
+        || child.unique.values().any(|u| covers(&u.fields))
+        || child
+            .indexes
+            .values()
+            .any(|i| i.unique && covers(&i.fields));
+    FkShape {
+        one_to_one,
+        optional,
+    }
 }
 
 /// The display name of a Table, view or trigger (its Id when it has none).
@@ -171,24 +235,10 @@ impl AppCore {
                     } else {
                         fk.references_fields.clone()
                     };
-                    let optional = !fk.fields.is_empty()
-                        && fk
-                            .fields
-                            .iter()
-                            .all(|f| child.fields.get(f).is_some_and(|f| f.nullable));
-                    let covers = |cols: &Vec<String>| {
-                        let mut a = cols.clone();
-                        let mut b = fk.fields.clone();
-                        a.sort();
-                        b.sort();
-                        a == b
-                    };
-                    let one_to_one = covers(&child.primary_key)
-                        || child.unique.values().any(|u| covers(&u.fields))
-                        || child
-                            .indexes
-                            .values()
-                            .any(|i| i.unique && covers(&i.fields));
+                    let FkShape {
+                        one_to_one,
+                        optional,
+                    } = fk_shape(child, fk);
                     Ok(LinkDetails {
                         kind: "fk".into(),
                         name: Some(name.into()),

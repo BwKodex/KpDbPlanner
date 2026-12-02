@@ -32,7 +32,6 @@ beforeEach(() => {
           { id: "v", kind: "view" },
         ],
       }) as Scene,
-    takenIds: () => new Set(["group", "group_2"]),
     run: (p) => {
       ran.push(p);
       return p.then(() => undefined);
@@ -64,9 +63,5 @@ describe("the gesture hooks", () => {
     expect(api.impactMany).toHaveBeenCalledWith(["t", "v"]);
     expect(api.edit).not.toHaveBeenCalled(); // waiting for the user to confirm
     expect(document.querySelector(".dialog")).not.toBeNull();
-  });
-
-  it("proposes an unused Group Id", () => {
-    expect(createGestureHooks(deps).newGroupId()).toBe("group_3");
   });
 });

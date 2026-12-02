@@ -264,7 +264,18 @@ fn take_groups(
         gt.decor_mut().set_prefix("");
         gt.set_implicit(false);
         let first = first_value_key(&gt);
-        *doc.as_table_mut() = gt;
+        // The document's root must not keep the position of the group's header
+        // in the manifest: a header that came after the Objects (a Group added
+        // later) would render the group's own keys after their tables, inside
+        // the last of them. Move the entries into a fresh, position-free root.
+        let mut root = Table::new();
+        let names: Vec<String> = gt.iter().map(|(k, _)| k.to_string()).collect();
+        for name in names {
+            if let Some((key, item)) = gt.remove_entry(&name) {
+                root.insert_formatted(&key, item);
+            }
+        }
+        *doc.as_table_mut() = root;
         match first {
             Some(k) => {
                 let p = format!("{prefix}{}", key_prefix(doc.as_table(), &k));

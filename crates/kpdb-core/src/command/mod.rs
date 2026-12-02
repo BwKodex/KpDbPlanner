@@ -29,7 +29,7 @@ mod tree;
 pub use arrange::{ArrangeLayout, ArrangedEntry};
 pub use batch::{AddPlaced, Batch};
 pub use bulk::{BulkEditFields, BulkEditObjects};
-pub use color::{SetGroupColor, SetLayoutColor};
+pub use color::{SetGroupColor, SetLayoutColor, SetLayoutTextColor};
 pub use constraint::{
     AddCheck, AddIndex, AddUnique, ConstraintKind, DeleteConstraint, SetPrimaryKey,
 };

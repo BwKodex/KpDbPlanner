@@ -80,3 +80,56 @@ export function valueOf(root: ParentNode, key: string): string {
 export function checkedOf(root: ParentNode, key: string): boolean {
   return root.querySelector<HTMLInputElement>(`[data-key="${key}"]`)?.checked ?? false;
 }
+
+/** Preset Group colours, picked to sit with the app's palette and icon. */
+export const COLOUR_PRESETS: { name: string; hex: string }[] = [
+  { name: "Amber glass", hex: "#f5860a" },
+  { name: "Gold", hex: "#ffc063" },
+  { name: "Copper", hex: "#b94d00" },
+  { name: "Neon blue", hex: "#2f7dff" },
+  { name: "Sky", hex: "#7fd6ff" },
+  { name: "Teal", hex: "#14b8a6" },
+  { name: "Green", hex: "#22c55e" },
+  { name: "Purple", hex: "#a855f7" },
+  { name: "Rose", hex: "#ec4899" },
+  { name: "Red", hex: "#ef4444" },
+  { name: "Slate", hex: "#6b7280" },
+];
+
+/**
+ * A colour field: preset swatches, a "none" swatch, the system picker for any
+ * other colour, and the text box (palette names, `#rrggbb` or `hsl()`).
+ */
+export function colourPicker(key: string, value: string | null | undefined, commit: Commit): HTMLElement {
+  const text = textInput(key, value, (v) => {
+    mark(v);
+    commit(v);
+  }) as HTMLInputElement;
+  const row = h("div", { class: "swatches" });
+  const mark = (v: string | null) => {
+    const cur = (v ?? "").trim().toLowerCase();
+    for (const b of row.querySelectorAll<HTMLElement>("[data-swatch]")) {
+      b.classList.toggle("on", b.dataset.swatch === cur);
+    }
+  };
+  const pick = (v: string | null) => {
+    text.value = v ?? "";
+    mark(v);
+    commit(v);
+  };
+  const none = h("button", { type: "button", class: "swatch none", "data-swatch": "", title: "No colour (inherit)" });
+  none.addEventListener("click", () => pick(null));
+  row.append(none);
+  for (const c of COLOUR_PRESETS) {
+    const b = h("button", { type: "button", class: "swatch", "data-swatch": c.hex, title: c.name });
+    b.style.background = c.hex;
+    b.addEventListener("click", () => pick(c.hex));
+    row.append(b);
+  }
+  const custom = h("input", { type: "color", class: "swatch-custom", title: "Other colour…" });
+  if (/^#[0-9a-f]{6}$/i.test(value ?? "")) custom.value = value!;
+  custom.addEventListener("change", () => pick(custom.value));
+  row.append(custom);
+  mark(value ?? null);
+  return h("div", { class: "colour-field" }, row, text);
+}

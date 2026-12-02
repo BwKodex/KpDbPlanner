@@ -22,7 +22,7 @@ const node = (o: Partial<SceneNode>): SceneNode => ({
   group_count: null,
   object_count: null,
   preview: [],
-  fill: null,
+  fill: null, text_color: null,
   ...o,
 });
 
@@ -85,14 +85,17 @@ beforeEach(() => {
 });
 
 describe("dragging a Table", () => {
-  it("sends snapped positions relative to the parent while dragging, then ends the drag", async () => {
+  it("moves a preview while dragging and sends one snapped, parent-relative move on release", async () => {
     const t = el('[data-id="t"] rect');
     t.dispatchEvent(ev("pointerdown", 50, 60));
     t.dispatchEvent(ev("pointermove", 90, 79)); // +40, +19 world units at scale 1
     await tick();
-    expect(api.moveNode).toHaveBeenLastCalledWith("t", 56, 64, true);
+    expect(api.moveNode).not.toHaveBeenCalled(); // nothing is sent while the pointer is down
+    expect(el('[data-id="t"]').getAttribute("transform")).toBe("translate(40 16)"); // the snapped preview
     t.dispatchEvent(ev("pointerup", 90, 79));
     await tick();
+    expect(api.moveNode).toHaveBeenCalledTimes(1);
+    expect(api.moveNode).toHaveBeenCalledWith("t", 56, 64, false);
     expect(api.endDrag).toHaveBeenCalledTimes(1);
   });
 
@@ -102,8 +105,9 @@ describe("dragging a Table", () => {
     const t = el('[data-id="t"] rect');
     t.dispatchEvent(ev("pointerdown", 100, 100));
     t.dispatchEvent(ev("pointermove", 140, 100));
+    t.dispatchEvent(ev("pointerup", 140, 100));
     await tick();
-    expect(api.moveNode).toHaveBeenLastCalledWith("t", 40, 48, true);
+    expect(api.moveNode).toHaveBeenLastCalledWith("t", 40, 48, false);
   });
 
   it("treats a tiny wiggle as a click: selects, never moves", async () => {
@@ -126,19 +130,82 @@ describe("dragging a Table", () => {
   });
 });
 
+describe("a drag that goes wrong", () => {
+  it("Escape cancels it: nothing is sent and the Table is back where it was", async () => {
+    const t = el('[data-id="t"] rect');
+    t.dispatchEvent(ev("pointerdown", 50, 60));
+    t.dispatchEvent(ev("pointermove", 190, 160));
+    expect(el('[data-id="t"]').getAttribute("transform")).not.toBeNull();
+    wrap.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(el('[data-id="t"]').getAttribute("transform")).toBeNull();
+    t.dispatchEvent(ev("pointerup", 190, 160));
+    await tick();
+    expect(api.moveNode).not.toHaveBeenCalled();
+    expect(api.endDrag).not.toHaveBeenCalled();
+  });
+
+  it("a cancelled pointer (the window lost it) ends the drag without sending anything", async () => {
+    const t = el('[data-id="t"] rect');
+    t.dispatchEvent(ev("pointerdown", 50, 60));
+    t.dispatchEvent(ev("pointermove", 190, 160));
+    wrap.querySelector("svg")!.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+    t.dispatchEvent(ev("pointerup", 190, 160));
+    await tick();
+    expect(api.moveNode).not.toHaveBeenCalled();
+    expect(el('[data-id="t"]').getAttribute("transform")).toBeNull();
+  });
+
+  it("a move the core refuses snaps the Table back instead of leaving it where it was dropped", async () => {
+    wrap.replaceChildren();
+    view = new CanvasView(wrap, {
+      scene: () => scene,
+      api,
+      onSelect: () => {},
+      run: async (p) => {
+        try {
+          await p;
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      schedule: (fn) => fn(),
+    });
+    view.setViewport({ scale: 1, tx: 0, ty: 0 });
+    view.redraw();
+    (api.moveNode as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("refused"));
+    const t = el('[data-id="t"] rect');
+    t.dispatchEvent(ev("pointerdown", 50, 60));
+    t.dispatchEvent(ev("pointermove", 190, 160));
+    t.dispatchEvent(ev("pointerup", 190, 160));
+    await tick();
+    expect(el('[data-id="t"]').getAttribute("transform")).toBeNull();
+  });
+
+  it("a drag that ends where it began changes nothing", async () => {
+    const t = el('[data-id="t"] rect');
+    t.dispatchEvent(ev("pointerdown", 50, 60));
+    t.dispatchEvent(ev("pointermove", 90, 60));
+    t.dispatchEvent(ev("pointermove", 50, 60)); // back
+    t.dispatchEvent(ev("pointerup", 50, 60));
+    await tick();
+    expect(api.moveNode).not.toHaveBeenCalled();
+    expect(el('[data-id="t"]').getAttribute("transform")).toBeNull();
+  });
+});
+
 describe("dragging a Group header", () => {
   it("moves the Group's own entry, relative to its parent", async () => {
     const h = el('[data-id="g"] .hdr');
     h.dispatchEvent(ev("pointerdown", 300, 10));
     h.dispatchEvent(ev("pointermove", 340, 50));
-    await tick();
-    expect(api.moveNode).toHaveBeenLastCalledWith("g", 40, 40, true);
     h.dispatchEvent(ev("pointerup", 340, 50));
     await tick();
+    expect(api.moveNode).toHaveBeenLastCalledWith("g", 40, 40, false);
     expect(api.endDrag).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the Group and everything drawn inside it at the new place at once, before the core answers", async () => {
+  it("shows the Group and everything drawn inside it at the new place at once, with no command sent", async () => {
     scene = {
       ...scene,
       nodes: [
@@ -148,8 +215,6 @@ describe("dragging a Group header", () => {
         node({ id: "other", label: "Elsewhere", x: 820, y: 0, rel_x: 820, rel_y: 0 }),
       ],
     };
-    // the core never answers
-    (api.moveNode as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise(() => undefined));
     view.redraw();
     const h = el('[data-id="g"] .hdr');
     h.dispatchEvent(ev("pointerdown", 300, 10));
@@ -160,9 +225,10 @@ describe("dragging a Group header", () => {
     expect(moved("s")).toBe("translate(40 40)");
     expect(moved("u")).toBe("translate(40 40)");
     expect(el(`[data-id="other"]`).getAttribute("transform")).toBeNull(); // not inside the Group
-    // a redraw (the next scene) keeps the preview until the drag ends
+    // a redraw (a zoom, say) keeps the preview until the drag ends
     view.redraw();
     expect(moved("u")).toBe("translate(40 40)");
+    expect(api.moveNode).not.toHaveBeenCalled();
   });
 
   it("pans, not moves, when the Group body is dragged", async () => {
@@ -255,7 +321,7 @@ describe("hovering a link", () => {
     scene = {
       ...baseScene(),
       nodes: [...baseScene().nodes, node({ id: "t2", parent: "g", label: "Customer", x: 500, y: 48, anchor_x: 500, anchor_y: 48, rel_x: 500, rel_y: 48 })],
-      links: [{ from: "t", to: "t2", kind: "fk", name: "fk_x" }],
+      links: [{ from: "t", to: "t2", kind: "fk", name: "fk_x", cardinality: "many" }],
     };
     api.linkDetails = vi.fn(async () => details);
     view.redraw();
@@ -269,7 +335,7 @@ describe("hovering a link", () => {
     expect(tip().textContent).toContain("Foreign key fk_x");
     expect(tip().textContent).toContain("Child: Invoice (customer_id)");
     expect(tip().textContent).toContain("Parent: Customer (id)");
-    expect(wrap.querySelectorAll("line.link.hover").length).toBe(1);
+    expect(wrap.querySelectorAll("g.link.hover").length).toBe(1);
     svg().dispatchEvent(ev("pointermove", 360, 89));
     await tick();
     expect(api.linkDetails).toHaveBeenCalledTimes(1);
@@ -281,7 +347,7 @@ describe("hovering a link", () => {
     await tick();
     svg().dispatchEvent(ev("pointermove", 354, 300));
     expect(tip().hidden).toBe(true);
-    expect(wrap.querySelector("line.link.hover")).toBeNull();
+    expect(wrap.querySelector("g.link.hover")).toBeNull();
   });
 
   it("does not show while the pointer is over a Table", async () => {

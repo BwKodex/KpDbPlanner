@@ -8,6 +8,7 @@
 export type IconName =
   | "new-project"
   | "open"
+  | "recent"
   | "undo"
   | "redo"
   | "save"
@@ -22,6 +23,8 @@ export type IconName =
   | "print"
   | "terminal"
   | "problems"
+  | "storage-single"
+  | "storage-split"
   | "theme-system"
   | "theme-light"
   | "theme-dark";
@@ -31,6 +34,7 @@ const SHAPES: Record<IconName, string> = {
   "new-project":
     '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10.5v5M9.5 13h5"/>',
   open: '<path d="M3 18V7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v2"/><path d="M3 18l2.4-7.5a1 1 0 0 1 1-.7H22l-2.5 8.2a1 1 0 0 1-1 .7H4a1 1 0 0 1-1-.7z"/>',
+  recent: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
   save: '<path d="M5 3h11l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M8 3v5h8V3"/><path d="M7 21v-7h10v7"/>',
@@ -49,6 +53,8 @@ const SHAPES: Record<IconName, string> = {
     '<path d="M7 8V3h10v5"/><path d="M7 17H5a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2"/><path d="M7 14h10v7H7z"/>',
   terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3"/><path d="M13 15h4"/>',
   problems: '<path d="M12 3.5 22 20.5H2z"/><path d="M12 10v4.5"/><path d="M12 17.6h.01"/>',
+  "storage-single": '<path d="M6 3h9l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/><path d="M8.5 13h7M8.5 16.5h7"/>',
+  "storage-split": '<path d="M4 4h8l3 3v4H4z"/><path d="M4 14h6v6H4z"/><path d="M13 14h7v6h-7z"/><path d="M8 11v3M16 11v3"/>',
   "theme-system": '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/>',
   "theme-light":
     '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
@@ -80,6 +86,17 @@ export function initToolbar(doc: Document = document): void {
     const tip = el.getAttribute("data-tip");
     if (tip) setTip(el, tip);
   }
+}
+
+/** The storage button shows how the Project is stored and says what a click does. */
+export function storageButton(storage: string | null): { icon: IconName; tip: string; disabled: boolean } {
+  if (storage === "split") {
+    return { icon: "storage-split", tip: "Storage: a file per Group (click to merge into one file)", disabled: false };
+  }
+  if (storage === "single") {
+    return { icon: "storage-single", tip: "Storage: one file (click to split into a file per Group)", disabled: false };
+  }
+  return { icon: "storage-single", tip: "Storage (no Project open)", disabled: true };
 }
 
 export type ThemeChoice = "system" | "light" | "dark";

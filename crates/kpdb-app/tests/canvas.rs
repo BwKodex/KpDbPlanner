@@ -57,6 +57,11 @@ fn dragging_a_group_header_moves_all_contents_by_one_layout_entry() {
     let g = node(&before, "g00");
     let (rx, ry) = (g.rel_x as i64, g.rel_y as i64);
     let file = dir.join("layouts/main.toml");
+    // The first move in a Layout pins whatever auto-placement would shift (the
+    // few Objects that have no entry yet), once. Take that out of the picture:
+    // what a drag costs afterwards is what is checked.
+    app.move_node("g00", rx, ry, false).unwrap();
+    app.save().unwrap();
     let text0 = std::fs::read_to_string(&file).unwrap();
     for step in 1..=3 {
         app.move_node("g00", rx + 8 * step, ry + 16 * step, true)
@@ -162,6 +167,25 @@ fn links_come_from_foreign_keys_view_dependencies_and_triggers() {
         .iter()
         .all(|l| s.nodes.iter().any(|n| n.id == l.from) && s.nodes.iter().any(|n| n.id == l.to)));
     assert!(s.links.len() < 1000);
+}
+
+#[test]
+fn collapsing_a_group_redirects_the_links_of_its_objects_to_the_group() {
+    let (app, _dir) = open("collapse-links");
+    app.set_collapsed("g00", true).unwrap();
+    let s = scene(&app);
+    let drawn = |id: &str| s.nodes.iter().any(|n| n.id == id);
+    let mut redirected = 0;
+    for l in &s.links {
+        let (a, b) = (l.from_box.as_deref().unwrap_or(&l.from), l.to_box.as_deref().unwrap_or(&l.to));
+        assert!(drawn(a) && drawn(b), "{l:?} ends on a drawn box");
+        assert_ne!(a, b, "no line from a Group to itself");
+        if l.from_box.is_some() || l.to_box.is_some() {
+            redirected += 1;
+        }
+    }
+    assert!(redirected > 0, "some links cross the collapsed Group's edge");
+    assert!(s.links.iter().any(|l| l.from_box.as_deref() == Some("g00") || l.to_box.as_deref() == Some("g00")));
 }
 
 #[test]

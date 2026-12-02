@@ -21,4 +21,20 @@ kind: string,
  * The foreign key's constraint Id (empty for the other kinds). With
  * `from`, `to` and `kind` it identifies the link for `link_details`.
  */
-name: string, };
+name: string, 
+/**
+ * What the child end of a foreign key looks like on the canvas: `many`
+ * (one parent, many children) or `one` (the child columns are unique, so
+ * at most one child). Empty for views and triggers.
+ */
+cardinality: string, 
+/**
+ * The collapsed Group the line starts at, when `from` is hidden inside
+ * one; absent when the line starts at `from` itself.
+ */
+from_box?: string, 
+/**
+ * The collapsed Group the line ends at, when `to` is hidden inside one;
+ * absent when the line ends at `to` itself.
+ */
+to_box?: string, };

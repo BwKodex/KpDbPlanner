@@ -16,8 +16,8 @@
   height: min(720px, 90vh);
   display: flex;
   flex-direction: column;
-  background: var(--panel-bg, Canvas);
-  color: var(--fg, CanvasText);
+  background: var(--panel, Canvas);
+  color: var(--text, CanvasText);
   border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
   border-radius: 8px;
   overflow: hidden;
@@ -128,4 +128,33 @@
 .plans-pane textarea {
   width: 100%;
   font-family: monospace;
+}
+
+/* the dialog's own message line: the page's is hidden behind the dialog */
+.plans-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+.plans-status .msg {
+  flex: 1;
+  min-width: 0;
+}
+.plans-status .msg.error {
+  color: var(--danger, #d1242f);
+  font-weight: 600;
+}
+.plans-pane .src-form label {
+  display: block;
+  margin: 6px 0 2px;
+}
+.plans-pane .src-form input,
+.plans-pane .src-form select {
+  min-width: 260px;
+}
+.plans-pane .hint {
+  max-width: 62ch;
 }

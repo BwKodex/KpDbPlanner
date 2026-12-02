@@ -4,18 +4,8 @@
 import type { LinkDetails } from "../generated/LinkDetails";
 import type { Scene } from "../generated/Scene";
 import type { SceneLink } from "../generated/SceneLink";
-import type { SceneNode } from "../generated/SceneNode";
+import { routerFor } from "./routing";
 import type { Point } from "../viewport";
-
-const byIdCache = new WeakMap<Scene, Map<string, SceneNode>>();
-function nodesById(scene: Scene): Map<string, SceneNode> {
-  let m = byIdCache.get(scene);
-  if (!m) {
-    m = new Map(scene.nodes.map((n) => [n.id, n]));
-    byIdCache.set(scene, m);
-  }
-  return m;
-}
 
 function distanceToSegment(p: Point, a: Point, b: Point): number {
   const dx = b.x - a.x;
@@ -27,20 +17,21 @@ function distanceToSegment(p: Point, a: Point, b: Point): number {
 
 /**
  * The link whose line passes within `tolerance` (world units) of `p`, the
- * nearest one if several do. Lines run from centre to centre, as drawn.
+ * nearest one if several do. The lines are the routed ones, as drawn.
  */
 export function nearestLink(scene: Scene, p: Point, tolerance: number): SceneLink | null {
-  const nodes = nodesById(scene);
+  const router = routerFor(scene);
   let best: SceneLink | null = null;
   let bestD = tolerance;
   for (const l of scene.links) {
-    const a = nodes.get(l.from);
-    const b = nodes.get(l.to);
-    if (!a || !b) continue;
-    const d = distanceToSegment(p, { x: a.x + a.w / 2, y: a.y + a.h / 2 }, { x: b.x + b.w / 2, y: b.y + b.h / 2 });
-    if (d <= bestD) {
-      best = l;
-      bestD = d;
+    const route = router.route(l);
+    if (!route) continue;
+    for (let i = 1; i < route.points.length; i++) {
+      const d = distanceToSegment(p, route.points[i - 1], route.points[i]);
+      if (d <= bestD) {
+        best = l;
+        bestD = d;
+      }
     }
   }
   return best;

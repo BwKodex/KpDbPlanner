@@ -173,4 +173,12 @@ describe("adding", () => {
     await vi.waitFor(() => expect(api.edit).toHaveBeenCalledWith({ type: "add_table", group: "sales", id: null, db_name: null, display_name: null }));
     await vi.waitFor(() => expect(api.inspector).toHaveBeenLastCalledWith("new_table"));
   });
+
+  it("asks for a new Group without choosing an Id, so repeated clicks cannot clash", async () => {
+    $("add-group").click();
+    $("add-group").click();
+    await vi.waitFor(() => expect(api.edit).toHaveBeenCalledTimes(2));
+    expect(api.edit).toHaveBeenNthCalledWith(1, { type: "add_group", id: null, parent: null, display_name: null });
+    expect(api.edit).toHaveBeenNthCalledWith(2, { type: "add_group", id: null, parent: null, display_name: null });
+  });
 });

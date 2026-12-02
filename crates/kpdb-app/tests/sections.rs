@@ -108,3 +108,29 @@ fn an_export_target_section_is_edited_as_toml_and_validated() {
     e.app.remove_target("django").unwrap();
     assert!(e.app.manifest_sections().unwrap().targets.is_empty());
 }
+
+#[test]
+fn a_django_source_pointing_at_the_project_folder_is_saved_with_its_relative_path() {
+    let e = common::env(MANIFEST, &[]);
+    let django = SourceInput {
+        name: "shop-django".into(),
+        kind: "django".into(),
+        dialect: "postgresql".into(),
+        path: Some("../shop-backend".into()),
+        connection: None,
+        include: vec![],
+        exclude: vec![],
+    };
+    let ev = e.app.set_source(django).unwrap();
+    assert!(ev.status.dirty, "unsaved until the Project is saved");
+    e.app.save().unwrap();
+    let text = common::read(&e, "kpdb.toml");
+    assert!(text.contains("[sources.shop-django]"), "{text}");
+    assert!(text.contains("kind = \"django\""), "{text}");
+    assert!(text.contains("path = \"../shop-backend\""), "{text}");
+    let s = &e.app.manifest_sections().unwrap().sources[0];
+    assert_eq!(
+        (s.kind.as_str(), s.path.as_deref()),
+        ("django", Some("../shop-backend"))
+    );
+}

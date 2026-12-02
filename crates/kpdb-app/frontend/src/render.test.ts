@@ -21,7 +21,7 @@ const node = (o: Partial<SceneNode>): SceneNode => ({
   group_count: null,
   object_count: null,
   preview: [],
-  fill: null,
+  fill: null, text_color: null,
   ...o,
 });
 const scene = (nodes: SceneNode[]): Scene => ({ layout: "main", nodes, label_color: "#112233", hidden: [], links: [] });

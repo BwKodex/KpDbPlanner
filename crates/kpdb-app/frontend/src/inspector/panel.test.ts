@@ -270,6 +270,34 @@ describe("InspectorPanel: groups and other Objects", () => {
     ]);
   });
 
+  it("offers preset colours for a Group; a click sets it and marks it", () => {
+    const p = setup();
+    p.show(group());
+    const swatches = [...document.querySelectorAll<HTMLButtonElement>("[data-swatch]")];
+    expect(swatches.length).toBeGreaterThanOrEqual(8);
+    swatches[1].click();
+    expect(sent).toEqual([
+      { type: "edit_group", id: "sales", attrs: [{ key: "color", value: swatches[1].dataset.swatch }] },
+    ]);
+    expect(q<HTMLInputElement>("[data-key='color']").value).toBe(swatches[1].dataset.swatch);
+    expect(swatches[1].classList.contains("on")).toBe(true);
+  });
+
+  it("sets a Table's colour in the open Layout", () => {
+    const p = setup();
+    p.show(table());
+    q<HTMLButtonElement>("[data-swatch='#2f7dff']").click();
+    expect(sent).toEqual([{ type: "set_layout_color", id: "customer", color: "#2f7dff" }]);
+  });
+
+  it("clears a Group's colour with the none swatch", () => {
+    const p = setup();
+    p.show({ ...group(), color: "#f5860a" });
+    expect(document.querySelector("[data-swatch='#f5860a']")?.classList.contains("on")).toBe(true);
+    q<HTMLButtonElement>("[data-swatch='']").click();
+    expect(sent).toEqual([{ type: "edit_group", id: "sales", attrs: [{ key: "color", value: null }] }]);
+  });
+
   it("adds a Table and a sub-Group inside a Group", () => {
     const p = setup();
     p.show(group());

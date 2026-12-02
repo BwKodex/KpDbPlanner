@@ -246,7 +246,7 @@ fn keys_foreign_keys_indexes_and_groups_are_editable() {
         .unwrap_err();
     assert_eq!(err.diagnostics[0].code, "KP0115");
     app.edit(EditRequest::AddGroup {
-        id: "billing".into(),
+        id: Some("billing".into()),
         parent: Some("sales".into()),
         display_name: Some("Billing".into()),
     })

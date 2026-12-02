@@ -15,7 +15,8 @@ import { dragPosition } from "./drag";
 import { drawFrame, type Frame } from "./draw";
 import { describeLink, nearestLink } from "./linkTip";
 import { linksVisible } from "./lod";
-import { deepestGroupAt, fieldRowAt, marqueeIds, topLevelIds } from "./gestures/geometry";
+import { boxOf, cornerRadius, endMarks, linkSvg, markSize, roundedPath, routerFor } from "./routing";
+import { deepestGroupAt, dropTarget, fieldRowAt, marqueeIds, topLevelIds } from "./gestures/geometry";
 import type { GestureHooks } from "./gestures/hooks";
 import { SelectionBar } from "./gestures/selectionBar";
 
@@ -36,8 +37,8 @@ export interface CanvasDeps {
   api: CanvasApi;
   /** A node was clicked (`null`: the background). */
   onSelect(id: string | null): void;
-  /** Await a command, showing a refusal instead of throwing. */
-  run(p: Promise<unknown>): Promise<void>;
+  /** Await a command, showing a refusal instead of throwing. `false`: it was refused. */
+  run(p: Promise<unknown>): Promise<boolean | void>;
   /** Run `fn` before the next paint (default `requestAnimationFrame`). */
   schedule?(fn: () => void): void;
   /** The editing gestures (multi-select, drop into Groups, foreign key drag, create). Without it the canvas only arranges. */
@@ -48,6 +49,8 @@ export interface CanvasDeps {
 const MARGIN = 300;
 /** Pointer travel (px) before a press becomes a drag. */
 const DRAG_THRESHOLD = 3;
+/** How far (screen px) outside its own Group a Table can be dropped and still stay in it. */
+const DROP_STAY_PX = 40;
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** How close (screen px) the pointer must be to a link's line to hover it. */
 const LINK_HIT_PX = 6;
@@ -84,16 +87,20 @@ interface NodeGesture {
   movers: Mover[];
   from: Point;
   moved: boolean;
-  /** The last positions sent, and the latest and next ones, by node Id. */
-  sent: Map<string, Point> | null;
-  latest: Map<string, Point> | null;
-  pending: Map<string, Point> | null;
-  busy: Promise<void> | null;
-  done: boolean;
-  ended: boolean;
+  /**
+   * The scene as it was when the drag began. A drag only moves a preview; the
+   * core hears about it once, on release. Drop targets are taken from this
+   * scene, because a Group's frame is derived from what it holds and would
+   * otherwise follow the dragged Table.
+   */
+  scene0: Scene | null;
+  /** Where the pointer is now (screen px), and the preview it gives. */
+  pointer: Point;
   preview: Map<string, Point> | null;
-  /** Set on release over another Group (`null`: the root): drop the Tables there. */
-  drop?: string | null;
+  /** A preview update is waiting for the next frame. */
+  frame: boolean;
+  /** The elements being previewed, found once per drawing of the scene. */
+  cache: { gen: number; nodes: Map<string, Element[]>; links: Element[]; linkObjs: (SceneLink | undefined)[] } | null;
 }
 interface PanGesture {
   kind: "pan";
@@ -148,9 +155,11 @@ export class CanvasView {
   private overlay: SVGElement | null = null;
   private tip: HTMLElement;
   private hoverLink: SceneLink | null = null;
-  private hoverEl: SVGLineElement | null = null;
+  private hoverEl: SVGElement | null = null;
   private tipDetails = new Map<string, Promise<LinkDetails>>();
   private tipFor: Scene | null = null;
+  /** Counts drawings of the scene, so a drag knows when its elements are stale. */
+  private drawGen = 0;
   private highlighted: Element | null = null;
   private queued = false;
   private rendered: { scale: number; x0: number; y0: number; x1: number; y1: number } | null = null;
@@ -200,10 +209,11 @@ export class CanvasView {
       const barHost = document.createElement("div");
       barHost.className = "selection-bar";
       wrap.appendChild(barHost);
-      this.bar = new SelectionBar(barHost, { bulk: hooks.bulk, api: hooks.api, run: (p) => deps.run(p) });
-      wrap.tabIndex = 0;
-      wrap.addEventListener("keydown", (e) => this.onKey(e));
+      this.bar = new SelectionBar(barHost, { bulk: hooks.bulk, api: hooks.api, run: async (p) => void (await deps.run(p)) });
     }
+    // keys work with or without the editing gestures (Escape cancels a drag)
+    wrap.tabIndex = 0;
+    wrap.addEventListener("keydown", (e) => this.onKey(e));
 
     this.statsEl = document.createElement("div");
     this.statsEl.className = "canvas-stats";
@@ -220,6 +230,7 @@ export class CanvasView {
     this.svg.addEventListener("pointermove", (e) => this.onMove(e));
     this.svg.addEventListener("pointerleave", () => this.clearHover());
     this.svg.addEventListener("pointerup", (e) => this.onUp(e));
+    this.svg.addEventListener("pointercancel", () => this.cancelDrag());
     this.svg.addEventListener("dblclick", (e) => this.onDouble(e));
   }
 
@@ -301,6 +312,7 @@ export class CanvasView {
       margin: MARGIN,
     });
     this.world.innerHTML = frame.html;
+    this.drawGen++;
     this.hoverEl = null;
     this.hoverLink = null;
     this.tip.hidden = true;
@@ -506,13 +518,11 @@ export class CanvasView {
         })),
         from,
         moved: false,
-        sent: null,
-        latest: null,
-        pending: null,
-        busy: null,
-        done: false,
-        ended: false,
+        scene0: scene ?? null,
+        pointer: from,
         preview: null,
+        frame: false,
+        cache: null,
       };
       this.clickTarget = node.id;
     } else {
@@ -560,24 +570,42 @@ export class CanvasView {
       this.markTarget(this.tableAt(toWorld(this.viewport, now))?.id ?? null, "fk-target");
       return;
     }
-    const positions = new Map<string, Point>();
-    let changed = false;
-    for (const m of g.movers) {
-      const pos = dragPosition({ rel: m.startRel, from: g.from, to: now, scale: this.viewport.scale });
-      positions.set(m.id, pos);
-      if (pos.x !== m.startRel.x || pos.y !== m.startRel.y) changed = true;
+    // A drag moves a preview; the core hears about it on release.
+    g.pointer = now;
+    if (!g.frame) {
+      g.frame = true;
+      (this.deps.schedule ?? ((fn) => requestAnimationFrame(fn)))(() => {
+        g.frame = false;
+        if (this.gesture === g) this.updateDrag(g);
+      });
     }
-    if (!changed && !g.sent) return;
-    g.pending = positions;
-    g.latest = positions;
-    g.preview = new Map(g.movers.map((m) => [m.id, positions.get(m.id)!]));
+  }
+
+  /** Where each dragged node is for the pointer at `at`, snapped to the grid. */
+  private dragPositions(g: NodeGesture, at: Point): Map<string, Point> {
+    return new Map(
+      g.movers.map((m) => [m.id, dragPosition({ rel: m.startRel, from: g.from, to: at, scale: this.viewport.scale })]),
+    );
+  }
+
+  /** Where Tables released with the pointer at `at` would go (see `dropTarget`). */
+  private dropTargetFor(g: NodeGesture, at: Point): string | null | undefined {
+    if (!this.deps.gestures || !g.scene0 || g.movers.some((m) => m.group)) return undefined;
+    return dropTarget(
+      g.scene0,
+      toWorld(this.viewport, at),
+      new Set(g.movers.map((m) => m.id)),
+      g.movers.map((m) => m.parent),
+      DROP_STAY_PX / this.viewport.scale,
+    );
+  }
+
+  /** Show the drag at the pointer: the preview, and the Group it would drop into. */
+  private updateDrag(g: NodeGesture) {
+    g.preview = this.dragPositions(g, g.pointer);
     this.applyPreview();
-    if (this.deps.gestures && g.movers.every((m) => !m.group)) {
-      const scene = this.deps.scene();
-      const over = scene ? deepestGroupAt(scene, toWorld(this.viewport, now), new Set(g.movers.map((m) => m.id))) : null;
-      this.markTarget(over, "drop-target");
-    }
-    this.pump(g);
+    const to = this.dropTargetFor(g, g.pointer);
+    this.markTarget(typeof to === "string" ? to : null, "drop-target");
   }
 
   // ---- link tooltip ----------------------------------------------------
@@ -605,17 +633,14 @@ export class CanvasView {
   }
 
   private outlineHover(scene: Scene, link: SceneLink) {
-    const a = scene.nodes.find((n) => n.id === link.from);
-    const b = scene.nodes.find((n) => n.id === link.to);
     this.hoverEl?.remove();
     this.hoverEl = null;
-    if (!a || !b) return;
-    const el = document.createElementNS(SVG_NS, "line");
+    const route = routerFor(scene).route(link);
+    if (!route) return;
+    const tmp = document.createElementNS(SVG_NS, "g");
+    tmp.innerHTML = linkSvg(link, route, this.viewport.scale, (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`));
+    const el = tmp.firstElementChild as SVGElement;
     el.setAttribute("class", `link hover ${link.kind}`);
-    el.setAttribute("x1", String(a.x + a.w / 2));
-    el.setAttribute("y1", String(a.y + a.h / 2));
-    el.setAttribute("x2", String(b.x + b.w / 2));
-    el.setAttribute("y2", String(b.y + b.h / 2));
     this.world.appendChild(el);
     this.hoverEl = el;
   }
@@ -677,51 +702,16 @@ export class CanvasView {
     this.hoverEl = null;
   }
 
-  /** Send the latest pending positions, one command at a time. */
-  private pump(g: NodeGesture) {
-    if (g.busy) return;
-    const hooks = this.deps.gestures;
-    const moves = (m: Map<string, Point>) => [...m].map(([id, p]) => ({ id, x: p.x, y: p.y }));
-    const same = (a: Map<string, Point> | null, b: Map<string, Point>) =>
-      !!a && [...b].every(([id, p]) => a.get(id)?.x === p.x && a.get(id)?.y === p.y);
-    g.busy = (async () => {
-      while (g.pending) {
-        const p = g.pending;
-        g.pending = null;
-        if (same(g.sent, p)) continue;
-        g.sent = p;
-        const list = moves(p);
-        await this.deps.run(
-          list.length > 1 && hooks
-            ? hooks.api.moveNodes(list, true)
-            : this.deps.api.moveNode(list[0].id, list[0].x, list[0].y, true),
-        );
-      }
-      g.busy = null;
-      if (g.done && !g.ended) {
-        g.ended = true;
-        // the drop joins the drag's undo step; a refusal shows its reason and changes nothing
-        if (g.drop !== undefined && hooks && g.latest) {
-          await this.deps.run(hooks.api.dropIntoGroup(moves(g.latest), g.drop));
-        }
-        await this.deps.run(this.deps.api.endDrag());
-      }
-    })();
-  }
-
   /**
-   * Show dragged nodes at their targets before the core confirms them. A
-   * Group's contents move with it, so a Group header drag is as immediate as
-   * a Table drag (the round trip to the core is 25-30 ms at 5,000 Tables).
-   * The offset is taken from the scene being drawn, so it shrinks to nothing
-   * as the core's answers arrive.
+   * Show dragged nodes at their targets without asking the core. A Group's
+   * contents move with it, and the links of everything that moves follow, so
+   * the drag looks the same as the result. The elements are found once per
+   * drawing of the scene, not on every pointer move.
    */
   private applyPreview() {
     const g = this.gesture;
     const scene = this.deps.scene();
     if (!g || g.kind !== "node" || !g.preview || !scene) return;
-    const drawn = new Map<string, Element>();
-    for (const e of this.world.querySelectorAll("[data-id]")) drawn.set(e.getAttribute("data-id")!, e);
     const { byId, kids } = previewIndex(scene);
     const inside = new Set<string>();
     const shift = new Map<string, Point>();
@@ -738,12 +728,91 @@ export class CanvasView {
         todo.push(...(kids.get(c) ?? []));
       }
     }
+    if (g.cache?.gen !== this.drawGen) {
+      // a Group is two elements (body, title layer) sharing one id
+      const nodes = new Map<string, Element[]>();
+      for (const e of this.world.querySelectorAll("[data-id]")) {
+        const k = e.getAttribute("data-id")!;
+        const l = nodes.get(k);
+        if (l) l.push(e);
+        else nodes.set(k, [e]);
+      }
+      const byKey = new Map(scene.links.map((l) => [`${l.kind}|${l.from}|${l.to}|${l.name}`, l]));
+      const links: Element[] = [];
+      const linkObjs: (SceneLink | undefined)[] = [];
+      for (const e of this.world.querySelectorAll("g.link[data-from]")) {
+        const kind = e.getAttribute("class")!.split(" ")[1];
+        const l = byKey.get(`${kind}|${e.getAttribute("data-from")}|${e.getAttribute("data-to")}|${e.getAttribute("data-name")}`);
+        // a link follows the boxes it is drawn on (a collapsed Group stands in for its Tables)
+        if (l && (shift.has(boxOf(l, "from")) || shift.has(boxOf(l, "to")))) {
+          links.push(e);
+          linkObjs.push(l);
+        }
+      }
+      g.cache = { gen: this.drawGen, nodes, links, linkObjs };
+    }
     for (const [id, d] of shift) {
       // a node that moves with a dragged Group follows the Group, not its own entry
       const own = g.preview.has(id) && !inside.has(id) ? d : (shift.get(id) ?? d);
-      const el = drawn.get(id);
-      if (el && (own.x || own.y)) el.setAttribute("transform", `translate(${own.x} ${own.y})`);
+      for (const el of g.cache.nodes.get(id) ?? []) {
+        if (own.x || own.y) el.setAttribute("transform", `translate(${own.x} ${own.y})`);
+        else el.removeAttribute("transform");
+      }
     }
+    // links follow: route them again with the moved boxes
+    const router = routerFor(scene);
+    const moved = (id: string) => {
+      const n = byId.get(id);
+      const d = shift.get(id);
+      return n && d ? { x: n.x + d.x, y: n.y + d.y, w: n.w, h: n.h } : undefined;
+    };
+    for (const [i, l] of g.cache.links.entries()) {
+      const link = g.cache.linkObjs[i];
+      const route = link && router.routeMoved(link, moved);
+      if (!link || !route) continue;
+      const marks = endMarks(route, link.cardinality, markSize(this.viewport.scale));
+      const [line, mark] = l.children;
+      line.setAttribute("d", roundedPath(route.points, cornerRadius(this.viewport.scale)));
+      mark.setAttribute("d", marks.parent + marks.child);
+    }
+  }
+
+  /** Drop the drag: nothing was sent, so only the preview has to go. */
+  private cancelDrag() {
+    if (this.gesture?.kind !== "node") return;
+    this.gesture = null;
+    this.clearOverlay();
+    this.redraw();
+  }
+
+  /**
+   * The drag ended: one command, for the final position and (when released
+   * over another Group) the new Group. A refusal shows its reason and the
+   * preview snaps back.
+   */
+  private async finishDrag(g: NodeGesture, at: Point): Promise<void> {
+    const hooks = this.deps.gestures;
+    const positions = this.dragPositions(g, at);
+    const list = [...positions].map(([id, p]) => ({ id, x: p.x, y: p.y }));
+    const to = this.dropTargetFor(g, at);
+    const drop = to !== undefined && g.movers.some((m) => m.parent !== to);
+    const moved = g.movers.some((m) => {
+      const p = positions.get(m.id)!;
+      return p.x !== m.startRel.x || p.y !== m.startRel.y;
+    });
+    if (!drop && !moved) {
+      this.redraw(); // back where it was
+      return;
+    }
+    const command =
+      drop && hooks
+        ? hooks.api.dropIntoGroup(list, to as string | null)
+        : list.length > 1 && hooks
+          ? hooks.api.moveNodes(list, false)
+          : this.deps.api.moveNode(list[0].id, list[0].x, list[0].y, false);
+    const ok = await this.deps.run(command);
+    await this.deps.run(this.deps.api.endDrag());
+    if (ok === false) this.redraw();
   }
 
   private onUp(e: MouseEvent) {
@@ -755,15 +824,7 @@ export class CanvasView {
     const now = this.point(e);
     const hooks = this.deps.gestures;
     if (g.kind === "node" && g.moved) {
-      if (hooks && g.movers.every((m) => !m.group)) {
-        const scene = this.deps.scene();
-        const to = scene
-          ? deepestGroupAt(scene, toWorld(this.viewport, now), new Set(g.movers.map((m) => m.id)))
-          : undefined;
-        if (to !== undefined && g.movers.some((m) => m.parent !== to)) g.drop = to;
-      }
-      g.done = true;
-      if (!g.busy) this.pump(g);
+      void this.finishDrag(g, now);
       return;
     }
     if (g.kind === "field" && g.moved && hooks) {
@@ -872,7 +933,7 @@ export class CanvasView {
     const x = Math.round(world.x - (anchor?.anchor_x ?? 0));
     const y = Math.round(world.y - (anchor?.anchor_y ?? 0));
     const created =
-      kind === "group" ? hooks.api.addGroupAt(hooks.newGroupId(), parent, x, y) : hooks.api.addTableAt(parent, x, y);
+      kind === "group" ? hooks.api.addGroupAt(null, parent, x, y) : hooks.api.addTableAt(parent, x, y);
     void this.deps.run(
       created.then((ev) => {
         const id = ev.changed_ids[0];
@@ -891,7 +952,8 @@ export class CanvasView {
     if ((e.target as Element | null)?.closest?.("input, textarea, select")) return;
     const hooks = this.deps.gestures;
     if (e.key === "Escape") {
-      if (this.placing) {
+      if (this.gesture?.kind === "node") this.cancelDrag();
+      else if (this.placing) {
         this.placing = null;
         this.svg.classList.remove("placing");
       } else if (this.selection.size > 0) this.setSelection([]);

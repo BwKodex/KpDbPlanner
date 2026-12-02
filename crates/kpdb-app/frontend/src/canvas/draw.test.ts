@@ -22,7 +22,7 @@ const node = (o: Partial<SceneNode>): SceneNode => ({
   group_count: null,
   object_count: null,
   preview: [],
-  fill: null,
+  fill: null, text_color: null,
   ...o,
 });
 const group = (o: Partial<SceneNode>) =>
@@ -42,7 +42,7 @@ const small = scene(
     node({ id: "t1", parent: "g", label: "Invoice", x: 100, y: 100 }),
     node({ id: "t2", parent: "g", label: "Payment", x: 400, y: 100 }),
   ],
-  [{ from: "t1", to: "t2", kind: "fk", name: "" }],
+  [{ from: "t1", to: "t2", kind: "fk", name: "", cardinality: "many" }],
 );
 const frame = (s: Scene, scale: number, extra = {}) =>
   drawFrame({
@@ -87,6 +87,50 @@ describe("level of detail", () => {
   it("draws links only once zoomed in", () => {
     expect(frame(small, 0.1).html).not.toContain('class="link');
     expect(count(frame(small, 0.3).html, 'class="link')).toBe(1);
+  });
+
+  it("keeps a Table's own body background inside a coloured Group; the colour goes on the header", () => {
+    const html = frame(scene([group({ id: "g", fill: "#aabbcc" }), node({ id: "t", parent: "g", fill: "#aabbcc" })]), 1, { fields: new Map([["t", []]]) }).html;
+    // the body is a pale tint of the colour (no fill attribute: the theme's body colour underneath)
+    expect(html).toMatch(/<rect class="box"[^>]*rx="4" style="fill:color-mix\(in srgb, #aabbcc 22%, var\(--table-bg\)\)"\/>/);
+    expect(html).toMatch(/<path class="thead"[^>]*fill="#aabbcc"/);
+  });
+
+  it("uses the label colour the scene picked for a fill, on the Table's name and the Group's title", () => {
+    const html = frame(
+      scene([
+        group({ id: "g", label: "G", fill: "#223344", text_color: "#f0f6fc" }),
+        node({ id: "t", label: "T", parent: "g", fill: "#445566", text_color: "#1f2328" }),
+      ]),
+      1,
+      { fields: new Map([["t", [{ id: "id", type_label: "integer", primary_key: true, nullable: false }]]]) },
+    ).html;
+    expect(html).toMatch(/class="title"[^>]*style="fill:#f0f6fc"/);
+    expect(html).toMatch(/class="name"[^>]*style="fill:#1f2328"/);
+    expect(html).not.toMatch(/class="field[^"]*"[^>]*fill=/); // Fields sit on the plain body
+  });
+
+  it("gives a Group a glass sheen", () => {
+    const html = frame(small, 1).html;
+    expect(html).toContain('id="kp-sheen"');
+    expect(html).toContain('class="sheen"');
+  });
+
+  it("draws a link as a right-angled rounded line with a mark at each end", () => {
+    const html = frame(small, 1).html;
+    const route = html.match(/<path class="route" d="([^"]+)"/)![1];
+    expect(route).toMatch(/^M[\d. -]+(L|Q)/);
+    expect(html).toContain('<path class="mark" d="M'); // arrowhead + crow's foot
+    expect(html).toContain('data-name=""');
+  });
+
+  it("draws a one-to-one link with a bar, not a crow's foot", () => {
+    const one = scene(small.nodes, [{ from: "t1", to: "t2", kind: "fk", name: "", cardinality: "one" }]);
+    const many = frame(small, 1).html.match(/class="mark" d="([^"]+)"/)![1];
+    const bar = frame(one, 1).html.match(/class="mark" d="([^"]+)"/)![1];
+    expect(bar.length).toBeLessThan(many.length);
+    expect((bar.match(/M/g) ?? []).length).toBe(2); // arrowhead and bar
+    expect((many.match(/M/g) ?? []).length).toBe(3); // arrowhead and the two strokes of the foot
   });
 });
 
@@ -142,7 +186,7 @@ describe("Groups", () => {
   it("draws the colour for the theme it was given, with the theme's label colour", () => {
     const f = frame(small, 0.3);
     expect(f.html).toContain('fill="#aabbcc"');
-    expect(f.html).toContain('fill="#112233"');
+    expect(f.html).toContain('style="fill:#112233"');
   });
 
   it("puts the Table-count badge in the title run", () => {

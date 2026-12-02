@@ -33,6 +33,46 @@ impl Rgb {
     }
 }
 
+impl Rgb {
+    /// The complementary colour: the hue turned half way round, saturation
+    /// and lightness kept. Greys come back unchanged.
+    pub fn complement(self) -> Rgb {
+        let (r, g, b) = (
+            f64::from(self.0) / 255.0,
+            f64::from(self.1) / 255.0,
+            f64::from(self.2) / 255.0,
+        );
+        let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+        let d = max - min;
+        if d == 0.0 {
+            return self;
+        }
+        let l = (max + min) / 2.0;
+        let s = d / (1.0 - (2.0 * l - 1.0).abs());
+        let h = if max == r {
+            ((g - b) / d).rem_euclid(6.0)
+        } else if max == g {
+            (b - r) / d + 2.0
+        } else {
+            (r - g) / d + 4.0
+        } * 60.0;
+        let h = (h + 180.0) % 360.0;
+        let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+        let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
+        let m = l - c / 2.0;
+        let (r, g, b) = match (h / 60.0) as u32 {
+            0 => (c, x, 0.0),
+            1 => (x, c, 0.0),
+            2 => (0.0, c, x),
+            3 => (0.0, x, c),
+            4 => (x, 0.0, c),
+            _ => (c, 0.0, x),
+        };
+        let q = |v: f64| ((v + m) * 255.0 + 0.5).floor() as u8;
+        Rgb(q(r), q(g), q(b))
+    }
+}
+
 impl fmt::Display for Rgb {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.to_hex())
@@ -127,6 +167,9 @@ pub mod codes {
     /// A colour has too little contrast with the dark theme's label
     /// (warning).
     pub const LOW_CONTRAST_DARK: &str = "KP0953";
+    /// A Layout entry's `text_color` is not a colour (warning; it is
+    /// ignored).
+    pub const INVALID_LAYOUT_TEXT_COLOR: &str = "KP0954";
 }
 
 /// The two themes a Group colour is drawn under.
@@ -185,6 +228,33 @@ impl Theme {
             Theme::Light => codes::LOW_CONTRAST_LIGHT,
             Theme::Dark => codes::LOW_CONTRAST_DARK,
         }
+    }
+}
+
+/// The label colour to draw on `fill` in `theme`: the theme's own, unless its
+/// contrast is below [`MIN_CONTRAST`], then whichever of the two theme labels
+/// reads better.
+pub fn label_for(theme: Theme, fill: Rgb) -> Rgb {
+    let own = theme.label();
+    if contrast(fill, own) >= MIN_CONTRAST {
+        return own;
+    }
+    let (a, b) = (Theme::Light.label(), Theme::Dark.label());
+    if contrast(fill, a) >= contrast(fill, b) {
+        a
+    } else {
+        b
+    }
+}
+
+/// The text colour for the best contrast against `bg`: white or black, the
+/// two ends of the grey scale (any grey between them reads worse).
+pub fn best_text(bg: Rgb) -> Rgb {
+    let (white, black) = (Rgb(255, 255, 255), Rgb(0, 0, 0));
+    if contrast(bg, white) >= contrast(bg, black) {
+        white
+    } else {
+        black
     }
 }
 
@@ -292,6 +362,16 @@ pub(crate) fn resolve_nodes(
                 id_path: Some(id.clone()),
             });
         }
+        if let Some(Err(msg)) = node.text_color.as_deref().map(parse) {
+            diags.push(crate::Diagnostic {
+                severity: crate::Severity::Warning,
+                code: codes::INVALID_LAYOUT_TEXT_COLOR,
+                message: format!("Layout text colour of `{id}`: {msg}; it is ignored"),
+                file: layout.map(crate::layout::path_of),
+                line: None,
+                id_path: Some(id.clone()),
+            });
+        }
         let explicit = node
             .color
             .as_deref()
@@ -304,7 +384,7 @@ pub(crate) fn resolve_nodes(
             .and_then(|p| p.resolved_color)
             .map(|c| match node.kind {
                 NodeKind::Group => c.lightened(LIGHTEN_PER_DEPTH),
-                NodeKind::Object(_) => c,
+                NodeKind::Object(_) => c.complement(),
             });
         let resolved = explicit.or(inherited);
         if node.kind == NodeKind::Group {

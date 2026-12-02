@@ -38,4 +38,14 @@ preview: Array<string>,
 /**
  * `#rrggbb`, already mixed for the requested theme.
  */
-fill: string | null, };
+fill: string | null, 
+/**
+ * `#rrggbb`: the text colour to use on `fill` (black or white for the
+ * best contrast, or the one set by hand). `None`: use the theme's.
+ */
+text_color: string | null, 
+/**
+ * Present (`true`) when `text_color` was set by hand in the Layout, not
+ * chosen for the fill.
+ */
+text_manual?: boolean, };

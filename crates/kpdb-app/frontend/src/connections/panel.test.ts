@@ -163,7 +163,7 @@ describe("SectionsPanel", () => {
     const host = document.createElement("div");
     new SectionsPanel(host, api, { say });
     await flush();
-    fill(host, { name: "x", kind: "ddl", dialect: "postgresql" });
+    fill(host, { name: "x", kind: "ddl", dialect: "postgresql", path: "db/schema.sql" });
     host.querySelector<HTMLButtonElement>(".b-save-source")!.click();
     await flush();
     expect(say).toHaveBeenCalledWith(expect.stringContaining("bad source"), true);

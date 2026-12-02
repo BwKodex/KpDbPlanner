@@ -142,6 +142,14 @@ pub struct SceneNode {
     pub preview: Vec<String>,
     /// `#rrggbb`, already mixed for the requested theme.
     pub fill: Option<String>,
+    /// `#rrggbb`: the text colour to use on `fill` (black or white for the
+    /// best contrast, or the one set by hand). `None`: use the theme's.
+    pub text_color: Option<String>,
+    /// Present (`true`) when `text_color` was set by hand in the Layout, not
+    /// chosen for the fill.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub text_manual: Option<bool>,
 }
 
 /// Everything the canvas draws for one Layout and theme. A render cache the

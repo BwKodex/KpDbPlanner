@@ -1,10 +1,10 @@
 //! Layout commands and the Session's view of Layouts.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use toml_edit::{DocumentMut, Table, Value};
 
-use super::edit::{diag, insert_table, set_value, table_at_mut, unsupported};
+use super::edit::{diag, insert_table, insert_tables, set_value, table_at_mut, unsupported};
 use super::{codes as cmd_codes, Command, Session, Tx};
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::layout::{self, codes, NodeKind, Resolved};
@@ -138,6 +138,103 @@ pub(super) fn write_position(t: &mut Table, parent: Option<&str>, x: i64, y: i64
     set_value(t, "y", Value::from(layout::snap(y)));
 }
 
+/// Pin what auto-placement would otherwise shift, before a move writes its
+/// entry.
+///
+/// An Object or Group with no entry in the Layout is auto-placed: laid out in
+/// a grid after whatever has a stored position, and a Group's own position
+/// follows from its slot among its siblings. Move one Table and the grid
+/// closes over the gap (its siblings jump), and relative coordinates written
+/// for a Group whose position is itself automatic move with the Group once
+/// its contents change, so a Table dropped into such a Group lands somewhere
+/// else. So the first time a move touches a Layout, everything auto-placed in
+/// the affected places is written down where it is now: the children of each
+/// Group in `around`, of their ancestors, and of the root. Nothing else moves
+/// on screen, and the moved node lands exactly where it was put.
+///
+/// A Layout that stores every position (such as one from auto-arrange) has
+/// nothing to pin, and this costs nothing but a parse that is cached.
+/// Returns the Layout as resolved (see [`pin_auto_placed_in`]).
+pub(super) fn pin_auto_placed(
+    tx: &mut Tx<'_>,
+    layout_name: &str,
+    around: &[Option<String>],
+) -> Result<Option<Resolved>, Diagnostic> {
+    let parsed = parsed_layout(tx, layout_name)?;
+    pin_auto_placed_in(tx, layout_name, around, &parsed)
+}
+
+/// The parsed Layout `name`: the cached parse of the committed file, or a
+/// parse of the text as this command has changed it so far.
+fn parsed_layout(
+    tx: &mut Tx<'_>,
+    name: &str,
+) -> Result<std::sync::Arc<Result<layout::LayoutFile, Diagnostic>>, Diagnostic> {
+    check_name(name)?;
+    Ok(match tx.committed_layout(name) {
+        Some(p) => p,
+        None => {
+            let text = layout_doc(tx, name)?.to_string();
+            std::sync::Arc::new(layout::parse(&layout::path_of(name), &text))
+        }
+    })
+}
+
+/// [`pin_auto_placed`] for a Layout that is already parsed. Returns the Layout
+/// as resolved *before* the pins were written, which is also how it resolves
+/// after (pinning moves nothing), or `None` for an unreadable Layout.
+pub(super) fn pin_auto_placed_in(
+    tx: &mut Tx<'_>,
+    layout_name: &str,
+    around: &[Option<String>],
+    parsed: &std::sync::Arc<Result<layout::LayoutFile, Diagnostic>>,
+) -> Result<Option<Resolved>, Diagnostic> {
+    // an unreadable Layout is left alone (it degrades to auto-placement)
+    if parsed.as_ref().is_err() {
+        return Ok(None);
+    }
+    let now = layout::resolve_parsed(tx.project(), Some(layout_name), parsed.as_ref());
+    let mut scope: HashSet<Option<String>> = HashSet::from([None]);
+    for p in around {
+        let mut at = p.clone();
+        while let Some(id) = at {
+            if !scope.insert(Some(id.clone())) {
+                break;
+            }
+            at = now.nodes.get(&id).and_then(|n| n.parent.clone());
+        }
+    }
+    let pins: Vec<(String, Option<String>, i64, i64)> = now
+        .nodes
+        .values()
+        .filter(|n| !n.stored && scope.contains(&n.parent))
+        .map(|n| (n.id.clone(), n.parent.clone(), n.x, n.y))
+        .collect();
+    if pins.is_empty() {
+        return Ok(Some(now));
+    }
+    let doc = layout_doc(tx, layout_name)?;
+    // entries that only carry flags (hidden, collapsed, colour) get their position;
+    // the rest are new, and go in together (inserting one by one re-reads the whole
+    // file each time, which is quadratic for a Project with no Layout yet)
+    let mut fresh: Vec<(String, Table)> = Vec::new();
+    for (id, parent, x, y) in pins {
+        let has_entry = doc
+            .get("entries")
+            .and_then(|e| e.as_table_like())
+            .is_some_and(|t| t.contains_key(&id));
+        if has_entry {
+            write_position(entry_mut(doc, &id)?, parent.as_deref(), x, y);
+        } else {
+            let mut t = Table::new();
+            write_position(&mut t, parent.as_deref(), x, y);
+            fresh.push((id, t));
+        }
+    }
+    insert_tables(doc, &["entries"], fresh, &[&["entries"]])?;
+    Ok(Some(now))
+}
+
 /// Recompute the relative coordinates of `id` for a move into `new_group`
 /// (`None`: the root), so it stays where it is on screen. Call it from any
 /// command that changes an Object's or Group's parent, before or after the
@@ -205,7 +302,15 @@ pub fn rebase_layouts_many(
         if moving.is_empty() {
             continue;
         }
-        let now = layout::resolve_parsed(tx.project(), Some(&name), parsed.as_ref());
+        // keep everything else where it is on screen, then work from that: pinning
+        // moves nothing, so the Layout resolves the same before and after it
+        let mut around: Vec<Option<String>> = vec![new_group.map(String::from)];
+        for id in &moving {
+            around.push(locate(tx, id)?.1);
+        }
+        let Some(now) = pin_auto_placed_in(tx, &name, &around, &parsed)? else {
+            continue;
+        };
         let anchor = new_group
             .and_then(|g| now.nodes.get(g))
             .map_or((0, 0), |g| (g.abs_x, g.abs_y));
@@ -483,6 +588,7 @@ impl MoveNode {
 impl Command for MoveNode {
     fn apply(&self, tx: &mut Tx<'_>) -> Result<Vec<String>, Diagnostic> {
         let (_, parent) = locate(tx, &self.id)?;
+        pin_auto_placed(tx, &self.layout, std::slice::from_ref(&parent))?;
         let doc = layout_doc(tx, &self.layout)?;
         write_position(entry_mut(doc, &self.id)?, parent.as_deref(), self.x, self.y);
         Ok(vec![self.id.clone()])

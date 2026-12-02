@@ -13,6 +13,11 @@
       <div class="tb-group" role="group" aria-label="Project">
         <button id="new-project" class="tb-btn" type="button" data-icon="new-project" data-tip="New Project…"></button>
         <button id="open" class="tb-btn" type="button" data-icon="open" data-tip="Open Project…"></button>
+        <span class="recent-wrap">
+          <button id="recent" class="tb-btn" type="button" data-icon="recent" data-tip="Open a recent Project" aria-haspopup="menu" aria-expanded="false"></button>
+          <div id="recent-menu" class="recent-menu" role="menu" hidden></div>
+        </span>
+        <button id="storage" class="tb-btn" type="button" data-icon="storage-single" data-tip="Storage: one file (click to split into a file per Group)" disabled></button>
       </div>
       <div class="tb-group" role="group" aria-label="Edit">
         <button id="undo" class="tb-btn" type="button" data-icon="undo" data-tip="Undo (Ctrl+Z)" disabled></button>

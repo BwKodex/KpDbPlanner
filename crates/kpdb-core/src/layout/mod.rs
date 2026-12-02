@@ -94,6 +94,9 @@ pub struct Entry {
     pub hidden: Option<bool>,
     pub collapsed: Option<bool>,
     pub color: Option<String>,
+    /// A text colour set by hand (the label of a Group, the name of an
+    /// Object); absent: chosen automatically for the fill.
+    pub text_color: Option<String>,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -242,6 +245,8 @@ pub struct Node {
     pub visible: bool,
     /// The Layout's colour override, as written.
     pub color: Option<String>,
+    /// The Layout's text colour, as written (set by hand).
+    pub text_color: Option<String>,
     /// The colour to draw with: the Layout's override, else the Group's own
     /// colour, else the parent's resolved colour lightened one step (see
     /// [`crate::color`]). Objects take their Group's colour as it is.
@@ -334,6 +339,7 @@ struct Item {
     hidden: bool,
     collapsed: bool,
     color: Option<String>,
+    text_color: Option<String>,
 }
 
 struct Arranger<'a> {
@@ -414,6 +420,7 @@ impl Arranger<'_> {
                     hidden,
                     collapsed,
                     color: entry.and_then(|e| e.color.clone()),
+                    text_color: entry.and_then(|e| e.text_color.clone()),
                 },
             );
         }
@@ -533,6 +540,7 @@ impl Arranger<'_> {
                     collapsed: it.collapsed,
                     visible: vis,
                     color: it.color.clone(),
+                    text_color: it.text_color.clone(),
                     resolved_color: None,
                 },
             );

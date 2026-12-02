@@ -10,7 +10,7 @@ export interface GestureApi {
   moveNodes(moves: NodeMove[], drag: boolean): Promise<ChangeEvent>;
   dropIntoGroup(moves: NodeMove[], to: string | null): Promise<ChangeEvent>;
   addTableAt(group: string | null, x: number, y: number): Promise<ChangeEvent>;
-  addGroupAt(id: string, parent: string | null, x: number, y: number): Promise<ChangeEvent>;
+  addGroupAt(id: string | null, parent: string | null, x: number, y: number): Promise<ChangeEvent>;
   setCollapsedMany(ids: string[], collapsed: boolean): Promise<ChangeEvent>;
   setHidden(ids: string[], hidden: boolean): Promise<ChangeEvent>;
 }
@@ -30,8 +30,6 @@ export interface GestureHooks {
   bulk: BulkActions;
   /** A Field was dropped on a Table: open the foreign key dialog. */
   foreignKey(source: FieldRef, target: DropTarget): void;
-  /** An unused Id for a new Group. */
-  newGroupId(): string;
   /** Show a message (a refusal or a hint). */
   say(text: string, isError?: boolean): void;
 }

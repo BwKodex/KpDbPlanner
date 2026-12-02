@@ -22,7 +22,7 @@ const node = (id: string, x: number, y: number): SceneNode => ({
   group_count: null,
   object_count: null,
   preview: [],
-  fill: null,
+  fill: null, text_color: null,
 });
 // a at (0..100), b at (400..500), c at (0..100, 400..500): centres (50,50), (450,50), (50,450)
 const scene: Scene = {
@@ -31,10 +31,23 @@ const scene: Scene = {
   label_color: "#000",
   hidden: [],
   links: [
-    { from: "a", to: "b", kind: "fk", name: "fk_ab" },
-    { from: "a", to: "c", kind: "view", name: "" },
+    { from: "a", to: "b", kind: "fk", name: "fk_ab", cardinality: "many" },
+    { from: "a", to: "c", kind: "view", name: "", cardinality: "many" },
   ],
 };
+
+describe("nearestLink on routed lines", () => {
+  it("follows the bends of the line, not the straight way between the tables", () => {
+    const s: Scene = {
+      ...scene,
+      nodes: [node("a", 0, 0), node("b", 400, 300)],
+      links: [{ from: "a", to: "b", kind: "fk", name: "x", cardinality: "many" }],
+    };
+    // the straight centre-to-centre line would pass (225, 175); the routed one bends at x = 250
+    expect(nearestLink(s, { x: 250, y: 200 }, 4)?.name).toBe("x");
+    expect(nearestLink(s, { x: 200, y: 140 }, 4)).toBeNull();
+  });
+});
 
 describe("nearestLink", () => {
   it("finds the link whose line passes close to the pointer", () => {
@@ -50,7 +63,7 @@ describe("nearestLink", () => {
     expect(nearestLink(scene, { x: 50, y: 150 }, 12)?.kind).toBe("view");
   });
   it("ignores a link whose end is not in the scene", () => {
-    const s = { ...scene, links: [{ from: "a", to: "zz", kind: "fk", name: "x" }] };
+    const s = { ...scene, links: [{ from: "a", to: "zz", kind: "fk", name: "x", cardinality: "many" }] };
     expect(nearestLink(s, { x: 50, y: 50 }, 50)).toBeNull();
   });
 });

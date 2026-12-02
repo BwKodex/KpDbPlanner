@@ -27,6 +27,20 @@ pub struct SceneLink {
     /// The foreign key's constraint Id (empty for the other kinds). With
     /// `from`, `to` and `kind` it identifies the link for `link_details`.
     pub name: String,
+    /// What the child end of a foreign key looks like on the canvas: `many`
+    /// (one parent, many children) or `one` (the child columns are unique, so
+    /// at most one child). Empty for views and triggers.
+    pub cardinality: String,
+    /// The collapsed Group the line starts at, when `from` is hidden inside
+    /// one; absent when the line starts at `from` itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub from_box: Option<String>,
+    /// The collapsed Group the line ends at, when `to` is hidden inside one;
+    /// absent when the line ends at `to` itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub to_box: Option<String>,
 }
 
 /// One end of a link, for the tooltip.

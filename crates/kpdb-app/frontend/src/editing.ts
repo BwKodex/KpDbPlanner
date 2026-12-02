@@ -163,7 +163,7 @@ export class Editing {
     this.deps.reveal(id);
   }
 
-  private async save(): Promise<void> {
+  async save(): Promise<void> {
     await this.run(
       saveWithConfirmation(this.deps.api, (files) =>
         confirmDialog({
@@ -204,11 +204,8 @@ export class Editing {
   }
 
   private addGroup(): Promise<void> {
-    const taken = knownIds(this.deps.getState().summary);
-    let n = 1;
-    while (taken.has(n === 1 ? "group" : `group_${n}`)) n++;
-    const id = n === 1 ? "group" : `group_${n}`;
-    return this.afterAdd(this.deps.api.edit({ type: "add_group", id, parent: this.currentGroup(), display_name: null }));
+    // no Id: the core picks a free one, so a stale summary cannot cause a clash
+    return this.afterAdd(this.deps.api.edit({ type: "add_group", id: null, parent: this.currentGroup(), display_name: null }));
   }
 
   private async toggleProblems(): Promise<void> {

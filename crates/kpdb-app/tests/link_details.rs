@@ -57,3 +57,92 @@ fn a_link_that_no_longer_exists_is_refused() {
         .unwrap_err();
     assert_eq!(err.diagnostics[0].code, "KP1501");
 }
+
+mod common;
+
+const ONE_AND_MANY: &str = r#"format_version = 1
+name = "shop"
+
+[tables.customer]
+primary_key = ["id"]
+[tables.customer.fields.id]
+type = "integer"
+
+[tables.profile]
+primary_key = ["customer_id"]
+[tables.profile.fields.customer_id]
+type = "integer"
+[tables.profile.foreign_keys.fk_customer]
+fields = ["customer_id"]
+references = "customer"
+
+[tables.invoice]
+primary_key = ["id"]
+[tables.invoice.fields.id]
+type = "integer"
+[tables.invoice.fields.customer_id]
+type = "integer"
+[tables.invoice.foreign_keys.fk_customer]
+fields = ["customer_id"]
+references = "customer"
+
+[tables.login]
+primary_key = ["id"]
+[tables.login.fields.id]
+type = "integer"
+[tables.login.fields.customer_id]
+type = "integer"
+[tables.login.unique.one_per_customer]
+fields = ["customer_id"]
+[tables.login.foreign_keys.fk_customer]
+fields = ["customer_id"]
+references = "customer"
+
+[views.customer_names]
+depends_on = ["customer"]
+"#;
+
+#[test]
+fn a_scene_link_says_whether_it_is_one_to_one_or_one_to_many() {
+    let e = common::env(ONE_AND_MANY, &[]);
+    let scene = e.app.scene(ThemeName::Light).unwrap();
+    let card = |from: &str| {
+        scene
+            .links
+            .iter()
+            .find(|l| l.from == from)
+            .unwrap_or_else(|| panic!("no link from {from}"))
+            .cardinality
+            .clone()
+    };
+    assert_eq!(
+        card("invoice"),
+        "many",
+        "an ordinary foreign key: one parent, many children"
+    );
+    assert_eq!(card("profile"), "one", "the foreign key is the primary key");
+    assert_eq!(card("login"), "one", "the foreign key column is unique");
+    assert_eq!(
+        card("customer_names"),
+        "",
+        "a view dependency has no cardinality"
+    );
+}
+
+#[test]
+fn the_cardinality_the_scene_shows_is_the_one_the_tooltip_explains() {
+    let e = common::env(ONE_AND_MANY, &[]);
+    let scene = e.app.scene(ThemeName::Light).unwrap();
+    for l in scene.links.iter().filter(|l| l.kind == "fk") {
+        let d = e
+            .app
+            .link_details(&l.from, &l.to, &l.kind, &l.name)
+            .unwrap();
+        let expect = if d.relationship.as_deref() == Some("one-to-one") {
+            "one"
+        } else {
+            "many"
+        };
+        assert_eq!(l.cardinality, expect, "{}", l.from);
+    }
+}

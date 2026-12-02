@@ -47,6 +47,41 @@ export function deepestGroupAt(scene: Scene, at: Point, moving: Set<string>): st
   return best?.id ?? null;
 }
 
+/**
+ * Where Tables dropped at `at` end up: a Group Id, `null` for the Project
+ * root, or `undefined` when nothing should change (every one is already
+ * there).
+ *
+ * `scene` must be the scene as it was when the drag began. A Group's frame is
+ * derived from what it holds, so while a Table is dragged out of its Group the
+ * frame would follow it and always contain the pointer; the frozen frames are
+ * what the user was aiming at.
+ *
+ * Dropping on empty space only leaves the Group when it is clearly outside:
+ * within `margin` (world units) of the Group a Table came from, it stays and
+ * the Group grows around it, so nudging a Table past its Group's edge while
+ * arranging does not throw it out.
+ */
+export function dropTarget(
+  scene: Scene,
+  at: Point,
+  moving: Set<string>,
+  parents: (string | null)[],
+  margin: number,
+): string | null | undefined {
+  const over = deepestGroupAt(scene, at, moving);
+  if (over !== null) return parents.every((p) => p === over) ? undefined : over;
+  if (parents.every((p) => p === null)) return undefined;
+  const nodes = byId(scene);
+  for (const p of parents) {
+    const g = p === null ? undefined : nodes.get(p);
+    if (g && contains({ ...g, x: g.x - margin, y: g.y - margin, w: g.w + 2 * margin, h: g.h + 2 * margin }, at)) {
+      return undefined;
+    }
+  }
+  return null;
+}
+
 /** `ids` without the nodes whose Group is in `ids` too (the Group moves them). */
 export function topLevelIds(scene: Scene, ids: string[]): string[] {
   const nodes = byId(scene);

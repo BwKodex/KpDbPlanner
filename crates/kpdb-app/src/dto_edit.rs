@@ -73,6 +73,18 @@ pub enum EditRequest {
         attrs: Vec<Attr>,
         enum_values: Vec<String>,
     },
+    /// Set (or, with `null`, clear) the colour of a Table or other Object in
+    /// the active Layout.
+    SetLayoutColor {
+        id: String,
+        color: Option<String>,
+    },
+    /// Set (or, with `null`, clear) the text colour of a Group or Object in
+    /// the active Layout.
+    SetLayoutTextColor {
+        id: String,
+        color: Option<String>,
+    },
     /// Any Object, tables included.
     EditObject {
         id: String,
@@ -162,8 +174,9 @@ pub enum EditRequest {
         on_delete: Option<String>,
         on_update: Option<String>,
     },
+    /// `id: null` picks a free one (`group`, `group_2`, ...).
     AddGroup {
-        id: String,
+        id: Option<String>,
         parent: Option<String>,
         display_name: Option<String>,
     },
@@ -294,8 +307,14 @@ pub struct Inspector {
     pub db_name: Option<String>,
     pub display_name: String,
     pub comment: Option<String>,
-    /// Groups: the colour as written.
+    /// The colour as written: a Group's own, or an Object's in the active
+    /// Layout.
     pub color: Option<String>,
+    /// The text colour set by hand in the active Layout (a Group's or an
+    /// Object's); absent when it is chosen automatically.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub text_color: Option<String>,
     /// Kind-specific attributes of views, procedures, triggers, sequences.
     pub attrs: Vec<AttrValue>,
     pub table: Option<TableInspector>,

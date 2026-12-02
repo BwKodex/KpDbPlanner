@@ -25,7 +25,7 @@ const node = (o: Partial<SceneNode>): SceneNode => ({
   group_count: null,
   object_count: null,
   preview: [],
-  fill: null,
+  fill: null, text_color: null,
   ...o,
 });
 
@@ -85,7 +85,6 @@ beforeEach(async () => {
     },
     bulk: { moveTo: vi.fn(), setProperty: vi.fn(), remove: vi.fn() },
     foreignKey: vi.fn(),
-    newGroupId: () => "group_9",
     say: vi.fn(),
   } as never;
   selected = [];
@@ -95,7 +94,12 @@ beforeEach(async () => {
     gestures: hooks,
     onSelect: (id) => selected.push(id),
     run: async (p) => {
-      await p;
+      try {
+        await p;
+        return true;
+      } catch {
+        return false;
+      }
     },
     schedule: (fn) => fn(),
   });
@@ -137,16 +141,18 @@ describe("multi-select", () => {
     tableRect("t").dispatchEvent(ev("pointerdown", 50, 60));
     tableRect("t").dispatchEvent(ev("pointermove", 90, 79));
     await tick();
+    expect(hooks.api.moveNodes).not.toHaveBeenCalled(); // a preview until release
+    tableRect("t").dispatchEvent(ev("pointerup", 90, 79));
+    await tick();
+    expect(hooks.api.moveNodes).toHaveBeenCalledTimes(1);
     expect(hooks.api.moveNodes).toHaveBeenLastCalledWith(
       [
         { id: "t", x: 56, y: 64 },
         { id: "u", x: 344, y: 64 },
       ],
-      true,
+      false,
     );
     expect(canvasApi.moveNode).not.toHaveBeenCalled();
-    tableRect("t").dispatchEvent(ev("pointerup", 90, 79));
-    await tick();
     expect(canvasApi.endDrag).toHaveBeenCalledTimes(1);
   });
 
@@ -157,9 +163,10 @@ describe("multi-select", () => {
     tableRect("t").dispatchEvent(ev("pointerup", 50, 60, { shiftKey: true }));
     el('[data-id="g"] .hdr').dispatchEvent(ev("pointerdown", 600, 10));
     el('[data-id="g"] .hdr').dispatchEvent(ev("pointermove", 640, 10));
+    el('[data-id="g"] .hdr').dispatchEvent(ev("pointerup", 640, 10));
     await tick();
     // only one top-level node moves, so the single-node command is used
-    expect(canvasApi.moveNode).toHaveBeenLastCalledWith("g", 40, 0, true);
+    expect(canvasApi.moveNode).toHaveBeenLastCalledWith("g", 40, 0, false);
     expect(hooks.api.moveNodes).not.toHaveBeenCalled();
   });
 
@@ -219,6 +226,94 @@ describe("dropping Tables into and out of Groups", () => {
   });
 });
 
+describe("a drag is a preview until the pointer is released", () => {
+  it("sends nothing while dragging, however far, and shows the Table at the pointer", async () => {
+    tableRect("t").dispatchEvent(ev("pointerdown", 50, 60));
+    tableRect("t").dispatchEvent(ev("pointermove", 500, 200));
+    tableRect("t").dispatchEvent(ev("pointermove", 1000, 300));
+    await tick();
+    expect(canvasApi.moveNode).not.toHaveBeenCalled();
+    expect(hooks.api.moveNodes).not.toHaveBeenCalled();
+    expect(hooks.api.dropIntoGroup).not.toHaveBeenCalled();
+    expect(el('[data-id="t"]').getAttribute("transform")).toMatch(/^translate\(/);
+  });
+
+  it("highlights the Group it would drop into while dragging", () => {
+    tableRect("t").dispatchEvent(ev("pointerdown", 50, 60));
+    tableRect("t").dispatchEvent(ev("pointermove", 1000, 300));
+    expect(el('[data-id="g2"]').classList.contains("drop-target") || !!wrap.querySelector(".drop-target")).toBe(true);
+    tableRect("t").dispatchEvent(ev("pointermove", 90, 79)); // back inside its own Group: no target
+    expect(wrap.querySelector(".drop-target")).toBeNull();
+  });
+
+  it("drops into the Group the pointer was over, even if the Groups change shape meanwhile", async () => {
+    // Billing's frame is derived from what it holds, so the core stretches it
+    // around a Table dragged out of it. The drop must use the frames the user
+    // aimed at, not the stretched ones: this is the "drop does nothing" bug.
+    tableRect("t").dispatchEvent(ev("pointerdown", 50, 60));
+    tableRect("t").dispatchEvent(ev("pointermove", 1000, 300));
+    current = { ...current, nodes: current.nodes.map((n) => (n.id === "g" ? { ...n, w: 1450 } : n)) };
+    tableRect("t").dispatchEvent(ev("pointerup", 1000, 300));
+    await tick();
+    expect(hooks.api.dropIntoGroup).toHaveBeenCalledTimes(1);
+    expect((hooks.api.dropIntoGroup as unknown as { mock: { calls: [unknown, string][] } }).mock.calls[0][1]).toBe("g2");
+  });
+
+  it("lands exactly where the preview showed it: the final position is the snapped pointer position", async () => {
+    tableRect("t").dispatchEvent(ev("pointerdown", 50, 60));
+    tableRect("t").dispatchEvent(ev("pointermove", 1000, 300));
+    const shown = el('[data-id="t"]').getAttribute("transform");
+    tableRect("t").dispatchEvent(ev("pointerup", 1000, 300));
+    await tick();
+    const [moves] = (hooks.api.dropIntoGroup as unknown as { mock: { calls: [{ x: number; y: number }[]][] } }).mock.calls[0];
+    // preview = translate(dx dy) from the Table's old relative position
+    expect(shown).toBe(`translate(${moves[0].x - 16} ${moves[0].y - 48})`);
+  });
+
+  it("nudging a Table a little past its Group's edge keeps it in the Group", async () => {
+    tableRect("t").dispatchEvent(ev("pointerdown", 50, 60));
+    tableRect("t").dispatchEvent(ev("pointermove", 830, 300)); // 30 units outside Billing, over no Group
+    tableRect("t").dispatchEvent(ev("pointerup", 830, 300));
+    await tick();
+    expect(hooks.api.dropIntoGroup).not.toHaveBeenCalled();
+    expect((hooks.api.moveNodes as unknown as ReturnType<typeof vi.fn>).mock.calls.length + canvasApi.moveNode.mock.calls.length).toBe(1);
+  });
+
+  it("a refused drop snaps the Table back", async () => {
+    (hooks.api.dropIntoGroup as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("refused"));
+    tableRect("t").dispatchEvent(ev("pointerdown", 50, 60));
+    tableRect("t").dispatchEvent(ev("pointermove", 1000, 300));
+    tableRect("t").dispatchEvent(ev("pointerup", 1000, 300));
+    await tick();
+    expect(el('[data-id="t"]').getAttribute("transform")).toBeNull();
+  });
+
+  it("the links of a dragged Table follow it", () => {
+    current = { ...current, links: [{ from: "t", to: "t2", kind: "fk", name: "fk_t", cardinality: "many" }] };
+    view.redraw();
+    const d = () => wrap.querySelector<SVGPathElement>('g.link[data-from="t"] path.route')!.getAttribute("d")!;
+    const start = (p: string) => p.slice(0, p.indexOf("L"));
+    const end = (p: string) => p.slice(p.lastIndexOf("L"));
+    const before = d();
+    tableRect("t").dispatchEvent(ev("pointerdown", 50, 60));
+    tableRect("t").dispatchEvent(ev("pointermove", 90, 79)); // snapped to +40, +16
+    expect(start(d())).not.toBe(start(before)); // the end on the dragged Table moved
+    expect(end(d())).toBe(end(before)); // the other end did not
+    expect(d()).toMatch(/^M[\d. -]+(L[\d. -]+|Q[\d. -]+)+$/);
+  });
+
+  it("Escape during the drag cancels it", async () => {
+    tableRect("t").dispatchEvent(ev("pointerdown", 50, 60));
+    tableRect("t").dispatchEvent(ev("pointermove", 1000, 300));
+    wrap.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    tableRect("t").dispatchEvent(ev("pointerup", 1000, 300));
+    await tick();
+    expect(hooks.api.dropIntoGroup).not.toHaveBeenCalled();
+    expect(canvasApi.moveNode).not.toHaveBeenCalled();
+    expect(el('[data-id="t"]').getAttribute("transform")).toBeNull();
+  });
+});
+
 describe("dragging a Field to another Table", () => {
   it("opens the foreign key dialog for the Field and the Field row it was released on", async () => {
     const field = el('[data-id="t"] [data-field="number"]');
@@ -272,7 +367,7 @@ describe("creating on the canvas", () => {
     svg().dispatchEvent(ev("pointerdown", 1450, 300));
     svg().dispatchEvent(ev("pointerup", 1450, 300));
     await tick();
-    expect(hooks.api.addGroupAt).toHaveBeenCalledWith("group_9", null, 1450, 300);
+    expect(hooks.api.addGroupAt).toHaveBeenCalledWith(null, null, 1450, 300);
     expect(selected).toEqual(["grp"]);
     // one placement per click
     svg().dispatchEvent(ev("pointerdown", 1450, 300));

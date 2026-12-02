@@ -1,6 +1,7 @@
 //! The command layer is the seam the Tauri shell and every later UI ticket
 //! build on: tests here drive it exactly as the IPC handlers do.
 
+mod common;
 use std::path::{Path, PathBuf};
 
 use kpdb_app::{AppCore, ThemeName};
@@ -158,4 +159,28 @@ fn scene_has_visible_groups_and_tables_with_theme_colours() {
     assert_ne!(fill(&dark), fill(&light), "fills are mixed per theme");
     let g = dark.nodes.iter().find(|n| n.id == "g00").unwrap();
     assert_eq!(g.table_count, Some(20));
+}
+
+#[test]
+fn storage_can_be_switched_between_single_and_split_keeping_unsaved_edits() {
+    let manifest = "format_version = 1\n\n[groups.sales]\n\n[tables.order]\ngroup = \"sales\"\n\n[tables.order.fields.id]\ntype = \"integer\"\n";
+    let e = common::env(manifest, &[]);
+    assert_eq!(e.app.storage().unwrap(), "single");
+    // an unsaved edit survives the conversion
+    e.app
+        .edit(kpdb_app::EditRequest::EditObject {
+            id: "order".into(),
+            attrs: vec![kpdb_app::Attr { key: "display_name".into(), value: Some("Orders".into()) }],
+        })
+        .unwrap();
+    let ev = e.app.set_storage("split").unwrap();
+    assert!(ev.reset && !ev.status.dirty);
+    assert_eq!(e.app.storage().unwrap(), "split");
+    assert!(e.project.join("sales").join("group.toml").exists());
+    assert_eq!(e.app.inspector("order").unwrap().display_name, "Orders");
+    assert!(e.app.set_storage("split").is_err(), "already split");
+    e.app.set_storage("single").unwrap();
+    assert_eq!(e.app.storage().unwrap(), "single");
+    assert!(!e.project.join("sales").exists());
+    assert!(e.app.set_storage("both").is_err());
 }

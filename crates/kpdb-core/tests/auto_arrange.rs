@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use kpdb_core::auto_arrange::{codes, ArrangePlan, Options};
-use kpdb_core::command::{MoveNode, Session};
+use kpdb_core::command::Session;
 use kpdb_core::layout::Resolved;
 
 static N: AtomicU32 = AtomicU32::new(0);
@@ -104,9 +104,15 @@ fn a_group_subtree_arranges_only_that_group() {
 #[test]
 fn keep_existing_places_only_objects_without_an_entry() {
     let dir = project(1, 5);
+    // A Layout with entries for two nodes only. (A move would pin the others
+    // as well, which is right for a move but not what this test is about.)
+    std::fs::create_dir_all(dir.join("layouts")).unwrap();
+    std::fs::write(
+        dir.join("layouts/auto.toml"),
+        "format_version = 1\n\n[entries.g0]\nparent = \"\"\nx = 16\ny = 16\n\n[entries.t0_2]\nparent = \"g0\"\nx = 800\ny = 400\n",
+    )
+    .unwrap();
     let mut s = Session::open(&dir).unwrap();
-    s.apply(&MoveNode::new("auto", "t0_2", 800, 400)).unwrap();
-    s.apply(&MoveNode::new("auto", "g0", 16, 16)).unwrap();
     let before = s.resolve_layout(Some("auto"));
     let cmd = plan(&s, None, true).run(&mut Options::default()).unwrap();
     let ids: Vec<&str> = cmd.entries.iter().map(|e| e.id.as_str()).collect();

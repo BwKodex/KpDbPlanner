@@ -379,6 +379,13 @@ main {
 rect.table:not([fill]) {
   fill: var(--table-bg);
 }
+.group rect.sheen {
+  stroke: none;
+  pointer-events: none;
+}
+.group rect.body {
+  fill-opacity: 0.92;
+}
 .group rect {
   stroke: var(--group-border);
   stroke-width: 1;
@@ -399,8 +406,11 @@ rect.table {
 .table rect.frow {
   stroke: none;
 }
-/* the header is a band in the border colour, with the name on it */
+/* the header is a band in the border colour (or the Group's colour), with the name on it */
 .table .thead {
+  stroke: none;
+}
+.table .thead:not([fill]) {
   fill: var(--table-border);
   stroke: none;
 }
@@ -458,15 +468,20 @@ rect.node.selected {
   font-weight: 600;
 }
 .link {
+  fill: none;
   stroke: var(--link);
   stroke-width: 1.5;
-  opacity: 0.75;
-  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  opacity: 0.8;
   pointer-events: none;
+}
+.link path {
+  vector-effect: non-scaling-stroke;
 }
 .link.hover {
   stroke: var(--selected);
-  stroke-width: 3;
+  stroke-width: 2.5;
   opacity: 1;
   filter: drop-shadow(0 0 4px color-mix(in srgb, var(--selected) 70%, transparent));
 }
@@ -490,10 +505,10 @@ rect.node.selected {
   color: var(--brand);
   margin-bottom: 2px;
 }
-.link.view {
+.link.view .route {
   stroke-dasharray: 4 3;
 }
-.link.trigger {
+.link.trigger .route {
   stroke-dasharray: 1 3;
 }
 .group text.tile-line {
@@ -781,3 +796,52 @@ button.danger {
 .md-preview pre { overflow: auto; padding: 4px; background: rgba(128, 128, 128, 0.15); }
 .md-preview .mermaid-diagram svg { max-width: 100%; height: auto; }
 .md-preview .mermaid-error { color: var(--muted); font-style: italic; }
+
+/* group colour picker */
+.colour-field { display: grid; gap: 6px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  cursor: pointer;
+  background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 55%);
+}
+.swatch.none { background: var(--panel); background-image: linear-gradient(135deg, transparent 45%, var(--muted) 46% 54%, transparent 55%); }
+.swatch.on { outline: 2px solid var(--selected); outline-offset: 1px; }
+.swatch-custom { width: 26px; height: 22px; padding: 0; border: 1px solid var(--border); background: none; cursor: pointer; }
+#empty[hidden] { display: none; }
+
+/* recent Projects menu */
+.recent-wrap { position: relative; display: inline-flex; }
+.recent-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  min-width: 260px;
+  max-width: 460px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), var(--glow);
+}
+.recent-menu[hidden] { display: none; }
+.recent-item {
+  display: grid;
+  width: 100%;
+  gap: 1px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.recent-item:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.recent-item span { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-empty { padding: 6px 8px; color: var(--muted); }

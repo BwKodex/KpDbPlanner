@@ -6,6 +6,7 @@
 import type { ManifestSections } from "../generated/ManifestSections";
 import type { SourceInput } from "../generated/SourceInput";
 import { DIALECTS, messageOf } from "./panel";
+import { checkSource, dialectHint, helpFor, relativeTo, type Browse } from "./sourceHelp";
 
 export interface SectionsApi {
   sections(): Promise<ManifestSections>;
@@ -38,13 +39,24 @@ export class SectionsPanel {
   private listEl = el("div", "sec-list");
   private fields: Record<string, HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement> = {};
   private connSelect!: HTMLSelectElement;
+  private pathLabel!: HTMLElement;
+  private pathHint!: HTMLElement;
+  private dialectNote!: HTMLElement;
+  private browseBtn!: HTMLButtonElement;
   private targetName!: HTMLSelectElement;
   private targetToml!: HTMLTextAreaElement;
 
   constructor(
     private host: HTMLElement,
     private api: SectionsApi,
-    private opts: { say(text: string, isError?: boolean): void; changed?: () => void },
+    private opts: {
+      say(text: string, isError?: boolean): void;
+      changed?: () => void;
+      /** The Project folder, to store picked paths relative to it. */
+      projectDir?: () => string | null;
+      /** Let the user pick a folder or file; `null` when cancelled. */
+      pick?: (what: Exclude<Browse, null>, title: string) => Promise<string | null>;
+    },
   ) {
     host.replaceChildren(el("h3", "", "Project sections"), this.listEl);
     this.buildSourceForm();
@@ -94,6 +106,7 @@ export class SectionsPanel {
         this.connSelect.value = s.connection ?? "";
         this.fields.include.value = s.include.join(", ");
         this.fields.exclude.value = s.exclude.join(", ");
+        this.showKindHelp();
       });
       const del = el("button", "b-remove-source", "Remove");
       del.type = "button";
@@ -121,7 +134,7 @@ export class SectionsPanel {
     }
   }
 
-  private async run(f: () => Promise<unknown>): Promise<void> {
+  private async run(f: () => Promise<unknown>, done?: string): Promise<void> {
     try {
       await f();
       this.opts.changed?.();
@@ -130,30 +143,67 @@ export class SectionsPanel {
       return;
     }
     await this.reload();
+    if (done) this.opts.say(done);
+  }
+
+  /** The Path field's label, example and explanation follow the Source's kind. */
+  private showKindHelp(): void {
+    const kind = this.fields.kind.value;
+    const help = helpFor(kind);
+    this.pathLabel.textContent = help.label;
+    (this.fields.path as HTMLInputElement).placeholder = help.placeholder;
+    this.pathHint.textContent = help.hint;
+    this.dialectNote.textContent = dialectHint(kind);
+    this.browseBtn.hidden = !help.browse || !this.opts.pick;
+    this.browseBtn.textContent = help.browse === "file" ? "Browse file…" : "Browse folder…";
+  }
+
+  private async browse(): Promise<void> {
+    const help = helpFor(this.fields.kind.value);
+    if (!help.browse || !this.opts.pick) return;
+    const picked = await this.opts.pick(help.browse, `Choose the ${help.label.toLowerCase()}`);
+    if (!picked) return;
+    // relative to the Project when they share a root, so the Project can be shared
+    (this.fields.path as HTMLInputElement).value = relativeTo(this.opts.projectDir?.() ?? null, picked);
   }
 
   private buildSourceForm(): void {
     const form = el("div", "src-form");
     form.appendChild(el("h4", "", "Import Source"));
-    const add = (name: string, label: string, node: HTMLInputElement | HTMLSelectElement) => {
+    const add = (name: string, label: string, node: HTMLInputElement | HTMLSelectElement): HTMLElement => {
       node.name = name;
-      const wrap = el("label", "", `${label} `);
-      wrap.appendChild(node);
+      const wrap = el("label", "");
+      const text = el("span", "lbl", `${label} `);
+      wrap.append(text, node);
       form.appendChild(wrap);
       this.fields[name] = node;
+      return text;
     };
-    add("name", "Name", el("input"));
+    const nameInput = el("input");
+    nameInput.placeholder = "e.g. shop-django";
+    add("name", "Name", nameInput);
     const kind = el("select");
     for (const k of KINDS) kind.appendChild(new Option(k, k));
     add("kind", "Kind", kind);
     const dialect = el("select");
     for (const d of DIALECTS) dialect.appendChild(new Option(d, d));
     add("dialect", "Dialect", dialect);
-    add("path", "Path (SQL file or folder, code folder)", el("input"));
+    this.dialectNote = el("p", "hint dialect-hint");
+    form.appendChild(this.dialectNote);
+    this.pathLabel = add("path", "Path", el("input"));
+    this.browseBtn = el("button", "b-browse", "Browse…");
+    this.browseBtn.type = "button";
+    this.browseBtn.addEventListener("click", () => void this.browse());
+    form.appendChild(this.browseBtn);
+    this.pathHint = el("p", "hint path-hint");
+    form.appendChild(this.pathHint);
     this.connSelect = el("select");
     add("connection", "Saved connection (live databases)", this.connSelect);
     add("include", "Include (patterns, comma separated)", el("input"));
     add("exclude", "Exclude", el("input"));
+    kind.addEventListener("change", () => this.showKindHelp());
+    this.showKindHelp();
+
     const save = el("button", "b-save-source", "Save Source");
     save.type = "button";
     save.addEventListener("click", () => {
@@ -167,10 +217,16 @@ export class SectionsPanel {
         include: list(v("include")),
         exclude: list(v("exclude")),
       };
-      void this.run(() => this.api.setSource(input));
+      // say what is wrong before asking the core (it checks again)
+      const problem = checkSource(input);
+      if (problem) {
+        this.opts.say(problem, true);
+        return;
+      }
+      void this.run(() => this.api.setSource(input), `Source "${input.name}" saved. It is written to the Project's files when you save the Project.`);
     });
     form.appendChild(save);
-    form.appendChild(el("p", "hint", "Edits are unsaved until you save the Project, and can be undone."));
+    form.appendChild(el("p", "hint", "A Source is part of the Project's manifest: the change is unsaved until you save the Project, and can be undone."));
     this.host.appendChild(form);
   }
 

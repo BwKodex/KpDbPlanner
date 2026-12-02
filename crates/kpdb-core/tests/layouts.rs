@@ -82,9 +82,11 @@ fn a_move_creates_the_layout_file_snapped_to_the_grid_and_undo_removes_it() {
     assert!(c.stored);
     assert_eq!((c.x, c.y), (16, 0));
     assert_eq!(s.save().unwrap(), vec!["layouts/main.toml".to_string()]);
+    // The moved Table's entry, and the one Table that auto-placement would
+    // have slid into its old slot: it is pinned where it is, so it stays put.
     assert_eq!(
         read(&dir, "layouts/main.toml"),
-        "format_version = 1\n\n[entries.customer]\nparent = \"\"\nx = 16\ny = 0\n"
+        "format_version = 1\n\n[entries.customer]\nparent = \"\"\nx = 16\ny = 0\n\n[entries.invoice]\nparent = \"\"\nx = 224\ny = 0\n"
     );
     // the manifest was not touched
     assert_eq!(read(&dir, "kpdb.toml"), TWO_TABLES);
@@ -503,4 +505,111 @@ fn auto_placement_is_deterministic_and_leaves_stored_positions_alone() {
             assert!(disjoint, "{} overlaps {}", p.id, q.id);
         }
     }
+}
+
+const THREE_TABLES_TWO_GROUPS: &str = r#"format_version = 1
+
+[groups.sales]
+[groups.billing]
+
+[tables.customer]
+group = "sales"
+[tables.customer.fields.id]
+type = "integer"
+
+[tables.order]
+group = "sales"
+[tables.order.fields.id]
+type = "integer"
+
+[tables.invoice]
+group = "billing"
+[tables.invoice.fields.id]
+type = "integer"
+"#;
+
+/// Where every Group and Object is on the canvas.
+fn placements(s: &Session) -> std::collections::BTreeMap<String, (i64, i64)> {
+    s.layout()
+        .nodes
+        .iter()
+        .map(|(id, n)| (id.clone(), (n.abs_x, n.abs_y)))
+        .collect()
+}
+
+#[test]
+fn moving_one_auto_placed_table_moves_nothing_else_and_lands_where_it_was_put() {
+    let dir = project(&[("kpdb.toml", THREE_TABLES_TWO_GROUPS)]);
+    let mut s = Session::open(&dir).unwrap();
+    s.set_active_layout(Some("main"));
+    let before = placements(&s);
+    s.apply(&MoveNode::new("main", "customer", 400, 80))
+        .unwrap();
+    let after = placements(&s);
+    // the moved Table is exactly 400, 80 from its Group's anchor
+    let sales = s.layout().nodes["sales"].clone();
+    assert_eq!(
+        after["customer"],
+        (sales.abs_x + 400, sales.abs_y + 80),
+        "lands where it was put"
+    );
+    // nothing else shifted: not its sibling that auto-placement would have slid
+    // into the gap, not the Groups, not the other Group's Table
+    for id in ["order", "sales", "billing", "invoice"] {
+        assert_eq!(after[id], before[id], "{id} moved");
+    }
+}
+
+#[test]
+fn a_table_dropped_into_another_auto_placed_group_lands_where_it_was_dropped() {
+    use kpdb_core::command::{Batch, MoveObject};
+    let dir = project(&[("kpdb.toml", THREE_TABLES_TWO_GROUPS)]);
+    let mut s = Session::open(&dir).unwrap();
+    s.set_active_layout(Some("main"));
+    let before = placements(&s);
+    let sales = s.layout().nodes["sales"].clone();
+    // drag Customer 600 units right and 40 down (relative to Sales), then drop it into Billing
+    let (x, y) = (600, 40);
+    s.apply(&Batch {
+        commands: vec![
+            Box::new(MoveNode::new("main", "customer", x, y)),
+            Box::new(MoveObject {
+                id: "customer".into(),
+                to: Some("billing".into()),
+            }),
+        ],
+    })
+    .unwrap();
+    let after = placements(&s);
+    assert_eq!(
+        s.project().manifest.tables["customer"].group.as_deref(),
+        Some("billing")
+    );
+    assert_eq!(
+        after["customer"],
+        (sales.abs_x + x, sales.abs_y + y),
+        "where it was dropped"
+    );
+    for id in ["order", "sales", "billing", "invoice"] {
+        assert_eq!(after[id], before[id], "{id} moved");
+    }
+    // one step undoes all of it
+    assert!(s.undo().unwrap());
+    assert_eq!(placements(&s), before);
+}
+
+#[test]
+fn a_layout_that_stores_every_position_gets_no_extra_entries_from_a_move() {
+    let dir = project(&[("kpdb.toml", TWO_TABLES)]);
+    let mut s = Session::open(&dir).unwrap();
+    s.apply(&MoveNode::new("main", "customer", 0, 0)).unwrap(); // pins both
+    let entries = |s: &Session| {
+        s.file_text("layouts/main.toml")
+            .unwrap()
+            .matches("[entries.")
+            .count()
+    };
+    assert_eq!(entries(&s), 2);
+    s.apply(&MoveNode::new("main", "invoice", 400, 0)).unwrap();
+    assert_eq!(entries(&s), 2, "nothing left to pin");
 }

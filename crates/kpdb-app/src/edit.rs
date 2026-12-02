@@ -193,6 +193,9 @@ fn command(req: EditRequest) -> Result<Box<dyn Command>, CommandError> {
             enum_values,
             attrs: object_attrs(&attrs)?,
         }),
+        R::SetLayoutColor { .. } | R::SetLayoutTextColor { .. } => {
+            return Err(bad("a Layout colour needs the active Layout".to_string()))
+        }
         R::EditObject { id, attrs } => Box::new(EditObject {
             id,
             attrs: object_attrs(&attrs)?,
@@ -312,7 +315,7 @@ fn command(req: EditRequest) -> Result<Box<dyn Command>, CommandError> {
             parent,
             display_name,
         } => Box::new(AddGroup {
-            id,
+            id: id.unwrap_or_default(),
             parent,
             display_name: text(&display_name),
             comment: None,
@@ -437,6 +440,7 @@ fn inspector(s: &Session, id: &str) -> Option<Inspector> {
         display_name: display,
         comment,
         color: None,
+        text_color: None,
         attrs: Vec::new(),
         table: None,
         enum_values: Vec::new(),
@@ -634,8 +638,50 @@ fn impact(s: &Session, id: &str) -> Option<Impact> {
 }
 
 impl AppCore {
+    /// The first of `group`, `group_2`, `group_3`... that no Group or Object
+    /// of the Project has.
+    pub(crate) fn free_group_id(s: &Session) -> String {
+        let objects: std::collections::HashSet<String> =
+            s.project().list(None).objects.iter().map(|o| o.id.clone()).collect();
+        let taken = |id: &str| {
+            objects.contains(id) || find_group(s.project().manifest.groups.iter(), id).is_some()
+        };
+        (1u32..)
+            .map(|n| if n == 1 { "group".to_string() } else { format!("group_{n}") })
+            .find(|id| !taken(id))
+            .expect("some number is free")
+    }
+
     /// Apply an edit as one undoable step.
     pub fn edit(&self, req: EditRequest) -> Result<ChangeEvent, CommandError> {
+        if let EditRequest::SetLayoutColor { id, color } = &req {
+            return self.with(|s| {
+                let layout = Self::edit_layout(s);
+                let cmd = kpdb_core::command::SetLayoutColor::new(&layout, id, color.as_deref());
+                let applied = s.apply(&cmd).map_err(Self::rejected)?;
+                Ok(self.event(s, applied.changed_ids, false))
+            })?;
+        }
+        if let EditRequest::SetLayoutTextColor { id, color } = &req {
+            return self.with(|s| {
+                let layout = Self::edit_layout(s);
+                let cmd = kpdb_core::command::SetLayoutTextColor::new(&layout, id, color.as_deref());
+                let applied = s.apply(&cmd).map_err(Self::rejected)?;
+                Ok(self.event(s, applied.changed_ids, false))
+            })?;
+        }
+        if let EditRequest::AddGroup { id: None, parent, display_name } = &req {
+            return self.with(|s| {
+                let req = EditRequest::AddGroup {
+                    id: Some(Self::free_group_id(s)),
+                    parent: parent.clone(),
+                    display_name: display_name.clone(),
+                };
+                let cmd = command(req)?;
+                let applied = s.apply(cmd.as_ref()).map_err(Self::rejected)?;
+                Ok(self.event(s, applied.changed_ids, false))
+            })?;
+        }
         let cmd = command(req)?;
         self.with(|s| {
             let applied = s.apply(cmd.as_ref()).map_err(Self::rejected)?;
@@ -645,8 +691,15 @@ impl AppCore {
 
     /// Everything the inspector edits for an Object or Group.
     pub fn inspector(&self, id: &str) -> Result<Inspector, CommandError> {
-        self.with(|s| inspector(s, id))?
-            .ok_or_else(|| error(NOT_FOUND, &format!("no Object or Group `{id}`")))
+        self.with(|s| {
+            let mut i = inspector(s, id)?;
+            if i.kind != "group" {
+                i.color = s.layout().nodes.get(id).and_then(|n| n.color.clone());
+            }
+            i.text_color = s.layout().nodes.get(id).and_then(|n| n.text_color.clone());
+            Some(i)
+        })?
+        .ok_or_else(|| error(NOT_FOUND, &format!("no Object or Group `{id}`")))
     }
 
     /// What deleting an Object or Group would affect.

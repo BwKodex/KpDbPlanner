@@ -2,6 +2,7 @@
 // narrower copy of the scene, its extent, and counts for the dialog.
 import type { Scene } from "../generated/Scene";
 import type { Rect } from "./tiling";
+import { boxOf } from "../canvas/routing";
 
 /** World units of white space around the printed diagram. */
 export const PAD = 24;
@@ -31,7 +32,7 @@ export function scopeScene(scene: Scene, groupId: string | null): PrintScope {
     });
   }
   const ids = new Set(nodes.map((n) => n.id));
-  const links = scene.links.filter((l) => ids.has(l.from) && ids.has(l.to));
+  const links = scene.links.filter((l) => ids.has(boxOf(l, "from")) && ids.has(boxOf(l, "to")));
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;

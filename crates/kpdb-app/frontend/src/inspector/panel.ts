@@ -8,7 +8,7 @@ import type { CommandError } from "../generated/CommandError";
 import type { EditRequest } from "../generated/EditRequest";
 import type { Impact } from "../generated/Impact";
 import type { Inspector } from "../generated/Inspector";
-import { button, h, labelled, select, textInput, valueOf } from "./dom";
+import { button, colourPicker, h, labelled, select, textInput, valueOf } from "./dom";
 import { commentEditor } from "../markdown/commentEditor";
 import { confirmDialog } from "./dialog";
 import { tableSections, type InspectorContext, type SectionCtx } from "./table";
@@ -106,9 +106,21 @@ export class InspectorPanel {
     ];
     if (!isGroup) out.push(labelled("Db name", textInput("db_name", insp.db_name, (v) => edit("db_name", v))));
     out.push(labelled("Comment (Markdown)", commentEditor("comment", insp.comment, (v) => edit("comment", v))));
+    const textColour = labelled(
+      "Text colour (in this Layout; empty: automatic)",
+      colourPicker("text_color", insp.text_color, (v) => commit({ type: "set_layout_text_color", id: insp.id, color: v })),
+    );
     if (isGroup) {
-      out.push(labelled("Colour", textInput("color", insp.color, (v) => edit("color", v))));
+      out.push(labelled("Colour", colourPicker("color", insp.color, (v) => edit("color", v))), textColour);
     } else {
+      // an Object's colour belongs to the open Layout; with none it takes the complement of its Group's
+      out.push(
+        labelled(
+          "Colour (in this Layout)",
+          colourPicker("color", insp.color, (v) => commit({ type: "set_layout_color", id: insp.id, color: v })),
+        ),
+      );
+      out.push(textColour);
       const groups = [{ value: "", label: "(Project root)" }, ...ctx.context.groups.map((g) => ({ value: g.id, label: g.label }))];
       out.push(
         labelled(
