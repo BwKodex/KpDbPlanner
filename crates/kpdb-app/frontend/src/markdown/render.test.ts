@@ -64,3 +64,31 @@ describe("renderMarkdown hostile input", () => {
     expect(dom("a <b>bold</b> b").textContent).toContain("<b>bold</b>");
   });
 });
+
+describe("mathematics", () => {
+  const html = (s: string) => renderMarkdown(s);
+  it("renders inline $...$ with KaTeX", () => {
+    const out = html("Energy $E = mc^2$ here");
+    expect(out).toContain('class="katex"');
+    expect(out).toContain("<math");
+    expect(out).toContain("E = mc^2"); // the MathML annotation keeps the source
+  });
+  it("renders $$...$$ as a display block, on one line or several", () => {
+    expect(html("$$x^2$$")).toContain("katex-display");
+    expect(html("$$\n\\int_0^1 x\\,dx\n$$")).toContain("katex-display");
+  });
+  it("leaves prices and unclosed delimiters alone", () => {
+    expect(html("costs $5 and $6")).not.toContain("katex");
+    expect(html("only one $ here")).not.toContain("katex");
+    expect(html("$$ never closed")).not.toContain("katex");
+  });
+  it("shows an invalid formula as an error, not an exception", () => {
+    expect(() => html("$\\badmacro{$")).not.toThrow();
+  });
+  it("does not let a formula smuggle in script or event handlers", () => {
+    const out = html("$\\href{javascript:alert(1)}{x}$ $\\htmlClass{a}{x}$");
+    const d = document.createElement("div");
+    d.innerHTML = out;
+    expect(d.querySelector("a, [href], script, [onerror], [onclick]")).toBeNull();
+  });
+});

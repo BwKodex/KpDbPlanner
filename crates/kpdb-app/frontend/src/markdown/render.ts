@@ -7,8 +7,10 @@
 
 import DOMPurify from "dompurify";
 import MarkdownIt from "markdown-it";
+import { mathPlugin } from "./math";
 
 const md = new MarkdownIt("commonmark", { html: false, linkify: false });
+md.use(mathPlugin);
 
 // A ```mermaid fence becomes a placeholder block that `hydrateMermaid` turns
 // into a diagram later (lazily). The source stays in the DOM as text so it is
@@ -27,8 +29,9 @@ md.renderer.rules.image = (tokens, idx) =>
   `<span class="md-image">${md.utils.escapeHtml(tokens[idx].content)}</span>`;
 
 const PURIFY = {
-  USE_PROFILES: { html: true },
-  ADD_ATTR: ["data-mermaid"],
+  // `mathMl`: KaTeX's accessible MathML twin of each formula
+  USE_PROFILES: { html: true, mathMl: true },
+  ADD_ATTR: ["data-mermaid", "encoding"],
   ALLOWED_URI_REGEXP: /^(?:https?|mailto):/i,
 };
 
