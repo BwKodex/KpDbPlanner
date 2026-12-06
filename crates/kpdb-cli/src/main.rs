@@ -120,6 +120,14 @@ enum ExportTarget {
         #[command(flatten)]
         common: Common,
     },
+    /// Write the schema as DBML (one `schema.dbml` file).
+    Dbml {
+        /// Folder to write into.
+        #[arg(long, default_value = "dbml")]
+        out: PathBuf,
+        #[command(flatten)]
+        common: Common,
+    },
     /// Write draft 2020-12 JSON Schema (one file, or one per Group when split).
     Jsonschema {
         /// Folder to write into.
@@ -286,6 +294,9 @@ fn main() -> ExitCode {
             target: ExportTarget::Django { out, common },
         } => django_cmd::run(&out, &common),
         Command::Export {
+            target: ExportTarget::Dbml { out, common },
+        } => export_dbml(&out, &common),
+        Command::Export {
             target: ExportTarget::Jsonschema { out, common },
         } => export_jsonschema(&out, &common),
         Command::Show { id, common } => {
@@ -429,6 +440,43 @@ fn export_ef(out: &std::path::Path, common: &Common) -> ExitCode {
         }
     }
     exit(EXIT_OK)
+}
+
+fn export_dbml(out: &std::path::Path, common: &Common) -> ExitCode {
+    let Some((project, _warnings)) = open_clean(common) else {
+        return exit(EXIT_ERRORS);
+    };
+    let files = [kpdb_core::export::jsonschema::ExportFile {
+        path: "schema.dbml".into(),
+        content: kpdb_core::export::dbml::export(&project),
+    }];
+    match write_export(out, &files) {
+        Ok(written) => {
+            if common.json {
+                print_json(ExportOk {
+                    ok: true,
+                    written: &written,
+                });
+            } else {
+                for w in &written {
+                    println!("wrote {w}");
+                }
+            }
+            exit(EXIT_OK)
+        }
+        Err(message) => {
+            let d = Diagnostic {
+                severity: Severity::Error,
+                code: code::EXPORT_IO,
+                message,
+                file: None,
+                line: None,
+                id_path: None,
+            };
+            print_diagnostics(&[d], common.json, false);
+            exit(EXIT_ERRORS)
+        }
+    }
 }
 
 fn export_jsonschema(out: &std::path::Path, common: &Common) -> ExitCode {

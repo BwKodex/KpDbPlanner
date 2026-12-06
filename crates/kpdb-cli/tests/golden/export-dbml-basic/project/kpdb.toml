@@ -1,0 +1,58 @@
+format_version = 1
+name = "shop"
+dialects = ["postgresql"]
+
+[groups.sales]
+display_name = "Sales"
+
+[enums.status]
+[enums.status.values.open]
+[enums.status.values.closed]
+comment = "No more changes"
+
+[tables.customer]
+group = "sales"
+comment = "Someone who buys.\n\nIt's **important**."
+primary_key = ["id"]
+
+[tables.customer.fields.id]
+type = "integer"
+identity = true
+
+[tables.customer.fields.name]
+type = "string"
+length = 100
+comment = "Full name"
+
+[tables.customer.fields.email]
+type = "string"
+nullable = true
+
+[tables.customer.unique.by_email]
+fields = ["email"]
+
+[tables.order]
+db_name = "orders"
+primary_key = ["id"]
+
+[tables.order.fields.id]
+type = "integer"
+bits = 64
+
+[tables.order.fields.customer_id]
+type = "integer"
+
+[tables.order.fields.status]
+type = "enum"
+enum = "status"
+
+[tables.order.fields.total]
+type = "decimal"
+precision = 10
+scale = 2
+default = { value = 0 }
+
+[tables.order.foreign_keys.fk_customer]
+fields = ["customer_id"]
+references = "customer"
+on_delete = "set_null"

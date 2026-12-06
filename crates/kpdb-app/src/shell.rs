@@ -254,6 +254,11 @@ fn save(app: AppHandle, core: State<AppCore>) -> Reply<ChangeEvent> {
 }
 
 #[tauri::command(async)]
+fn export_dbml(core: State<AppCore>, path: String) -> Reply<()> {
+    core.export_dbml(std::path::Path::new(&path))
+}
+
+#[tauri::command(async)]
 fn storage(core: State<AppCore>) -> Reply<String> {
     core.storage()
 }
@@ -492,6 +497,7 @@ pub fn run() {
             redo,
             save,
             storage,
+            export_dbml,
             set_storage,
             reload,
             edit,

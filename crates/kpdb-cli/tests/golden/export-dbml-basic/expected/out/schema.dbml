@@ -1,0 +1,35 @@
+Project shop {
+  database_type: 'postgresql'
+}
+
+Enum status {
+  open
+  closed [note: 'No more changes']
+}
+
+Table customer {
+  id int [pk, increment]
+  name varchar(100) [not null, note: 'Full name']
+  email text
+
+  indexes {
+    email [unique, name: 'by_email']
+  }
+
+  Note: '''Someone who buys.
+
+It's **important**.'''
+}
+
+Table orders {
+  id bigint [pk]
+  customer_id int [not null]
+  status status [not null]
+  total decimal(10,2) [not null, default: 0]
+}
+
+Ref fk_customer: orders.customer_id > customer.id [delete: set null]
+
+TableGroup Sales {
+  customer
+}

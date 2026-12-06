@@ -302,6 +302,18 @@ impl AppCore {
             .ok_or_else(|| error(NOT_FOUND, &format!("no Object `{id}`")))
     }
 
+    /// Write the open Project, as it is now (unsaved edits included), to
+    /// `path` as DBML.
+    pub fn export_dbml(&self, path: &Path) -> Result<(), CommandError> {
+        let text = self.with(|s| kpdb_core::export::dbml::export(s.project()))?;
+        std::fs::write(path, text).map_err(|e| {
+            error(
+                kpdb_core::diagnostic::code::EXPORT_IO,
+                &format!("cannot write {}: {e}", path.display()),
+            )
+        })
+    }
+
     /// The Layout drawn for `theme`.
     pub fn scene(&self, theme: ThemeName) -> Result<Scene, CommandError> {
         self.with(|s| scene(s, theme))
