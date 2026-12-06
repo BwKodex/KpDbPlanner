@@ -1,4 +1,5 @@
-import { open as pickFolder } from "@tauri-apps/plugin-dialog";
+import { open as pickFolder, save as pickSaveFile } from "@tauri-apps/plugin-dialog";
+import "katex/dist/katex.min.css";
 import { api, terminalApi } from "./api";
 import { initArrange } from "./arrange";
 import { initTerminalPanel } from "./terminal/panel";
@@ -26,6 +27,8 @@ import {
   type ThemePreference,
 } from "./theme";
 
+/** The app setting that turns the pop-up of Table comments on or off (on by default). */
+const COMMENT_POPUPS_SETTING = "comment_popups";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 initToolbar(document);
 
@@ -79,6 +82,7 @@ wrap.appendChild(empty);
 const canvas = new CanvasView(wrap, {
   scene: () => controller.state.scene,
   api,
+  onCommentPopups: (on) => void api.setSetting(COMMENT_POPUPS_SETTING, on).catch(() => {}),
   onSelect: (id) => selectNode(id),
   run: (p) => run(p),
   gestures: createGestureHooks({
@@ -89,6 +93,10 @@ const canvas = new CanvasView(wrap, {
   }),
 });
 window.addEventListener("resize", () => canvas.redraw());
+api
+  .getSetting(COMMENT_POPUPS_SETTING)
+  .then((v) => canvas.setCommentPopups(v !== false))
+  .catch(() => {});
 
 // ---- drill-down (#34): the alternative view; its own module -------------
 
@@ -307,6 +315,18 @@ $("new-project").addEventListener("click", async () => {
 });
 $("fit").addEventListener("click", () => canvas.fit());
 
+// Export the schema as DBML: pick a file, the core writes the open Project (unsaved edits included).
+$("export-dbml").addEventListener("click", async () => {
+  const name = controller.state.summary?.name ?? "schema";
+  const path = await pickSaveFile({
+    title: "Export the schema as DBML",
+    defaultPath: `${name}.dbml`,
+    filters: [{ name: "DBML", extensions: ["dbml"] }],
+  });
+  if (typeof path !== "string") return;
+  if (await run(api.exportDbml(path))) say(`Exported the schema to ${path}.`);
+});
+
 // Storage: one file, or a file per Group. The click converts the Project on disk.
 let storageNow: string | null = null;
 function showStorage() {
@@ -338,6 +358,7 @@ controller.subscribe(() => {
     storageFor = path;
     void refreshStorage();
   }
+  ($("export-dbml") as HTMLButtonElement).disabled = !controller.state.summary;
   drawScene();
   drawStatus();
   editing.refresh();

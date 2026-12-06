@@ -30,7 +30,7 @@ describe("the toolbar", () => {
     expect(groups[0]).toEqual({ name: "Project", ids: ["new-project", "open", "recent", "storage"] });
     expect(groups.map((g) => g.name)).toEqual(["Project", "Edit", "View", "Add and arrange", "Tools", "Status and appearance"]);
     expect(groups[1].ids).toEqual(["undo", "redo", "save", "autosave-label"]);
-    expect(groups[4].ids).toEqual(["plans-open", "print", "terminal-toggle"]);
+    expect(groups[4].ids).toEqual(["plans-open", "export-dbml", "print", "terminal-toggle"]);
   });
 
   it("shows Autosave as a text label followed by an on/off slider", () => {

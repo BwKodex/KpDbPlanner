@@ -59,3 +59,38 @@ describe("commentEditor", () => {
     expect(preview.querySelector("pre.mermaid-block")).not.toBeNull();
   });
 });
+
+describe("commentEditor in a larger window", () => {
+  const open = () => {
+    const s = setup("short");
+    s.root.querySelector<HTMLButtonElement>("[data-action=expand-comment]")!.click();
+    return { ...s, big: document.querySelector<HTMLTextAreaElement>(".comment-modal-area")!, modal: document.querySelector(".comment-modal")! };
+  };
+
+  it("has an enlarge button with a tooltip that opens a modal holding the same text", () => {
+    const { root, big, modal } = open();
+    expect(root.querySelector("[data-action=expand-comment]")?.getAttribute("data-tip")).toBeTruthy();
+    expect(modal.getAttribute("aria-modal")).toBe("true");
+    expect(big.value).toBe("short");
+  });
+
+  it("previews as you type, and commits once when the window is closed", () => {
+    const { big, commit, modal } = open();
+    big.value = "# Big $x^2$";
+    big.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(modal.querySelector(".comment-modal-preview h1")?.textContent).toContain("Big");
+    expect(modal.querySelector(".katex")).not.toBeNull();
+    expect(commit).not.toHaveBeenCalled();
+    document.querySelector<HTMLButtonElement>("[data-action=close-comment-modal]")!.click();
+    expect(document.querySelector(".comment-modal")).toBeNull();
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(commit).toHaveBeenCalledWith("# Big $x^2$");
+  });
+
+  it("Escape closes it and keeps what was typed; nothing is committed if nothing changed", () => {
+    const { commit } = open();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.querySelector(".comment-modal")).toBeNull();
+    expect(commit).not.toHaveBeenCalled();
+  });
+});

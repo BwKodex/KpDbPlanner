@@ -233,6 +233,7 @@ body {
 /* tooltips: themed, carry the shortcut; drawn from data-tip. Hidden ones are
    display:none, so they take no part in layout (an invisible tooltip hanging
    past the right edge used to widen the page and bring up a scrollbar). */
+.tool-rail [data-tip]::after,
 #toolbar [data-tip]::after {
   content: attr(data-tip);
   display: none;
@@ -256,6 +257,8 @@ body {
   white-space: normal;
   pointer-events: none;
 }
+.tool-rail [data-tip]:hover::after,
+.tool-rail [data-tip]:focus-visible::after,
 #toolbar [data-tip]:hover::after,
 #toolbar [data-tip]:focus-visible::after,
 #toolbar [data-tip]:has(input:focus-visible)::after {
@@ -275,6 +278,12 @@ body {
 .tb-group:first-child .tb-btn:first-child::after {
   left: 0;
   transform: none;
+}
+/* the rail's tooltips open to the right of their button */
+.tool-rail [data-tip]::after {
+  top: 50%;
+  left: calc(100% + 8px);
+  transform: translateY(-50%);
 }
 .tb-group.end .tb-btn::after {
   left: auto;
@@ -517,24 +526,81 @@ rect.node.selected {
 .group text.tile-line.counts {
   font-weight: 600;
 }
-.canvas-controls {
-  position: absolute;
-  right: 10px;
-  top: 10px;
+/* The tool rail: icon buttons stacked down the left edge of the canvas. */
+#canvas-wrap {
   display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  max-width: 60%;
+}
+#canvas-wrap > #canvas {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  height: 100%;
+}
+.canvas-controls {
+  order: -1;
+  flex: none;
+  position: relative;
+  z-index: 40; /* tooltips and the hidden list hang over the canvas */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 44px;
+  padding: 8px 0;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+}
+.rail-sep {
+  width: 24px;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.rail-item {
+  position: relative;
+  display: inline-flex;
+}
+.rail-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  pointer-events: none;
+}
+.rail-badge[hidden] {
+  display: none;
+}
+.tb-btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 .canvas-controls .hidden-list {
-  flex-basis: 100%;
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 0;
+  z-index: 45;
+  width: max-content;
+  min-width: 200px;
+  max-width: 320px;
   max-height: 240px;
   overflow: auto;
   padding: 6px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.canvas-controls .hidden-list[hidden] {
+  display: none;
 }
 .hidden-list .hidden-item {
   display: flex;
@@ -630,7 +696,7 @@ button.danger {
   display: grid;
   place-items: center;
   background: rgba(0, 0, 0, 0.4);
-  z-index: 10;
+  z-index: 100; /* above the toolbar, the tool rail and their tooltips */
 }
 .dialog {
   min-width: 320px;
@@ -845,3 +911,58 @@ button.danger {
 .recent-item:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .recent-item span { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent-empty { padding: 6px 8px; color: var(--muted); }
+
+/* Table comment popup (hover) */
+.comment-pop {
+  position: absolute;
+  z-index: 20;
+  width: max-content;
+  max-width: 420px;
+  max-height: 320px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), var(--glow);
+  pointer-events: none;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.comment-pop[hidden] {
+  display: none;
+}
+.comment-pop > :first-child {
+  margin-top: 0;
+}
+.comment-pop > :last-child {
+  margin-bottom: 0;
+}
+.math-block {
+  overflow-x: auto;
+}
+.math-error {
+  color: var(--warn);
+}
+
+/* comment editor: the enlarge button, and the large modal editor */
+.comment-area { position: relative; display: flex; }
+.comment-area > textarea { flex: 1; min-width: 0; padding-right: 30px; }
+.comment-expand { position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; opacity: 0.7; }
+.comment-expand:hover { opacity: 1; }
+.comment-expand .ico { width: 14px; height: 14px; }
+.dialog.comment-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, 92vw);
+  max-width: none;
+  height: min(720px, 86vh);
+}
+.comment-modal-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.comment-modal-area { color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; resize: none; width: 100%; height: 100%; box-sizing: border-box; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.comment-modal-preview { max-height: none; height: 100%; box-sizing: border-box; overflow: auto; }
+.comment-modal-preview:empty { display: block; }
+.comment-modal .dialog-buttons { align-items: center; }
+.comment-modal .dialog-buttons .muted { margin-right: auto; color: var(--muted); font-size: 12px; }

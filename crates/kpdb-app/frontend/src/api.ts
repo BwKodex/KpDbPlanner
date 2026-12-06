@@ -53,6 +53,7 @@ export const api: Api & {
   reload(): Promise<ChangeEvent>;
   storage(): Promise<string>;
   setStorage(to: string): Promise<ChangeEvent>;
+  exportDbml(path: string): Promise<void>;
   edit(request: EditRequest): Promise<ChangeEvent>;
   inspector(id: string): Promise<Inspector>;
   impact(id: string): Promise<Impact>;
@@ -95,6 +96,7 @@ export const api: Api & {
   reload: () => invoke<ChangeEvent>("reload"),
   storage: () => invoke<string>("storage"),
   setStorage: (to) => invoke<ChangeEvent>("set_storage", { to }),
+  exportDbml: (path) => invoke<void>("export_dbml", { path }),
   edit: (request) => invoke<ChangeEvent>("edit", { request }),
   inspector: (id) => invoke<Inspector>("inspector", { id }),
   impact: (id) => invoke<Impact>("impact", { id }),

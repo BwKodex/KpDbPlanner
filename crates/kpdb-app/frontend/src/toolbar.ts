@@ -27,7 +27,15 @@ export type IconName =
   | "storage-split"
   | "theme-system"
   | "theme-light"
-  | "theme-dark";
+  | "theme-dark"
+  | "collapse-group"
+  | "expand-group"
+  | "hide-group"
+  | "hidden-list"
+  | "comment-popup"
+  | "comment-popup-off"
+  | "expand-editor"
+  | "export-dbml";
 
 // SVG shapes for a 24 x 24 viewBox, stroked (no fill).
 const SHAPES: Record<IconName, string> = {
@@ -58,6 +66,22 @@ const SHAPES: Record<IconName, string> = {
   "theme-system": '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/>',
   "theme-light":
     '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
+  "collapse-group":
+    '<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="m8 10 4 4 4-4"/><path d="M8 6.5h8"/>',
+  "expand-group":
+    '<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="m8 14 4-4 4 4"/><path d="M8 17.5h8"/>',
+  "hide-group":
+    '<path d="M3 12s3.5-6.5 9-6.5S21 12 21 12s-3.5 6.5-9 6.5S3 12 3 12z"/><circle cx="12" cy="12" r="2.8"/><path d="m4 20 16-16"/>',
+  "hidden-list":
+    '<path d="M4 6h16M4 12h10M4 18h7"/><path d="M17.5 14.5l3.5 3.5-3.5 3.5" transform="translate(-1 -2)"/>',
+  "comment-popup":
+    '<path d="M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H5a1 1 0 0 1-1-1z"/><path d="M8 8.5h8M8 12h5"/>',
+  "comment-popup-off":
+    '<path d="M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H5a1 1 0 0 1-1-1z"/><path d="m3 3 18 18"/>',
+  "expand-editor":
+    '<path d="M14 4h6v6"/><path d="M10 20H4v-6"/><path d="m20 4-7 7"/><path d="m4 20 7-7"/>',
+  "export-dbml":
+    '<ellipse cx="10" cy="5.5" rx="6" ry="2.5"/><path d="M4 5.5v8c0 1.4 2.7 2.5 6 2.5"/><path d="M16 5.5v3"/><path d="M4 9.5c0 1.4 2.7 2.5 6 2.5"/><path d="M14 18h7M18 14.5 21.5 18 18 21.5"/>',
   "theme-dark": '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.2 6.2 0 0 0 10.5 10.5z"/>',
 };
 
@@ -80,7 +104,7 @@ export function setTip(el: Element, text: string): void {
 }
 
 /** Draw every icon the page names and give each its accessible name. */
-export function initToolbar(doc: Document = document): void {
+export function initToolbar(doc: ParentNode = document): void {
   for (const el of doc.querySelectorAll("[data-icon]")) {
     setIcon(el, el.getAttribute("data-icon") as IconName);
     const tip = el.getAttribute("data-tip");

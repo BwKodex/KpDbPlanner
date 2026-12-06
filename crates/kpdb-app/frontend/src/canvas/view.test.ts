@@ -373,3 +373,104 @@ describe("hovering a link", () => {
     expect(tip().hidden).toBe(true);
   });
 });
+
+describe("tool rail", () => {
+  it("is a vertical toolbar of icon buttons, each with a tooltip and an accessible name", () => {
+    const rail = wrap.querySelector(".tool-rail")!;
+    expect(rail.getAttribute("aria-orientation")).toBe("vertical");
+    const buttons = [...rail.querySelectorAll<HTMLButtonElement>("button")];
+    expect(buttons.length).toBeGreaterThanOrEqual(4);
+    for (const b of buttons) {
+      expect(b.querySelector("svg.ico"), b.dataset.action).not.toBeNull();
+      expect(b.getAttribute("data-tip"), b.dataset.action).toBeTruthy();
+      expect(b.getAttribute("aria-label")).toBe(b.getAttribute("data-tip"));
+      expect(b.textContent?.trim() ?? "").toBe("");
+    }
+  });
+
+  it("says what the collapse button will do for the selected Group", () => {
+    const b = wrap.querySelector<HTMLButtonElement>("[data-action=collapse]")!;
+    el('[data-id="g"] .hdr').dispatchEvent(ev("pointerdown", 300, 10));
+    el('[data-id="g"] .hdr').dispatchEvent(ev("pointerup", 300, 10));
+    expect(b.getAttribute("data-tip")).toBe("Collapse the selected group");
+    scene.nodes[0] = { ...scene.nodes[0], collapsed: true, w: 192, h: 96 };
+    view.redraw();
+    expect(b.getAttribute("data-tip")).toBe("Expand the selected group");
+  });
+});
+
+describe("Table comment popup", () => {
+  const POP_DELAY = 400;
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let comment: string | null;
+  let pops: boolean[];
+
+  function withComments() {
+    comment = "Holds **invoices**. Total: $a^2$";
+    pops = [];
+    api.objectDetails = vi.fn(async () => ({ comment })) as never;
+    wrap.replaceChildren(); // a fresh canvas, with the comment API
+    view = new CanvasView(wrap, {
+      scene: () => scene,
+      api,
+      onSelect: () => {},
+      onCommentPopups: (on) => pops.push(on),
+      run: async (p) => {
+        await p;
+      },
+      schedule: (fn) => fn(),
+    });
+    view.setViewport({ scale: 1, tx: 0, ty: 0 });
+    view.redraw();
+  }
+  const pop = () => wrap.querySelector<HTMLElement>(".comment-pop")!;
+  const over = (id: string) => el(`[data-id="${id}"] rect`).dispatchEvent(ev("pointermove", 60, 70));
+
+  it("renders the comment as Markdown (with maths) after the pointer rests on a Table", async () => {
+    make();
+    withComments();
+    over("t");
+    expect(pop().hidden).toBe(true); // not at once
+    await wait(POP_DELAY);
+    expect(pop().hidden).toBe(false);
+    expect(pop().querySelector("strong")?.textContent).toBe("invoices");
+    expect(pop().querySelector(".katex")).not.toBeNull();
+  });
+
+  it("does not pop up for a Group, for an empty comment, or when moving away first", async () => {
+    make();
+    withComments();
+    over("g");
+    await wait(POP_DELAY);
+    expect(pop().hidden).toBe(true);
+    comment = "  ";
+    view.redraw();
+    over("t");
+    await wait(POP_DELAY);
+    expect(pop().hidden).toBe(true);
+    comment = "later";
+    scene = { ...scene }; // a new scene: comments are asked for again
+    view.redraw();
+    over("t");
+    el("svg#canvas").dispatchEvent(new MouseEvent("pointerleave"));
+    await wait(POP_DELAY);
+    expect(pop().hidden).toBe(true);
+  });
+
+  it("is on by default and the button turns it off and on, telling the app", async () => {
+    make();
+    withComments();
+    const btn = wrap.querySelector<HTMLButtonElement>("[data-action=comment-popups]")!;
+    expect(view.commentPopups).toBe(true);
+    expect(btn.getAttribute("aria-pressed")).toBe("true");
+    btn.click();
+    expect(view.commentPopups).toBe(false);
+    expect(btn.getAttribute("aria-pressed")).toBe("false");
+    expect(btn.getAttribute("data-tip")).toContain("off");
+    over("t");
+    await wait(POP_DELAY);
+    expect(pop().hidden).toBe(true);
+    btn.click();
+    expect(pops).toEqual([false, true]);
+  });
+});

@@ -9,7 +9,9 @@ import type { Scene } from "../generated/Scene";
 import type { SceneLink } from "../generated/SceneLink";
 import type { SceneNode } from "../generated/SceneNode";
 import type { TableFields } from "../generated/TableFields";
+import { showMarkdown } from "../markdown/commentEditor";
 import { sceneBounds } from "../render";
+import { initToolbar, setIcon, setTip } from "../toolbar";
 import { fitBounds, initialViewport, panBy, toWorld, zoomAt, type Point, type Viewport } from "../viewport";
 import { dragPosition } from "./drag";
 import { drawFrame, type Frame } from "./draw";
@@ -29,6 +31,8 @@ export interface CanvasApi {
   tableFields(ids: string[]): Promise<TableFields[]>;
   /** What a link means, for its tooltip. Without it links have no tooltip. */
   linkDetails?(from: string, to: string, kind: string, name: string): Promise<LinkDetails>;
+  /** An Object's comment, for the popup over a Table. Without it there are no comment popups. */
+  objectDetails?(id: string): Promise<{ comment: string | null }>;
 }
 
 export interface CanvasDeps {
@@ -43,6 +47,8 @@ export interface CanvasDeps {
   schedule?(fn: () => void): void;
   /** The editing gestures (multi-select, drop into Groups, foreign key drag, create). Without it the canvas only arranges. */
   gestures?: GestureHooks;
+  /** The pop-up of Table comments was turned on or off with the tool rail's button. */
+  onCommentPopups?(on: boolean): void;
 }
 
 /** Screen px drawn beyond each canvas edge, so small pans need no redraw. */
@@ -54,6 +60,8 @@ const DROP_STAY_PX = 40;
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** How close (screen px) the pointer must be to a link's line to hover it. */
 const LINK_HIT_PX = 6;
+/** How long (ms) the pointer rests on a Table before its comment pops up. */
+const COMMENT_POPUP_DELAY_MS = 350;
 
 /** Node lookup and children by parent, built once per scene for the drag preview. */
 const previewIndexes = new WeakMap<Scene, { byId: Map<string, SceneNode>; kids: Map<string, string[]> }>();
@@ -144,6 +152,16 @@ export class CanvasView {
   private hideBtn: HTMLButtonElement;
   private collapseBtn: HTMLButtonElement;
   private hiddenBtn: HTMLButtonElement;
+  private hiddenBadge: HTMLElement;
+  private controls: HTMLElement;
+  private popupBtn: HTMLButtonElement;
+  private pop: HTMLElement;
+  private popFor: string | null = null;
+  private popTimer: ReturnType<typeof setTimeout> | undefined;
+  private popDetails = new Map<string, Promise<{ comment: string | null }>>();
+  private popScene: Scene | null = null;
+  /** Table comments pop up when the pointer rests on a Table (on by default). */
+  commentPopups = true;
   private hiddenList: HTMLElement;
   private fields = new Map<string, FieldRow[]>();
   private fieldsFor: Scene | null = null;
@@ -176,34 +194,53 @@ export class CanvasView {
     wrap.appendChild(this.svg);
 
     const controls = document.createElement("div");
-    controls.className = "canvas-controls";
+    controls.className = "canvas-controls tool-rail";
+    controls.setAttribute("role", "toolbar");
+    controls.setAttribute("aria-orientation", "vertical");
+    controls.setAttribute("aria-label", "Canvas tools");
+    const hooks = deps.gestures;
+    const tool = (action: string, icon: string, tip: string, extra = "") =>
+      `<button type="button" class="tb-btn" data-action="${action}" data-icon="${icon}" data-tip="${tip}"${extra}></button>`;
     controls.innerHTML =
-      '<button type="button" data-action="collapse" disabled>Collapse</button>' +
-      '<button type="button" data-action="hide" disabled>Hide group</button>' +
-      '<button type="button" data-action="hidden-list">Hidden (0)</button>' +
-      '<div class="hidden-list" hidden></div>';
+      (hooks
+        ? tool("new-table", "add-table", "New table: click the canvas to place it") +
+          tool("new-group", "add-group", "New group: click the canvas to place it") +
+          '<hr class="rail-sep" />'
+        : "") +
+      tool("collapse", "collapse-group", "Collapse or expand the selected group (select a group first)", " disabled") +
+      tool("hide", "hide-group", "Hide the selected group (select a group first)", " disabled") +
+      '<span class="rail-item">' +
+      tool("hidden-list", "hidden-list", "Hidden groups and objects: show them again") +
+      '<div class="hidden-list" hidden></div></span>' +
+      '<hr class="rail-sep" />' +
+      tool("comment-popups", "comment-popup", "Table comment popups: on (click to turn off)", ' aria-pressed="true"');
+    initToolbar(controls);
     wrap.appendChild(controls);
+    this.controls = controls;
     this.collapseBtn = controls.querySelector("[data-action=collapse]")!;
     this.hideBtn = controls.querySelector("[data-action=hide]")!;
     this.hiddenBtn = controls.querySelector("[data-action=hidden-list]")!;
+    this.hiddenBadge = document.createElement("span");
+    this.hiddenBadge.className = "rail-badge";
+    this.hiddenBadge.hidden = true;
+    this.hiddenBtn.append(this.hiddenBadge);
     this.hiddenList = controls.querySelector(".hidden-list")!;
+    this.popupBtn = controls.querySelector("[data-action=comment-popups]")!;
     this.collapseBtn.addEventListener("click", () => this.toggleCollapseSelected());
     this.hideBtn.addEventListener("click", () => this.hideSelected());
     this.hiddenBtn.addEventListener("click", () => {
       this.hiddenList.hidden = !this.hiddenList.hidden;
+    });
+    this.popupBtn.addEventListener("click", () => {
+      this.setCommentPopups(!this.commentPopups);
+      deps.onCommentPopups?.(this.commentPopups);
     });
     this.hiddenList.addEventListener("click", (e) => {
       const id = (e.target as Element).closest("[data-show]")?.getAttribute("data-show");
       if (id) void this.deps.run(this.deps.api.setHidden([id], false));
     });
 
-    const hooks = deps.gestures;
     if (hooks) {
-      controls.insertAdjacentHTML(
-        "afterbegin",
-        '<button type="button" data-action="new-table">New table</button>' +
-          '<button type="button" data-action="new-group">New group</button>',
-      );
       controls.querySelector("[data-action=new-table]")!.addEventListener("click", () => this.startPlacing("table"));
       controls.querySelector("[data-action=new-group]")!.addEventListener("click", () => this.startPlacing("group"));
       const barHost = document.createElement("div");
@@ -225,10 +262,20 @@ export class CanvasView {
     this.tip.setAttribute("role", "tooltip");
     wrap.appendChild(this.tip);
 
+    this.pop = document.createElement("div");
+    this.pop.className = "comment-pop md-preview";
+    this.pop.hidden = true;
+    this.pop.setAttribute("role", "tooltip");
+    wrap.appendChild(this.pop);
+
     this.svg.addEventListener("wheel", (e) => this.onWheel(e), { passive: false });
     this.svg.addEventListener("pointerdown", (e) => this.onDown(e));
     this.svg.addEventListener("pointermove", (e) => this.onMove(e));
-    this.svg.addEventListener("pointerleave", () => this.clearHover());
+    this.svg.addEventListener("pointerleave", () => {
+      this.clearHover();
+      this.hidePop();
+    });
+    this.svg.addEventListener("pointerdown", () => this.hidePop());
     this.svg.addEventListener("pointerup", (e) => this.onUp(e));
     this.svg.addEventListener("pointercancel", () => this.cancelDrag());
     this.svg.addEventListener("dblclick", (e) => this.onDouble(e));
@@ -270,6 +317,15 @@ export class CanvasView {
   setHighlight(ids: ReadonlySet<string>) {
     this.highlight = ids;
     this.redraw();
+  }
+
+  /** Turn the pop-up of Table comments on or off (the button shows which). */
+  setCommentPopups(on: boolean) {
+    this.commentPopups = on;
+    this.popupBtn.setAttribute("aria-pressed", String(on));
+    setIcon(this.popupBtn, on ? "comment-popup" : "comment-popup-off");
+    setTip(this.popupBtn, `Table comment popups: ${on ? "on (click to turn off)" : "off (click to turn on)"}`);
+    if (!on) this.hidePop();
   }
 
   hideSelected() {
@@ -336,7 +392,8 @@ export class CanvasView {
   // ---- drawing ---------------------------------------------------------
 
   private size() {
-    return { w: this.wrap.clientWidth, h: this.wrap.clientHeight };
+    // the canvas sits to the right of the tool rail
+    return { w: this.wrap.clientWidth - this.controls.offsetWidth, h: this.wrap.clientHeight };
   }
 
   private applyTransform() {
@@ -424,9 +481,16 @@ export class CanvasView {
     const g = this.selectedGroup();
     this.hideBtn.disabled = !g;
     this.collapseBtn.disabled = !g;
-    this.collapseBtn.textContent = g?.collapsed ? "Expand" : "Collapse";
+    setIcon(this.collapseBtn, g?.collapsed ? "expand-group" : "collapse-group");
+    setTip(
+      this.collapseBtn,
+      g ? (g.collapsed ? "Expand the selected group" : "Collapse the selected group") : "Collapse or expand the selected group (select a group first)",
+    );
+    setTip(this.hideBtn, g ? "Hide the selected group" : "Hide the selected group (select a group first)");
     const hidden = scene?.hidden ?? [];
-    this.hiddenBtn.textContent = `Hidden (${hidden.length})`;
+    this.hiddenBadge.textContent = hidden.length ? String(hidden.length) : "";
+    this.hiddenBadge.hidden = hidden.length === 0;
+    setTip(this.hiddenBtn, `Hidden groups and objects (${hidden.length}): show them again`);
     if (hidden !== this.hiddenShown) {
       this.hiddenShown = hidden;
       const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -450,6 +514,7 @@ export class CanvasView {
 
   private onWheel(e: WheelEvent) {
     e.preventDefault();
+    this.hidePop();
     const at = this.point(e);
     const v = this.viewport;
     if (e.ctrlKey || e.metaKey) {
@@ -542,6 +607,7 @@ export class CanvasView {
       return;
     }
     this.clearHover();
+    this.hidePop();
     const now = this.point(e);
     if (g.kind === "pan") {
       const dx = now.x - g.last.x;
@@ -614,6 +680,7 @@ export class CanvasView {
   private hoverAt(e: MouseEvent) {
     const scene = this.deps.scene();
     const api = this.deps.api;
+    this.popupAt(e, scene);
     if (!scene || !api.linkDetails || !linksVisible(this.viewport.scale)) return this.clearHover();
     // over a Table or a control the pointer is not "on" a line, even if one passes under it
     if ((e.target as Element | null)?.closest?.(".node, .canvas-controls, .selection-bar")) return this.clearHover();
@@ -630,6 +697,67 @@ export class CanvasView {
       this.showTip(scene, link);
     }
     this.placeTip(at);
+  }
+
+  // ---- Table comment popup ----------------------------------------------
+
+  /** Pop up the comment of the Table under the pointer, once it rests there. */
+  private popupAt(e: MouseEvent, scene: Scene | null) {
+    if (!this.commentPopups || !scene || !this.deps.api.objectDetails) return this.hidePop();
+    const target = e.target as Element | null;
+    const id = target?.closest?.(".node")?.getAttribute("data-id") ?? null;
+    if (id !== this.popFor) {
+      this.hidePop();
+      if (!id || scene.nodes.find((n) => n.id === id)?.kind !== "table") return;
+      this.popFor = id;
+      const at = this.point(e);
+      this.popTimer = setTimeout(() => void this.showPop(scene, id, at), COMMENT_POPUP_DELAY_MS);
+    } else if (!this.pop.hidden) this.placePop(this.point(e));
+  }
+
+  private async showPop(scene: Scene, id: string, at: Point) {
+    if (scene !== this.popScene) {
+      this.popDetails = new Map(); // comments may have been edited since
+      this.popScene = scene;
+    }
+    let p = this.popDetails.get(id);
+    if (!p) {
+      p = this.deps.api.objectDetails!(id);
+      this.popDetails.set(id, p);
+      p.catch(() => this.popDetails.delete(id));
+    }
+    let comment: string | null;
+    try {
+      comment = (await p).comment;
+    } catch {
+      return;
+    }
+    // the pointer moved on, or the scene changed, while the core answered
+    if (this.popFor !== id || this.deps.scene() !== scene || !comment?.trim()) return;
+    await showMarkdown(this.pop, comment);
+    if (this.popFor !== id) return;
+    this.pop.hidden = false;
+    this.placePop(this.lastPointer ?? at);
+  }
+
+  private placePop(at: Point) {
+    this.lastPointer = at;
+    if (this.pop.hidden) return;
+    const left = this.controls.offsetWidth;
+    const w = this.wrap.clientWidth - left;
+    const h = this.wrap.clientHeight;
+    const pw = this.pop.offsetWidth;
+    const ph = this.pop.offsetHeight;
+    const x = left + (at.x + 16 + pw > w ? Math.max(0, at.x - 16 - pw) : at.x + 16);
+    const y = at.y + 18 + ph > h ? Math.max(0, at.y - 18 - ph) : at.y + 18;
+    this.pop.style.left = `${x}px`;
+    this.pop.style.top = `${y}px`;
+  }
+
+  private hidePop() {
+    clearTimeout(this.popTimer);
+    this.popFor = null;
+    if (!this.pop.hidden) this.pop.hidden = true;
   }
 
   private outlineHover(scene: Scene, link: SceneLink) {
@@ -683,12 +811,13 @@ export class CanvasView {
   private placeTip(at: Point) {
     this.lastPointer = at;
     if (this.tip.hidden) return;
-    const w = this.wrap.clientWidth;
+    const left = this.controls.offsetWidth; // the pointer is measured from the canvas, right of the rail
+    const w = this.wrap.clientWidth - left;
     const h = this.wrap.clientHeight;
     const tw = this.tip.offsetWidth;
     const th = this.tip.offsetHeight;
     // right and below the pointer, flipped when it would leave the canvas
-    const x = at.x + 14 + tw > w ? Math.max(0, at.x - 14 - tw) : at.x + 14;
+    const x = left + (at.x + 14 + tw > w ? Math.max(0, at.x - 14 - tw) : at.x + 14);
     const y = at.y + 16 + th > h ? Math.max(0, at.y - 16 - th) : at.y + 16;
     this.tip.style.left = `${x}px`;
     this.tip.style.top = `${y}px`;
