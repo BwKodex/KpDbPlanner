@@ -71,3 +71,11 @@ _Avoid_: Key, uuid, name
 **Layout**:
 A named, saved arrangement of the Project in the visualizer: positions (relative to the parent Group), Group colour overrides, and which Groups and Objects are hidden or collapsed. Sizes are always derived, never stored. A Project can have several Layouts, each in its own file.
 _Avoid_: Diagram state, view state
+
+**Guide**:
+The `KPDB_GUIDE.md` that every Project carries: the format and commands an AI agent needs, written by `kpdb init` and refreshed by `kpdb migrate`.
+_Avoid_: Readme, manual, docs
+
+**Agent skill**:
+The instructions that tell an AI agent how to edit a Project, saved into a repository on request; separate from the Guide, which lives inside the Project.
+_Avoid_: Plugin, prompt, extension
