@@ -1,0 +1,9 @@
+  written custom/skills/kpdb-project/SKILL.md
+  written custom/skills/kpdb-project/reference.md
+
+Paste this into your agent's instructions file (kpdb does not edit it for you):
+
+## Database schema (KpDbPlanner)
+
+The database schema is a KpDbPlanner Project in `.`. To change it, follow the skill in `custom/skills/kpdb-project/SKILL.md` and read `KPDB_GUIDE.md` first. Edit the TOML files directly, then run `kpdb validate -p .` and fix what it reports.
+

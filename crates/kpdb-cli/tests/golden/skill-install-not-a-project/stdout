@@ -1,0 +1,2 @@
+error[KP0504]: . is not a Project (no kpdb.toml); nothing was saved
+  --> <project>

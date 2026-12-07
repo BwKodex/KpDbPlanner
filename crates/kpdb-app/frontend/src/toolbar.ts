@@ -9,6 +9,7 @@ export type IconName =
   | "new-project"
   | "open"
   | "recent"
+  | "save-skill"
   | "undo"
   | "redo"
   | "save"
@@ -43,6 +44,7 @@ const SHAPES: Record<IconName, string> = {
     '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10.5v5M9.5 13h5"/>',
   open: '<path d="M3 18V7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v2"/><path d="M3 18l2.4-7.5a1 1 0 0 1 1-.7H22l-2.5 8.2a1 1 0 0 1-1 .7H4a1 1 0 0 1-1-.7z"/>',
   recent: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  "save-skill": '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 10l-2 2 2 2"/><path d="M15 10l2 2-2 2"/><path d="M13 9.5l-2 5"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
   save: '<path d="M5 3h11l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M8 3v5h8V3"/><path d="M7 21v-7h10v7"/>',

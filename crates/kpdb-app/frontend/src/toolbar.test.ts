@@ -27,7 +27,7 @@ describe("the toolbar", () => {
       name: g.getAttribute("aria-label"),
       ids: [...g.querySelectorAll("button, label.switch")].map((b) => b.id),
     }));
-    expect(groups[0]).toEqual({ name: "Project", ids: ["new-project", "open", "recent", "storage"] });
+    expect(groups[0]).toEqual({ name: "Project", ids: ["new-project", "open", "recent", "storage", "save-skill"] });
     expect(groups.map((g) => g.name)).toEqual(["Project", "Edit", "View", "Add and arrange", "Tools", "Status and appearance"]);
     expect(groups[1].ids).toEqual(["undo", "redo", "save", "autosave-label"]);
     expect(groups[4].ids).toEqual(["plans-open", "export-dbml", "print", "terminal-toggle"]);

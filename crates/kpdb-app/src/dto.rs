@@ -26,6 +26,8 @@ pub fn typescript_files() -> Vec<(String, String)> {
         ObjectHeader,
         Status,
         ProjectSummary,
+        SkillSaved,
+        SkillFileSaved,
         SceneNode,
         Scene,
         crate::canvas_dto::SceneUpdate,
@@ -108,6 +110,23 @@ pub struct ProjectSummary {
     pub layout: Option<String>,
     pub layouts: Vec<String>,
     pub status: Status,
+}
+
+/// One file of the Agent skill and what happened to it: `written`,
+/// `updated` or `unchanged`.
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct SkillFileSaved {
+    pub path: String,
+    pub outcome: String,
+}
+
+/// What "Save agent skill to Project..." returns: the files, and the block
+/// of text to paste into the user's own instructions file.
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct SkillSaved {
+    pub skill_dir: String,
+    pub files: Vec<SkillFileSaved>,
+    pub instruction_block: String,
 }
 
 /// One drawable Group or Object, in canvas coordinates.

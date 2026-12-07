@@ -66,6 +66,18 @@ fn new_project(
     Ok(s)
 }
 
+/// Where the folder picker of "Save agent skill to Project..." starts.
+#[tauri::command]
+fn skill_default_destination(core: State<AppCore>) -> Reply<String> {
+    core.skill_default_destination()
+}
+
+/// Save the Agent skill into `destination` (default: the repository's skills folder).
+#[tauri::command(async)]
+fn save_skill(core: State<AppCore>, destination: Option<String>) -> Reply<SkillSaved> {
+    core.save_skill(destination.as_deref().map(std::path::Path::new))
+}
+
 /// Watch the Project folder; each batch of changes goes through the
 /// disk-change handler and is announced as `files-changed`, plus
 /// `project-changed` when the Project was reloaded. A watcher that cannot
@@ -335,7 +347,12 @@ fn add_group_at(
 ) -> Reply<ChangeEvent> {
     broadcast(
         &app,
-        core.add_group_at(id.as_deref(), parent.as_deref(), x.round() as i64, y.round() as i64),
+        core.add_group_at(
+            id.as_deref(),
+            parent.as_deref(),
+            x.round() as i64,
+            y.round() as i64,
+        ),
     )
 }
 
@@ -478,6 +495,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_project,
             new_project,
+            skill_default_destination,
+            save_skill,
             startup_path,
             summary,
             scene,

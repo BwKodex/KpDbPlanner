@@ -8,6 +8,7 @@ use std::process::ExitCode;
 
 mod layout_cmd;
 mod lifecycle;
+mod skill_cmd;
 mod sync_cmd;
 
 use clap::{Parser, Subcommand};
@@ -81,6 +82,11 @@ enum Command {
     Layout {
         #[command(subcommand)]
         command: layout_cmd::LayoutCommand,
+    },
+    /// Save the Agent skill (how an AI agent edits a Project) into your repository.
+    Skill {
+        #[command(subcommand)]
+        command: skill_cmd::SkillCommand,
     },
     /// Sync a Project with the code of a Target (three-way merge).
     Sync {
@@ -281,6 +287,7 @@ fn main() -> ExitCode {
         Command::Migrate(args) => lifecycle::migrate(args),
         Command::Import(args) => import_cmd::run(args),
         Command::Layout { command } => layout_cmd::run(command),
+        Command::Skill { command } => skill_cmd::run(command),
         Command::Sync {
             target: SyncTarget::Django(args),
         } => sync_cmd::run_django(args),
