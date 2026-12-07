@@ -1,6 +1,6 @@
 # Instruction block for repos that hold a KpDbPlanner Project
 
-Paste this block into the `AGENTS.md` or `CLAUDE.md` of a repo that contains a KpDbPlanner Project (a folder with `kpdb.toml`). Copy `.claude/skills/kpdb-project/` into the repo's `.claude/skills/` (or into `~/.claude/skills/`) so the skill is available.
+Paste this block into the `AGENTS.md` or `CLAUDE.md` of a repo that contains a KpDbPlanner Project (a folder with `kpdb.toml`). Save the skill into the repo with `kpdb skill install` (it writes `.agents/skills/kpdb-project/`; this repo's own copy is committed there and kept in sync with the embedded one by a test), or copy that folder by hand, so the skill is available.
 
 ```markdown
 ## KpDbPlanner Project
