@@ -20,6 +20,7 @@ pub mod names;
 pub mod plan;
 pub mod project;
 pub mod schema;
+pub mod skill;
 pub mod split;
 pub mod sync;
 pub mod tool;

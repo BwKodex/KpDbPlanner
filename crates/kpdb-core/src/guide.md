@@ -77,6 +77,13 @@ Diagnostic.
 - `kpdb layout arrange [--layout <name>] [--group <id>] [--keep-existing]`
   places Tables and Groups automatically and writes the positions to a Layout.
 
+- `kpdb skill install [--destination <skills folder>] [--force]` saves the
+  Agent skill (how an agent edits a Project) into the repository, by default
+  in `.agents/skills/kpdb-project/` at the repository root, and prints an
+  instruction block to paste into your agent's instructions file. It never
+  edits your own files, and keeps a copy you edited (no marker line) unless
+  `--force`. The app has the same command, "Save agent skill to Project...".
+
 Commands that take `-p/--project` default to the current folder.
 
 ## Machine-readable output and exit codes

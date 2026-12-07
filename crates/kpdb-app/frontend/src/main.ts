@@ -10,6 +10,7 @@ import type { CommandError } from "./generated/CommandError";
 import { runPerf } from "./canvas/smokePerf";
 import { CanvasView } from "./canvas/view";
 import { createGestureHooks } from "./canvas/gestures/wire";
+import { showSkillSaved } from "./skillDialog";
 import { initToolbar, setIcon, setTip, storageButton, themeButton } from "./toolbar";
 import { Editing } from "./editing";
 import { addRecent, loadRecent, removeRecent } from "./recent";
@@ -313,6 +314,32 @@ $("new-project").addEventListener("click", async () => {
   }
   await openPath(dir);
 });
+// Save the Agent skill into the repository: pick the skills folder (starting at the
+// default), the core saves, then the instruction block is shown with a Copy button.
+$("save-skill").addEventListener("click", async () => {
+  if (!controller.state.summary) return;
+  let defaultPath: string | undefined;
+  try {
+    defaultPath = await api.skillDefaultDestination();
+  } catch {
+    defaultPath = undefined;
+  }
+  const dir = await pickFolder({
+    directory: true,
+    canCreateDirectories: true,
+    title: "Choose the folder your agent reads skills from",
+    defaultPath,
+  });
+  if (typeof dir !== "string") return;
+  try {
+    const saved = await api.saveSkill(dir);
+    say("");
+    showSkillSaved($("skill-dialog"), saved, { copy: (text) => navigator.clipboard.writeText(text) });
+  } catch (e) {
+    const err = e as CommandError;
+    say(err.diagnostics ? err.diagnostics.map((d) => `${d.code}: ${d.message}`).join("; ") : String(e), true);
+  }
+});
 $("fit").addEventListener("click", () => canvas.fit());
 
 // Export the schema as DBML: pick a file, the core writes the open Project (unsaved edits included).
@@ -359,6 +386,7 @@ controller.subscribe(() => {
     void refreshStorage();
   }
   ($("export-dbml") as HTMLButtonElement).disabled = !controller.state.summary;
+  ($("save-skill") as HTMLButtonElement).disabled = !controller.state.summary;
   drawScene();
   drawStatus();
   editing.refresh();

@@ -4,6 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { Api } from "./controller";
+import type { SkillSaved } from "./generated/SkillSaved";
 import type { ChangeEvent } from "./generated/ChangeEvent";
 import type { DiagnosticDto } from "./generated/DiagnosticDto";
 import type { EditRequest } from "./generated/EditRequest";
@@ -33,6 +34,8 @@ export const PROJECT_OPENED = "project-opened";
 export const api: Api & {
   scene(theme: ThemeName): Promise<Scene>;
   newProject(path: string, name: string | null): Promise<ProjectSummary>;
+  skillDefaultDestination(): Promise<string>;
+  saveSkill(destination: string | null): Promise<SkillSaved>;
   startupPath(): Promise<string | null>;
   smokeMode(): Promise<string | null>;
   smokeText(text: string): Promise<void>;
@@ -72,6 +75,8 @@ export const api: Api & {
 } = {
   openProject: (path) => invoke<ProjectSummary>("open_project", { path }),
   newProject: (path, name) => invoke<ProjectSummary>("new_project", { path, name }),
+  skillDefaultDestination: () => invoke<string>("skill_default_destination"),
+  saveSkill: (destination) => invoke<SkillSaved>("save_skill", { destination }),
   startupPath: () => invoke<string | null>("startup_path"),
   smokeMode: () => invoke<string | null>("smoke_mode"),
   smokeText: (text) => invoke<void>("smoke_text", { text }),

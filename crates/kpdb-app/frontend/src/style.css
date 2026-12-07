@@ -966,3 +966,8 @@ button.danger {
 .comment-modal-preview:empty { display: block; }
 .comment-modal .dialog-buttons { align-items: center; }
 .comment-modal .dialog-buttons .muted { margin-right: auto; color: var(--muted); font-size: 12px; }
+
+/* "Save agent skill to Project..." result */
+.skill-dialog { max-width: 640px; }
+.skill-block { white-space: pre-wrap; padding: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; user-select: text; }
+#skill-dialog[hidden] { display: none; }

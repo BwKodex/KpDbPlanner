@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
@@ -405,6 +405,48 @@ impl AppCore {
         self.open_project(dir)
     }
 
+    /// The skills folder "Save agent skill to Project..." starts the folder
+    /// picker at, and uses when none is chosen.
+    pub fn skill_default_destination(&self) -> Result<String, CommandError> {
+        let dir = self.project_dir()?;
+        Ok(kpdb_core::skill::default_destination(&dir)
+            .display()
+            .to_string())
+    }
+
+    /// Save the Agent skill for the open Project into `destination` (a
+    /// skills folder; default: the repository's). An edited copy is refused
+    /// with the message `kpdb skill install` gives.
+    pub fn save_skill(&self, destination: Option<&Path>) -> Result<SkillSaved, CommandError> {
+        let dir = self.project_dir()?;
+        let opts = kpdb_core::skill::InstallOptions {
+            destination: destination.map(Path::to_path_buf),
+            force: false,
+        };
+        let report = kpdb_core::skill::install(&dir, &opts).map_err(|d| CommandError {
+            diagnostics: vec![dto(&d)],
+        })?;
+        if let Some(message) = report.refused_message() {
+            return Err(error(kpdb_core::skill::codes::REFUSED, &message));
+        }
+        Ok(SkillSaved {
+            skill_dir: report.skill_dir.display().to_string(),
+            files: report
+                .files
+                .iter()
+                .map(|f| SkillFileSaved {
+                    path: f.path.display().to_string(),
+                    outcome: f.outcome.as_str().into(),
+                })
+                .collect(),
+            instruction_block: report.instruction_block,
+        })
+    }
+
+    fn project_dir(&self) -> Result<PathBuf, CommandError> {
+        self.with(|s| PathBuf::from(&summary(s).path))
+    }
+
     /// The Layout that edits go to: the active one, else a new `default`.
     pub(crate) fn edit_layout(s: &mut Session) -> String {
         match s.active_layout() {
@@ -490,7 +532,14 @@ impl AppCore {
     /// How the Project is stored: `single` (one manifest file) or `split`
     /// (a directory per Group).
     pub fn storage(&self) -> Result<String, CommandError> {
-        self.with(|s| if kpdb_core::split::is_split(s.dir()) { "split" } else { "single" }.to_string())
+        self.with(|s| {
+            if kpdb_core::split::is_split(s.dir()) {
+                "split"
+            } else {
+                "single"
+            }
+            .to_string()
+        })
     }
 
     /// Convert the Project to `single` or `split` storage. Unsaved edits are
@@ -503,15 +552,21 @@ impl AppCore {
             _ => return Err(error(NOT_FOUND, "storage is `single` or `split`")),
         };
         self.with(|s| {
-            if kpdb_core::split::is_split(s.dir()) == (target == kpdb_core::convert::Storage::Split) {
-                return Err(error(NOT_FOUND, &format!("the Project already uses {to} storage")));
+            if kpdb_core::split::is_split(s.dir()) == (target == kpdb_core::convert::Storage::Split)
+            {
+                return Err(error(
+                    NOT_FOUND,
+                    &format!("the Project already uses {to} storage"),
+                ));
             }
             s.save().map_err(save_error)?;
             let dir = s.dir().to_path_buf();
             kpdb_core::convert::convert(&dir, target).map_err(|e| {
                 use kpdb_core::convert::ConvertError as E;
                 match e {
-                    E::Invalid(d) => CommandError { diagnostics: d.iter().map(dto).collect() },
+                    E::Invalid(d) => CommandError {
+                        diagnostics: d.iter().map(dto).collect(),
+                    },
                     E::Refused(m) | E::Io(m) => error(NOT_FOUND, &m),
                 }
             })?;
@@ -543,7 +598,12 @@ impl AppCore {
                 .groups
                 .iter()
                 .map(|g| (g.id.as_str(), g.display_name.as_str()))
-                .chain(listing.objects.iter().map(|o| (o.id.as_str(), o.display_name.as_str())))
+                .chain(
+                    listing
+                        .objects
+                        .iter()
+                        .map(|o| (o.id.as_str(), o.display_name.as_str())),
+                )
                 .collect();
             for d in &mut out {
                 name_the_element(s.project(), &names, d);
@@ -566,10 +626,14 @@ fn name_the_element(
     names: &HashMap<&str, &str>,
     d: &mut DiagnosticDto,
 ) {
-    let Some(path) = d.id_path.as_deref() else { return };
+    let Some(path) = d.id_path.as_deref() else {
+        return;
+    };
     let mut parts = path.split('.');
     let Some(first) = parts.next() else { return };
-    let Some(&owner) = names.get(first) else { return };
+    let Some(&owner) = names.get(first) else {
+        return;
+    };
     let mut label = owner.to_string();
     if let Some(field) = parts.next() {
         // only a Field has a display name; a constraint (foreign key, unique,
