@@ -32,5 +32,5 @@ A Project is a database schema stored as TOML. Edit the TOML directly; `kpdb` is
 
 - Many objects from an existing database or code: `kpdb import <source> --check` shows the Plan; `--yes` applies it.
 - Keep a Django or EF codebase in step: `kpdb sync django|ef --check`, then `--yes`.
-- Schema output: `kpdb export ef|django|jsonschema --out <folder>`.
+- Schema output: `kpdb export ef|django|jsonschema|dbml --out <folder>`.
 - Exact structure of every key: `kpdb schema`.

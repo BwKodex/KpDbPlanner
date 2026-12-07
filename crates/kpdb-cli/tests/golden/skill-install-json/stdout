@@ -12,5 +12,5 @@
       "outcome": "written"
     }
   ],
-  "instruction_block": "## Database schema (KpDbPlanner)\n\nThe database schema is a KpDbPlanner Project in `.`. To change it, follow the skill in `.agents/skills/kpdb-project/SKILL.md` and read `KPDB_GUIDE.md` first. Edit the TOML files directly, then run `kpdb validate -p .` and fix what it reports.\n"
+  "instruction_block": "## Database schema (KpDbPlanner)\n\nThe database schema is a KpDbPlanner Project in `.`. To change it, follow the skill in `.agents/skills/kpdb-project/SKILL.md` and read `KPDB_GUIDE.md` first. Edit the TOML files directly, then run `kpdb validate -p \".\"` and fix what it reports.\n"
 }

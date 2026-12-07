@@ -148,8 +148,9 @@ pub struct SyncArgs {
     /// reported).
     #[arg(long)]
     pub allow_delete: bool,
-    /// The Django project folder, relative to the Project folder (default:
-    /// the `path` of the manifest's only `django` Source).
+    /// The code folder to sync with (the Django project or the EF code),
+    /// relative to the Project folder (default: the `path` of the manifest's
+    /// only Source of this Target).
     #[arg(long)]
     pub path: Option<String>,
     #[command(flatten)]

@@ -54,30 +54,29 @@ function blockMath(state: any, startLine: number, endLine: number, silent: boole
   if (state.sCount[startLine] - state.blkIndent >= 4) return false;
   if (state.src.slice(pos, pos + 2) !== "$$") return false;
   pos += 2;
-  let first = state.src.slice(pos, max);
-  if (silent) return true;
-  let lastLine = startLine;
-  let closed = false;
-  let last = "";
-  if (first.trim().endsWith("$$")) {
-    first = first.trim().slice(0, -2);
-    closed = true;
-  }
+  // Scan ahead even in silent mode: an opener with no closer is ordinary text,
+  // and a closer followed by more text on its line is not a block formula.
   const lines: string[] = [];
-  if (first.trim()) lines.push(first);
-  while (!closed) {
+  let lastLine = startLine;
+  let text: string = state.src.slice(pos, max);
+  let closed = false;
+  for (;;) {
+    const at = text.indexOf("$$");
+    if (at !== -1) {
+      if (text.slice(at + 2).trim()) return false; // `$$x$$ and more`
+      if (text.slice(0, at).trim()) lines.push(text.slice(0, at));
+      closed = true;
+      break;
+    }
+    if (lastLine > startLine || text.trim()) lines.push(text);
     lastLine++;
     if (lastLine >= endLine) break;
     pos = state.bMarks[lastLine] + state.tShift[lastLine];
     max = state.eMarks[lastLine];
-    const text: string = state.src.slice(pos, max);
-    if (text.trim().endsWith("$$")) {
-      last = text.trim().slice(0, -2);
-      closed = true;
-      if (last.trim()) lines.push(last);
-    } else lines.push(text);
+    text = state.src.slice(pos, max);
   }
-  if (!closed) return false; // an unclosed `$$` is ordinary text
+  if (!closed) return false;
+  if (silent) return true;
   state.line = lastLine + 1;
   const token = state.push("math_block", "math", 0);
   token.block = true;

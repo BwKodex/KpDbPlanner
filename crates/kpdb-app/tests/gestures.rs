@@ -188,7 +188,9 @@ fn creating_a_table_on_the_canvas_places_it_in_one_step() {
 #[test]
 fn creating_a_group_on_the_canvas_places_it() {
     let app = project();
-    let ev = app.add_group_at(Some("archive"), Some("sales"), 40, 40).unwrap();
+    let ev = app
+        .add_group_at(Some("archive"), Some("sales"), 40, 40)
+        .unwrap();
     assert_eq!(ev.changed_ids, vec!["archive".to_string()]);
     let n = node(&app, "archive");
     assert_eq!((n.rel_x, n.rel_y), (40.0, 40.0));

@@ -17,7 +17,10 @@ pub fn export(project: &Project) -> String {
     let m = &project.manifest;
     let mut out = String::new();
 
-    out.push_str(&format!("Project {} {{\n", name(m.name.as_deref().unwrap_or("project"))));
+    out.push_str(&format!(
+        "Project {} {{\n",
+        name(m.name.as_deref().unwrap_or("project"))
+    ));
     if let Some(d) = m.dialects.first() {
         out.push_str(&format!("  database_type: {}\n", quote(d)));
     }
@@ -75,12 +78,21 @@ fn quote(s: &str) -> String {
 }
 
 fn table_name(m: &Manifest, id: &str) -> String {
-    let physical = m.tables.get(id).and_then(|t| t.db_name.as_deref()).unwrap_or(id);
+    let physical = m
+        .tables
+        .get(id)
+        .and_then(|t| t.db_name.as_deref())
+        .unwrap_or(id);
     name(physical)
 }
 
 fn field_name(t: &Table, id: &str) -> String {
-    name(t.fields.get(id).and_then(|f| f.db_name.as_deref()).unwrap_or(id))
+    name(
+        t.fields
+            .get(id)
+            .and_then(|f| f.db_name.as_deref())
+            .unwrap_or(id),
+    )
 }
 
 fn columns(t: &Table, ids: &[String]) -> String {
@@ -132,7 +144,11 @@ fn table_block(id: &str, t: &Table, m: &Manifest) -> String {
         if let Some(c) = &f.comment {
             settings.push(format!("note: {}", quote(c)));
         }
-        s.push_str(&format!("  {} {}", name(f.db_name.as_deref().unwrap_or(fid)), ty));
+        s.push_str(&format!(
+            "  {} {}",
+            name(f.db_name.as_deref().unwrap_or(fid)),
+            ty
+        ));
         if !settings.is_empty() {
             s.push_str(&format!(" [{}]", settings.join(", ")));
         }
@@ -148,7 +164,11 @@ fn table_block(id: &str, t: &Table, m: &Manifest) -> String {
             continue;
         }
         let label = u.db_name.as_deref().unwrap_or(uid);
-        indexes.push(format!("{} [unique, name: {}]", columns(t, &u.fields), quote(label)));
+        indexes.push(format!(
+            "{} [unique, name: {}]",
+            columns(t, &u.fields),
+            quote(label)
+        ));
     }
     for (iid, ix) in &t.indexes {
         if ix.fields.is_empty() {
@@ -156,7 +176,11 @@ fn table_block(id: &str, t: &Table, m: &Manifest) -> String {
         }
         let label = ix.db_name.as_deref().unwrap_or(iid);
         let kind = if ix.unique { "unique, " } else { "" };
-        indexes.push(format!("{} [{kind}name: {}]", columns(t, &ix.fields), quote(label)));
+        indexes.push(format!(
+            "{} [{kind}name: {}]",
+            columns(t, &ix.fields),
+            quote(label)
+        ));
     }
     if !indexes.is_empty() {
         s.push_str("\n  indexes {\n");
@@ -176,8 +200,9 @@ fn field_type(f: &Field, m: &Manifest) -> String {
     let ty = match f.ty.as_str() {
         "boolean" => "boolean".to_string(),
         "integer" => match (f.bits, f.unsigned == Some(true)) {
-            (Some(b), _) if b <= 16 => "smallint",
-            (Some(b), _) if b <= 32 => "int",
+            (Some(b), false) if b <= 16 => "smallint",
+            (Some(b), true) if b <= 16 => "int",
+            (Some(b), false) if b <= 32 => "int",
             (Some(_), _) => "bigint",
             (None, _) => "int",
         }
@@ -195,12 +220,22 @@ fn field_type(f: &Field, m: &Manifest) -> String {
         "binary" => "blob".to_string(),
         "date" => "date".to_string(),
         "time" => "time".to_string(),
-        "datetime" => if f.timezone == Some(true) { "timestamptz" } else { "timestamp" }.to_string(),
+        "datetime" => if f.timezone == Some(true) {
+            "timestamptz"
+        } else {
+            "timestamp"
+        }
+        .to_string(),
         "uuid" => "uuid".to_string(),
         "json" => "json".to_string(),
         "enum" => {
             let e = f.enum_ref.as_deref().unwrap_or("enum");
-            name(m.enums.get(e).and_then(|en| en.db_name.as_deref()).unwrap_or(e))
+            name(
+                m.enums
+                    .get(e)
+                    .and_then(|en| en.db_name.as_deref())
+                    .unwrap_or(e),
+            )
         }
         other => name(other),
     };
@@ -220,7 +255,13 @@ fn action(a: &str) -> String {
     a.replace('_', " ")
 }
 
-fn ref_line(id: &str, t: &Table, fk_id: &str, fk: &crate::model::ForeignKey, m: &Manifest) -> Option<String> {
+fn ref_line(
+    id: &str,
+    t: &Table,
+    fk_id: &str,
+    fk: &crate::model::ForeignKey,
+    m: &Manifest,
+) -> Option<String> {
     let parent = m.tables.get(&fk.references)?;
     if fk.fields.is_empty() {
         return None;
@@ -235,7 +276,7 @@ fn ref_line(id: &str, t: &Table, fk_id: &str, fk: &crate::model::ForeignKey, m: 
     }
     let mut s = format!(
         "Ref {}: {}.{} > {}.{}",
-        name(fk.db_name.as_deref().unwrap_or(fk_id)),
+        name(&format!("{id}_{}", fk.db_name.as_deref().unwrap_or(fk_id))),
         table_name(m, id),
         columns(t, &fk.fields),
         table_name(m, &fk.references),

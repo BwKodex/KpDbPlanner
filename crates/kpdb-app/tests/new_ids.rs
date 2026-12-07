@@ -16,7 +16,11 @@ type = "integer"
 
 fn add(app: &kpdb_app::AppCore) -> String {
     let ev = app
-        .edit(EditRequest::AddGroup { id: None, parent: None, display_name: None })
+        .edit(EditRequest::AddGroup {
+            id: None,
+            parent: None,
+            display_name: None,
+        })
         .unwrap();
     ev.changed_ids[0].clone()
 }
@@ -43,12 +47,20 @@ fn an_id_that_is_given_is_still_used_and_a_taken_one_is_refused() {
     let e = common::env(MANIFEST, &[]);
     let ev = e
         .app
-        .edit(EditRequest::AddGroup { id: Some("sales".into()), parent: None, display_name: None })
+        .edit(EditRequest::AddGroup {
+            id: Some("sales".into()),
+            parent: None,
+            display_name: None,
+        })
         .unwrap();
     assert_eq!(ev.changed_ids[0], "sales");
     let err = e
         .app
-        .edit(EditRequest::AddGroup { id: Some("sales".into()), parent: None, display_name: None })
+        .edit(EditRequest::AddGroup {
+            id: Some("sales".into()),
+            parent: None,
+            display_name: None,
+        })
         .unwrap_err();
     assert_eq!(err.diagnostics[0].code, "KP0602");
 }
@@ -58,13 +70,18 @@ fn adding_tables_in_a_row_also_gets_free_ids() {
     let e = common::env(MANIFEST, &[]);
     let add_table = || {
         e.app
-            .edit(EditRequest::AddTable { group: None, id: None, db_name: None, display_name: None })
+            .edit(EditRequest::AddTable {
+                group: None,
+                id: None,
+                db_name: None,
+                display_name: None,
+            })
             .unwrap()
             .changed_ids[0]
             .clone()
     };
     let (a, b, c) = (add_table(), add_table(), add_table());
-    assert_eq!(a.len() > 0 && a != b && b != c && a != c, true, "{a} {b} {c}");
+    assert!(!a.is_empty() && a != b && b != c && a != c, "{a} {b} {c}");
     let t = e.app.add_table_at(None, 5, 5).unwrap().changed_ids[0].clone();
     assert!(![a, b, c].contains(&t));
 }

@@ -219,3 +219,70 @@ fn an_unwritable_destination_is_an_error() {
     .unwrap_err();
     assert_eq!(err.code, "KP0505");
 }
+
+#[test]
+fn a_refused_file_means_nothing_is_written() {
+    let root = tmp("all-or-nothing");
+    project(&root);
+    install(&root, &opts()).unwrap();
+    let dir = root.join(".agents/skills/kpdb-project");
+    // SKILL.md loses its marker; reference.md is an older untouched copy
+    fs::write(dir.join("SKILL.md"), "my own skill\n").unwrap();
+    let old_ref = format!("{}\nolder reference\n", kpdb_core::skill::FILE_MARKER);
+    fs::write(dir.join("reference.md"), &old_ref).unwrap();
+    let r = install(&root, &opts()).unwrap();
+    assert_eq!(
+        outcomes(&r),
+        vec![FileOutcome::Refused, FileOutcome::Skipped]
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("reference.md")).unwrap(),
+        old_ref
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("SKILL.md")).unwrap(),
+        "my own skill\n"
+    );
+    assert!(r.refused_message().unwrap().contains("nothing was written"));
+}
+
+#[test]
+fn a_refusal_on_a_fresh_folder_creates_nothing() {
+    let root = tmp("refuse-fresh");
+    project(&root);
+    let dir = root.join(".agents/skills/kpdb-project");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("reference.md"), "mine\n").unwrap();
+    let r = install(&root, &opts()).unwrap();
+    assert_eq!(
+        outcomes(&r),
+        vec![FileOutcome::Skipped, FileOutcome::Refused]
+    );
+    assert!(!dir.join("SKILL.md").exists());
+}
+
+#[test]
+fn a_byte_order_mark_before_the_marker_still_counts() {
+    let root = tmp("bom");
+    project(&root);
+    install(&root, &opts()).unwrap();
+    let path = root.join(".agents/skills/kpdb-project/reference.md");
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("\u{feff}{text}")).unwrap();
+    let r = install(&root, &opts()).unwrap();
+    assert!(r.refused_message().is_none(), "{:?}", outcomes(&r));
+    assert_eq!(outcomes(&r)[1], FileOutcome::Updated);
+}
+
+#[test]
+fn the_instruction_block_quotes_the_project_path() {
+    let root = tmp("quote");
+    let p = root.join("my project");
+    project(&p);
+    let r = install(&p, &opts()).unwrap();
+    assert!(
+        r.instruction_block.contains("kpdb validate -p \""),
+        "{}",
+        r.instruction_block
+    );
+}

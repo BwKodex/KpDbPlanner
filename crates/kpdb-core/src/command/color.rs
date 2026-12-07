@@ -145,7 +145,11 @@ impl Command for SetLayoutTextColor {
         locate(tx, &self.id)?;
         let doc = layout_doc(tx, &self.layout)?;
         match &self.color {
-            Some(c) => set_value(entry_mut(doc, &self.id)?, "text_color", Value::from(c.as_str())),
+            Some(c) => set_value(
+                entry_mut(doc, &self.id)?,
+                "text_color",
+                Value::from(c.as_str()),
+            ),
             None => {
                 let Some(entries) = table_at_mut(doc, &["entries"]) else {
                     return Ok(vec![self.id.clone()]);

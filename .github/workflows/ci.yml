@@ -70,9 +70,6 @@ jobs:
       - name: Canvas core budgets (release)
         if: matrix.os == 'ubuntu-latest'
         run: cargo test --release -p kpdb-app --test canvas_perf -- --ignored
-      # Auto-arrange must give byte-identical output on every OS: compare it
-      # with the checked-in golden files (library and CLI), then check speed
-      # (5,000 Tables within 3 s) and cancel latency in release mode.
       # The README check (issue #69): relative links resolve, every `kpdb`
       # command and flag in README.md exists in `kpdb --help`, the demo
       # Project validates, and media stays within the size budget. Linux
@@ -85,6 +82,9 @@ jobs:
         env:
           KPDB_README_ALLOW_MISSING_MEDIA: "1"
         run: cargo test -p kpdb-cli --test readme -- --include-ignored --nocapture
+      # Auto-arrange must give byte-identical output on every OS: compare it
+      # with the checked-in golden files (library and CLI), then check speed
+      # (5,000 Tables within 3 s) and cancel latency in release mode.
       - name: Arrange output matches golden
         run: cargo test -p kpdb-arrange -p kpdb-cli --test golden
       - name: Arrange performance (release)

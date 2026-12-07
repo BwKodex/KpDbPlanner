@@ -177,15 +177,24 @@ fn collapsing_a_group_redirects_the_links_of_its_objects_to_the_group() {
     let drawn = |id: &str| s.nodes.iter().any(|n| n.id == id);
     let mut redirected = 0;
     for l in &s.links {
-        let (a, b) = (l.from_box.as_deref().unwrap_or(&l.from), l.to_box.as_deref().unwrap_or(&l.to));
+        let (a, b) = (
+            l.from_box.as_deref().unwrap_or(&l.from),
+            l.to_box.as_deref().unwrap_or(&l.to),
+        );
         assert!(drawn(a) && drawn(b), "{l:?} ends on a drawn box");
         assert_ne!(a, b, "no line from a Group to itself");
         if l.from_box.is_some() || l.to_box.is_some() {
             redirected += 1;
         }
     }
-    assert!(redirected > 0, "some links cross the collapsed Group's edge");
-    assert!(s.links.iter().any(|l| l.from_box.as_deref() == Some("g00") || l.to_box.as_deref() == Some("g00")));
+    assert!(
+        redirected > 0,
+        "some links cross the collapsed Group's edge"
+    );
+    assert!(s
+        .links
+        .iter()
+        .any(|l| l.from_box.as_deref() == Some("g00") || l.to_box.as_deref() == Some("g00")));
 }
 
 #[test]

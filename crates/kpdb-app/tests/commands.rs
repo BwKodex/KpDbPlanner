@@ -170,7 +170,10 @@ fn storage_can_be_switched_between_single_and_split_keeping_unsaved_edits() {
     e.app
         .edit(kpdb_app::EditRequest::EditObject {
             id: "order".into(),
-            attrs: vec![kpdb_app::Attr { key: "display_name".into(), value: Some("Orders".into()) }],
+            attrs: vec![kpdb_app::Attr {
+                key: "display_name".into(),
+                value: Some("Orders".into()),
+            }],
         })
         .unwrap();
     let ev = e.app.set_storage("split").unwrap();

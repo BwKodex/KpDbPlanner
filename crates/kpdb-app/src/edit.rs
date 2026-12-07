@@ -641,13 +641,24 @@ impl AppCore {
     /// The first of `group`, `group_2`, `group_3`... that no Group or Object
     /// of the Project has.
     pub(crate) fn free_group_id(s: &Session) -> String {
-        let objects: std::collections::HashSet<String> =
-            s.project().list(None).objects.iter().map(|o| o.id.clone()).collect();
+        let objects: std::collections::HashSet<String> = s
+            .project()
+            .list(None)
+            .objects
+            .iter()
+            .map(|o| o.id.clone())
+            .collect();
         let taken = |id: &str| {
             objects.contains(id) || find_group(s.project().manifest.groups.iter(), id).is_some()
         };
         (1u32..)
-            .map(|n| if n == 1 { "group".to_string() } else { format!("group_{n}") })
+            .map(|n| {
+                if n == 1 {
+                    "group".to_string()
+                } else {
+                    format!("group_{n}")
+                }
+            })
             .find(|id| !taken(id))
             .expect("some number is free")
     }
@@ -665,12 +676,18 @@ impl AppCore {
         if let EditRequest::SetLayoutTextColor { id, color } = &req {
             return self.with(|s| {
                 let layout = Self::edit_layout(s);
-                let cmd = kpdb_core::command::SetLayoutTextColor::new(&layout, id, color.as_deref());
+                let cmd =
+                    kpdb_core::command::SetLayoutTextColor::new(&layout, id, color.as_deref());
                 let applied = s.apply(&cmd).map_err(Self::rejected)?;
                 Ok(self.event(s, applied.changed_ids, false))
             })?;
         }
-        if let EditRequest::AddGroup { id: None, parent, display_name } = &req {
+        if let EditRequest::AddGroup {
+            id: None,
+            parent,
+            display_name,
+        } = &req
+        {
             return self.with(|s| {
                 let req = EditRequest::AddGroup {
                     id: Some(Self::free_group_id(s)),

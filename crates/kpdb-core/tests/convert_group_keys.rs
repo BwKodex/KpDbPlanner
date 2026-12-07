@@ -16,14 +16,22 @@ fn a_group_declared_after_its_tables_keeps_its_keys_at_the_top_of_its_file() {
     fs::write(d.join("kpdb.toml"), LATE_GROUP).unwrap();
     convert(&d, Storage::Split).unwrap();
     let split = fs::read_to_string(d.join("g/group.toml")).unwrap();
-    assert!(split.starts_with("display_name = \"Late group\"\ncolor = \"#ef4444\"\n"), "{split}");
+    assert!(
+        split.starts_with("display_name = \"Late group\"\ncolor = \"#ef4444\"\n"),
+        "{split}"
+    );
     assert_eq!(split.matches("display_name").count(), 1);
     // the Project still reads, with the Group's name and colour on the Group
-    let project = kpdb_core::project::open(&d.join("kpdb.toml")).project.unwrap();
+    let project = kpdb_core::project::open(&d.join("kpdb.toml"))
+        .project
+        .unwrap();
     let g = &project.manifest.groups["g"];
     assert_eq!(g.display_name.as_deref(), Some("Late group"));
     assert_eq!(g.color.as_deref(), Some("#ef4444"));
     convert(&d, Storage::Single).unwrap();
     let single = fs::read_to_string(d.join("kpdb.toml")).unwrap();
-    assert!(single.contains("[groups.g]\ndisplay_name = \"Late group\"\ncolor = \"#ef4444\"\n"), "{single}");
+    assert!(
+        single.contains("[groups.g]\ndisplay_name = \"Late group\"\ncolor = \"#ef4444\"\n"),
+        "{single}"
+    );
 }

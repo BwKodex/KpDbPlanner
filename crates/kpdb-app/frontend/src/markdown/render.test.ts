@@ -82,6 +82,18 @@ describe("mathematics", () => {
     expect(html("only one $ here")).not.toContain("katex");
     expect(html("$$ never closed")).not.toContain("katex");
   });
+  it("keeps an unclosed $$ from interrupting a paragraph", () => {
+    const out = html("some text\n$$ never closed\nmore text");
+    expect(out).not.toContain("katex");
+    expect(out.match(/<p>/g)).toHaveLength(1);
+    expect(out).toContain("more text");
+  });
+  it("does not treat text after a closing $$ as part of a block formula", () => {
+    const out = html("$$x$$ and more\n\nnext paragraph\n\n$$y$$");
+    expect(out).toContain("and more");
+    expect(out).toContain("next paragraph");
+    expect(out.match(/katex-display/g)).toHaveLength(1);
+  });
   it("shows an invalid formula as an error, not an exception", () => {
     expect(() => html("$\\badmacro{$")).not.toThrow();
   });

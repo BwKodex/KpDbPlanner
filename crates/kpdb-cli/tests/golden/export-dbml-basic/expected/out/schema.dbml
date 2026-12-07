@@ -28,7 +28,7 @@ Table orders {
   total decimal(10,2) [not null, default: 0]
 }
 
-Ref fk_customer: orders.customer_id > customer.id [delete: set null]
+Ref order_fk_customer: orders.customer_id > customer.id [delete: set null]
 
 TableGroup Sales {
   customer

@@ -67,6 +67,9 @@ pub enum FileOutcome {
     Updated,
     Unchanged,
     Refused,
+    /// Would have been written, but another file was refused so the skill
+    /// is left as it was.
+    Skipped,
 }
 
 impl FileOutcome {
@@ -76,6 +79,7 @@ impl FileOutcome {
             FileOutcome::Updated => "updated",
             FileOutcome::Unchanged => "unchanged",
             FileOutcome::Refused => "refused",
+            FileOutcome::Skipped => "skipped",
         }
     }
 }
@@ -106,7 +110,7 @@ impl InstallReport {
             .collect();
         (!refused.is_empty()).then(|| {
             format!(
-                "not overwritten (no kpdb marker line, so treated as your own copy): {}; \
+                "nothing was written: no kpdb marker line in {}, so treated as your own copy; \
                  run again with force to replace {}, or leave {} as {} (removing the marker \
                  line from a saved file keeps it out of future updates)",
                 refused.join(", "),
@@ -137,6 +141,7 @@ fn file_text(embedded: &str, marker: &str) -> String {
 /// Whether `text` still carries `marker` (first line, or the second inside
 /// front matter).
 fn has_marker(text: &str, marker: &str) -> bool {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     text.lines().take(2).any(|l| l.trim_end() == marker)
 }
 
@@ -192,7 +197,7 @@ fn instruction_block(project_rel: &str, skill_rel: &str) -> String {
         "## Database schema (KpDbPlanner)\n\n\
          The database schema is a KpDbPlanner Project in `{project_rel}`. To change it, \
          follow the skill in `{skill_rel}/SKILL.md` and read `{guide}` first. \
-         Edit the TOML files directly, then run `kpdb validate -p {project_rel}` \
+         Edit the TOML files directly, then run `kpdb validate -p \"{project_rel}\"` \
          and fix what it reports.\n"
     )
 }
@@ -244,6 +249,20 @@ pub fn install(project: &Path, opts: &InstallOptions) -> Result<InstallReport, D
         };
         plan.push((path, outcome, text));
     }
+    // all or nothing: a refused file leaves the whole skill as it was
+    if plan.iter().any(|(_, o, _)| *o == FileOutcome::Refused) {
+        let files = plan
+            .into_iter()
+            .map(|(path, outcome, _)| FileReport {
+                path,
+                outcome: match outcome {
+                    FileOutcome::Written | FileOutcome::Updated => FileOutcome::Skipped,
+                    o => o,
+                },
+            })
+            .collect();
+        return Ok(finish(&root, &abs, skill_dir, files));
+    }
     if plan
         .iter()
         .any(|(_, o, _)| matches!(o, FileOutcome::Written | FileOutcome::Updated))
@@ -258,15 +277,19 @@ pub fn install(project: &Path, opts: &InstallOptions) -> Result<InstallReport, D
         files.push(FileReport { path, outcome });
     }
 
+    Ok(finish(&root, &abs, skill_dir, files))
+}
+
+fn finish(root: &Path, abs: &Path, skill_dir: PathBuf, files: Vec<FileReport>) -> InstallReport {
     let rel = |p: &Path| {
-        p.strip_prefix(&root)
+        p.strip_prefix(root)
             .map(slash_path)
             .unwrap_or_else(|_| p.display().to_string().replace('\\', "/"))
     };
     let skill_abs = std::path::absolute(&skill_dir).unwrap_or_else(|_| skill_dir.clone());
-    Ok(InstallReport {
-        instruction_block: instruction_block(&rel(&abs), &rel(&skill_abs)),
+    InstallReport {
+        instruction_block: instruction_block(&rel(abs), &rel(&skill_abs)),
         skill_dir,
         files,
-    })
+    }
 }

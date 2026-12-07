@@ -218,7 +218,10 @@ fn the_complement_turns_the_hue_half_way_round_and_keeps_lightness() {
 fn the_label_stays_the_themes_unless_it_would_be_hard_to_read() {
     use kpdb_core::color::{contrast, label_for, Rgb, Theme, MIN_CONTRAST};
     // a pale fill: the light theme's dark label is fine
-    assert_eq!(label_for(Theme::Light, Rgb(0xff, 0xf0, 0xd0)), Theme::Light.label());
+    assert_eq!(
+        label_for(Theme::Light, Rgb(0xff, 0xf0, 0xd0)),
+        Theme::Light.label()
+    );
     // a dark fill in the light theme: switch to the light label
     let dark = Rgb(0x10, 0x20, 0x40);
     assert_eq!(label_for(Theme::Light, dark), Theme::Dark.label());
