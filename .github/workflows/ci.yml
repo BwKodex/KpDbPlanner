@@ -73,6 +73,18 @@ jobs:
       # Auto-arrange must give byte-identical output on every OS: compare it
       # with the checked-in golden files (library and CLI), then check speed
       # (5,000 Tables within 3 s) and cancel latency in release mode.
+      # The README check (issue #69): relative links resolve, every `kpdb`
+      # command and flag in README.md exists in `kpdb --help`, the demo
+      # Project validates, and media stays within the size budget. Linux
+      # only, like the other documentation checks. The README media is
+      # captured by hand (issue #68); until it is committed the separate
+      # media-exists test only reports what is missing. Delete the variable
+      # once docs/media is populated (see docs/media/README.md).
+      - name: README check
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          KPDB_README_ALLOW_MISSING_MEDIA: "1"
+        run: cargo test -p kpdb-cli --test readme -- --include-ignored --nocapture
       - name: Arrange output matches golden
         run: cargo test -p kpdb-arrange -p kpdb-cli --test golden
       - name: Arrange performance (release)
