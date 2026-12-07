@@ -1,0 +1,72 @@
+display_name = "Reference Data"
+
+[tables.country]
+db_name = "country"
+display_name = "Country"
+comment = "ISO 3166 country."
+primary_key = ["code"]
+
+[tables.country.fields.code]
+type = "string"
+length = 2
+
+[tables.country.fields.name]
+type = "string"
+length = 120
+
+[tables.country.fields.calling_code]
+type = "string"
+length = 8
+nullable = true
+
+[tables.region]
+db_name = "region"
+display_name = "Region"
+comment = "State, province or tax region."
+primary_key = ["id"]
+
+[tables.region.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.region.fields.country_code]
+type = "string"
+length = 2
+
+[tables.region.fields.code]
+type = "string"
+length = 10
+
+[tables.region.fields.name]
+type = "string"
+length = 120
+
+[tables.region.foreign_keys.fk_country_code]
+fields = ["country_code"]
+references = "country"
+
+[tables.locale]
+db_name = "locale"
+display_name = "Locale"
+comment = "Language and region combination."
+primary_key = ["id"]
+
+[tables.locale.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.locale.fields.code]
+type = "string"
+length = 10
+
+[tables.locale.fields.name]
+type = "string"
+length = 80
+
+[tables.locale.fields.is_enabled]
+type = "boolean"
+
+[tables.locale.fields.is_enabled.default]
+value = true

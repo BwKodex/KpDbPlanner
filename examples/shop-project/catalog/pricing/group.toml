@@ -1,0 +1,189 @@
+display_name = "Pricing and Tax"
+
+[tables.currency]
+db_name = "currency"
+display_name = "Currency"
+comment = "ISO 4217 currency."
+primary_key = ["code"]
+
+[tables.currency.fields.code]
+type = "string"
+length = 3
+
+[tables.currency.fields.name]
+type = "string"
+length = 60
+
+[tables.currency.fields.minor_units]
+type = "integer"
+bits = 32
+
+[tables.currency.fields.symbol]
+type = "string"
+length = 8
+nullable = true
+
+[tables.exchange_rate]
+db_name = "exchange_rate"
+display_name = "Exchange Rate"
+comment = "Daily rate between two currencies."
+primary_key = ["id"]
+
+[tables.exchange_rate.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.exchange_rate.fields.from_currency]
+type = "string"
+length = 3
+
+[tables.exchange_rate.fields.to_currency]
+type = "string"
+length = 3
+
+[tables.exchange_rate.fields.rate]
+type = "decimal"
+precision = 18
+scale = 8
+
+[tables.exchange_rate.fields.valid_on]
+type = "date"
+
+[tables.tax_class]
+db_name = "tax_class"
+display_name = "Tax Class"
+comment = "Group of products taxed alike (standard, reduced, zero)."
+primary_key = ["id"]
+
+[tables.tax_class.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.tax_class.fields.name]
+type = "string"
+length = 60
+
+[tables.tax_class.fields.description]
+type = "string"
+length = 255
+nullable = true
+
+[tables.tax_rate]
+db_name = "tax_rate"
+display_name = "Tax Rate"
+comment = "Tax percentage for a class in a region."
+primary_key = ["id"]
+
+[tables.tax_rate.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.tax_rate.fields.tax_class_id]
+type = "integer"
+bits = 64
+
+[tables.tax_rate.fields.region_id]
+type = "integer"
+bits = 64
+
+[tables.tax_rate.fields.rate_percent]
+type = "decimal"
+precision = 6
+scale = 3
+
+[tables.tax_rate.fields.valid_from]
+type = "date"
+
+[tables.tax_rate.fields.valid_to]
+type = "date"
+nullable = true
+
+[tables.tax_rate.foreign_keys.fk_tax_class_id]
+fields = ["tax_class_id"]
+references = "tax_class"
+
+[tables.tax_rate.foreign_keys.fk_region_id]
+fields = ["region_id"]
+references = "region"
+
+[tables.price_list]
+db_name = "price_list"
+display_name = "Price List"
+comment = "Named set of prices, e.g. retail, wholesale, a market."
+primary_key = ["id"]
+
+[tables.price_list.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.price_list.fields.name]
+type = "string"
+length = 120
+
+[tables.price_list.fields.currency_code]
+type = "string"
+length = 3
+
+[tables.price_list.fields.is_tax_inclusive]
+type = "boolean"
+
+[tables.price_list.fields.is_tax_inclusive.default]
+value = false
+
+[tables.price_list.fields.starts_at]
+type = "datetime"
+nullable = true
+
+[tables.price_list.fields.ends_at]
+type = "datetime"
+nullable = true
+
+[tables.price_list_item]
+db_name = "price_list_item"
+display_name = "Price List Item"
+comment = "Price of a variant in a price list."
+primary_key = ["id"]
+
+[tables.price_list_item.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.price_list_item.fields.price_list_id]
+type = "integer"
+bits = 64
+
+[tables.price_list_item.fields.variant_id]
+type = "integer"
+bits = 64
+
+[tables.price_list_item.fields.amount]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.price_list_item.fields.compare_at_amount]
+type = "decimal"
+precision = 12
+scale = 2
+nullable = true
+
+[tables.price_list_item.fields.min_quantity]
+type = "integer"
+bits = 32
+
+[tables.price_list_item.foreign_keys.fk_price_list_id]
+fields = ["price_list_id"]
+references = "price_list"
+on_delete = "cascade"
+
+[tables.price_list_item.foreign_keys.fk_variant_id]
+fields = ["variant_id"]
+references = "product_variant"
+
+[tables.price_list_item.checks.ck_price_amount]
+expression = "amount >= 0"

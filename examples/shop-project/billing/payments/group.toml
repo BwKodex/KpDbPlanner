@@ -1,0 +1,267 @@
+display_name = "Payments"
+
+[enums.payment_status]
+display_name = "Payment Status"
+
+[enums.payment_status.values.authorised]
+value = "A"
+display_name = "Authorised"
+
+[enums.payment_status.values.captured]
+value = "C"
+display_name = "Captured"
+
+[enums.payment_status.values.failed]
+value = "F"
+display_name = "Failed"
+
+[enums.payment_status.values.refunded]
+value = "R"
+display_name = "Refunded"
+
+[tables.payment_provider]
+db_name = "payment_provider"
+display_name = "Payment Provider"
+comment = "Payment service provider integration."
+primary_key = ["id"]
+
+[tables.payment_provider.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.payment_provider.fields.name]
+type = "string"
+length = 80
+
+[tables.payment_provider.fields.code]
+type = "string"
+length = 32
+
+[tables.payment_provider.fields.is_live]
+type = "boolean"
+
+[tables.payment_provider.fields.is_live.default]
+value = false
+
+[tables.payment_provider.unique.uq_provider_code]
+fields = ["code"]
+
+[tables.payment_method]
+db_name = "payment_method"
+display_name = "Payment Method"
+comment = "Method offered at checkout (card, wallet, bank transfer)."
+primary_key = ["id"]
+
+[tables.payment_method.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.payment_method.fields.provider_id]
+type = "integer"
+bits = 64
+
+[tables.payment_method.fields.name]
+type = "string"
+length = 80
+
+[tables.payment_method.fields.kind]
+type = "string"
+length = 20
+
+[tables.payment_method.fields.is_enabled]
+type = "boolean"
+
+[tables.payment_method.fields.is_enabled.default]
+value = true
+
+[tables.payment_method.foreign_keys.fk_provider_id]
+fields = ["provider_id"]
+references = "payment_provider"
+
+[tables.stored_payment_method]
+db_name = "stored_payment_method"
+display_name = "Stored Payment Method"
+comment = "Tokenised card or wallet kept for a customer. No card numbers are stored."
+primary_key = ["id"]
+
+[tables.stored_payment_method.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.stored_payment_method.fields.customer_id]
+type = "integer"
+bits = 64
+
+[tables.stored_payment_method.fields.method_id]
+type = "integer"
+bits = 64
+
+[tables.stored_payment_method.fields.provider_token]
+type = "string"
+length = 255
+
+[tables.stored_payment_method.fields.brand]
+type = "string"
+length = 20
+nullable = true
+
+[tables.stored_payment_method.fields.last4]
+type = "string"
+length = 4
+nullable = true
+
+[tables.stored_payment_method.fields.expiry_month]
+type = "integer"
+bits = 32
+nullable = true
+
+[tables.stored_payment_method.fields.expiry_year]
+type = "integer"
+bits = 32
+nullable = true
+
+[tables.stored_payment_method.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "customer"
+on_delete = "cascade"
+
+[tables.stored_payment_method.foreign_keys.fk_method_id]
+fields = ["method_id"]
+references = "payment_method"
+
+[tables.payment]
+db_name = "payment"
+display_name = "Payment"
+comment = "Money collected for an order."
+primary_key = ["id"]
+
+[tables.payment.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.payment.fields.order_id]
+type = "integer"
+bits = 64
+
+[tables.payment.fields.method_id]
+type = "integer"
+bits = 64
+
+[tables.payment.fields.status]
+type = "enum"
+enum = "payment_status"
+
+[tables.payment.fields.currency_code]
+type = "string"
+length = 3
+
+[tables.payment.fields.amount]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.payment.fields.captured_at]
+type = "datetime"
+nullable = true
+
+[tables.payment.fields.created_at]
+type = "datetime"
+
+[tables.payment.fields.created_at.default]
+expression = "now()"
+
+[tables.payment.foreign_keys.fk_order_id]
+fields = ["order_id"]
+references = "sales_order"
+
+[tables.payment.foreign_keys.fk_method_id]
+fields = ["method_id"]
+references = "payment_method"
+
+[tables.payment_attempt]
+db_name = "payment_attempt"
+display_name = "Payment Attempt"
+comment = "Each try against the provider, including failures."
+primary_key = ["id"]
+
+[tables.payment_attempt.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.payment_attempt.fields.payment_id]
+type = "integer"
+bits = 64
+
+[tables.payment_attempt.fields.provider_reference]
+type = "string"
+length = 120
+nullable = true
+
+[tables.payment_attempt.fields.outcome]
+type = "string"
+length = 20
+
+[tables.payment_attempt.fields.failure_code]
+type = "string"
+length = 60
+nullable = true
+
+[tables.payment_attempt.fields.attempted_at]
+type = "datetime"
+
+[tables.payment_attempt.fields.attempted_at.default]
+expression = "now()"
+
+[tables.payment_attempt.foreign_keys.fk_payment_id]
+fields = ["payment_id"]
+references = "payment"
+on_delete = "cascade"
+
+[tables.refund]
+db_name = "refund"
+display_name = "Refund"
+comment = "Money returned to a customer."
+primary_key = ["id"]
+
+[tables.refund.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.refund.fields.payment_id]
+type = "integer"
+bits = 64
+
+[tables.refund.fields.return_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.refund.fields.amount]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.refund.fields.reason]
+type = "string"
+length = 255
+nullable = true
+
+[tables.refund.fields.refunded_at]
+type = "datetime"
+
+[tables.refund.fields.refunded_at.default]
+expression = "now()"
+
+[tables.refund.foreign_keys.fk_payment_id]
+fields = ["payment_id"]
+references = "payment"
+
+[tables.refund.foreign_keys.fk_return_id]
+fields = ["return_id"]
+references = "return_request"

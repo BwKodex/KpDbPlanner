@@ -1,0 +1,141 @@
+display_name = "Taxonomy"
+
+[tables.brand]
+db_name = "brand"
+display_name = "Brand"
+comment = "Manufacturer or label a product is sold under."
+primary_key = ["id"]
+
+[tables.brand.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.brand.fields.name]
+type = "string"
+length = 120
+
+[tables.brand.fields.slug]
+type = "string"
+length = 120
+
+[tables.brand.fields.website_url]
+type = "string"
+length = 255
+nullable = true
+
+[tables.brand.fields.logo_asset_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.brand.foreign_keys.fk_logo_asset_id]
+fields = ["logo_asset_id"]
+references = "media_asset"
+
+[tables.brand.unique.uq_brand_slug]
+fields = ["slug"]
+
+[tables.category]
+db_name = "category"
+display_name = "Category"
+comment = "Browsable category; categories nest through parent_id."
+primary_key = ["id"]
+
+[tables.category.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.category.fields.parent_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.category.fields.name]
+type = "string"
+length = 120
+
+[tables.category.fields.slug]
+type = "string"
+length = 120
+
+[tables.category.fields.sort_order]
+type = "integer"
+bits = 32
+
+[tables.category.fields.is_visible]
+type = "boolean"
+
+[tables.category.fields.is_visible.default]
+value = true
+
+[tables.category.foreign_keys.fk_parent_id]
+fields = ["parent_id"]
+references = "category"
+
+[tables.category.unique.uq_category_slug]
+fields = ["slug"]
+
+[tables.collection]
+db_name = "collection"
+display_name = "Collection"
+comment = "Hand-picked or rule-based set of products, e.g. \"Summer sale\"."
+primary_key = ["id"]
+
+[tables.collection.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.collection.fields.name]
+type = "string"
+length = 120
+
+[tables.collection.fields.slug]
+type = "string"
+length = 120
+
+[tables.collection.fields.description]
+type = "string"
+length = 1000
+nullable = true
+
+[tables.collection.fields.starts_at]
+type = "datetime"
+nullable = true
+
+[tables.collection.fields.ends_at]
+type = "datetime"
+nullable = true
+
+[tables.collection.unique.uq_collection_slug]
+fields = ["slug"]
+
+[tables.collection_product]
+db_name = "collection_product"
+display_name = "Collection Product"
+comment = "Membership of a product in a collection."
+primary_key = ["collection_id", "product_id"]
+
+[tables.collection_product.fields.collection_id]
+type = "integer"
+bits = 64
+
+[tables.collection_product.fields.product_id]
+type = "integer"
+bits = 64
+
+[tables.collection_product.fields.position]
+type = "integer"
+bits = 32
+
+[tables.collection_product.foreign_keys.fk_collection_id]
+fields = ["collection_id"]
+references = "collection"
+on_delete = "cascade"
+
+[tables.collection_product.foreign_keys.fk_product_id]
+fields = ["product_id"]
+references = "product"
+on_delete = "cascade"

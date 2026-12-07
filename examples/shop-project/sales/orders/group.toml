@@ -1,0 +1,301 @@
+display_name = "Orders"
+
+[enums.order_status]
+display_name = "Order Status"
+
+[enums.order_status.values.pending]
+value = "P"
+display_name = "Pending"
+
+[enums.order_status.values.paid]
+value = "A"
+display_name = "Paid"
+
+[enums.order_status.values.fulfilled]
+value = "F"
+display_name = "Fulfilled"
+
+[enums.order_status.values.cancelled]
+value = "C"
+display_name = "Cancelled"
+
+[enums.order_status.values.returned]
+value = "R"
+display_name = "Returned"
+
+[tables.sales_order]
+db_name = "sales_order"
+display_name = "Sales Order"
+comment = "A placed order.\n\n```mermaid\nstateDiagram-v2\n    [*] --> pending\n    pending --> paid: payment captured\n    paid --> fulfilled: shipment delivered\n    paid --> cancelled: before dispatch\n    fulfilled --> returned: return accepted\n    fulfilled --> [*]\n    cancelled --> [*]\n```\n\nStatus changes are recorded in `order_status_history`."
+primary_key = ["id"]
+
+[tables.sales_order.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.sales_order.fields.order_number]
+type = "string"
+length = 32
+
+[tables.sales_order.fields.customer_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.sales_order.fields.cart_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.sales_order.fields.status]
+type = "enum"
+enum = "order_status"
+
+[tables.sales_order.fields.currency_code]
+type = "string"
+length = 3
+
+[tables.sales_order.fields.subtotal]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.sales_order.fields.shipping_total]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.sales_order.fields.tax_total]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.sales_order.fields.grand_total]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.sales_order.fields.placed_at]
+type = "datetime"
+
+[tables.sales_order.fields.placed_at.default]
+expression = "now()"
+
+[tables.sales_order.fields.customer_note]
+type = "string"
+length = 1000
+nullable = true
+
+[tables.sales_order.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "customer"
+
+[tables.sales_order.foreign_keys.fk_cart_id]
+fields = ["cart_id"]
+references = "cart"
+
+[tables.sales_order.unique.uq_order_number]
+fields = ["order_number"]
+
+[tables.sales_order.indexes.ix_order_customer]
+fields = ["customer_id"]
+
+[tables.sales_order.indexes.ix_order_placed_at]
+fields = ["placed_at"]
+
+[tables.order_item]
+db_name = "order_item"
+display_name = "Order Item"
+comment = "Line of an order, snapshotting name and price at purchase time."
+primary_key = ["id"]
+
+[tables.order_item.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.order_item.fields.order_id]
+type = "integer"
+bits = 64
+
+[tables.order_item.fields.variant_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.order_item.fields.sku]
+type = "string"
+length = 64
+
+[tables.order_item.fields.product_name]
+type = "string"
+length = 255
+
+[tables.order_item.fields.quantity]
+type = "integer"
+bits = 32
+
+[tables.order_item.fields.unit_price]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.order_item.fields.tax_amount]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.order_item.fields.line_total]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.order_item.foreign_keys.fk_order_id]
+fields = ["order_id"]
+references = "sales_order"
+on_delete = "cascade"
+
+[tables.order_item.foreign_keys.fk_variant_id]
+fields = ["variant_id"]
+references = "product_variant"
+
+[tables.order_status_history]
+db_name = "order_status_history"
+display_name = "Order Status History"
+comment = "Audit trail of order status changes."
+primary_key = ["id"]
+
+[tables.order_status_history.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.order_status_history.fields.order_id]
+type = "integer"
+bits = 64
+
+[tables.order_status_history.fields.from_status]
+type = "enum"
+enum = "order_status"
+nullable = true
+
+[tables.order_status_history.fields.to_status]
+type = "enum"
+enum = "order_status"
+
+[tables.order_status_history.fields.changed_by_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.order_status_history.fields.changed_at]
+type = "datetime"
+
+[tables.order_status_history.fields.changed_at.default]
+expression = "now()"
+
+[tables.order_status_history.foreign_keys.fk_order_id]
+fields = ["order_id"]
+references = "sales_order"
+on_delete = "cascade"
+
+[tables.order_status_history.foreign_keys.fk_changed_by_id]
+fields = ["changed_by_id"]
+references = "agent"
+
+[tables.order_note]
+db_name = "order_note"
+display_name = "Order Note"
+comment = "Internal note on an order.\n\nVisible to staff only."
+primary_key = ["id"]
+
+[tables.order_note.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.order_note.fields.order_id]
+type = "integer"
+bits = 64
+
+[tables.order_note.fields.author_id]
+type = "integer"
+bits = 64
+
+[tables.order_note.fields.body]
+type = "string"
+length = 2000
+
+[tables.order_note.fields.created_at]
+type = "datetime"
+
+[tables.order_note.fields.created_at.default]
+expression = "now()"
+
+[tables.order_note.foreign_keys.fk_order_id]
+fields = ["order_id"]
+references = "sales_order"
+on_delete = "cascade"
+
+[tables.order_note.foreign_keys.fk_author_id]
+fields = ["author_id"]
+references = "agent"
+
+[tables.order_address]
+db_name = "order_address"
+display_name = "Order Address"
+comment = "Billing or shipping address captured on the order."
+primary_key = ["id"]
+
+[tables.order_address.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.order_address.fields.order_id]
+type = "integer"
+bits = 64
+
+[tables.order_address.fields.kind]
+type = "string"
+length = 10
+
+[tables.order_address.fields.recipient]
+type = "string"
+length = 160
+
+[tables.order_address.fields.line1]
+type = "string"
+length = 200
+
+[tables.order_address.fields.line2]
+type = "string"
+length = 200
+nullable = true
+
+[tables.order_address.fields.city]
+type = "string"
+length = 100
+
+[tables.order_address.fields.postal_code]
+type = "string"
+length = 20
+
+[tables.order_address.fields.region_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.order_address.fields.country_code]
+type = "string"
+length = 2
+
+[tables.order_address.foreign_keys.fk_order_id]
+fields = ["order_id"]
+references = "sales_order"
+on_delete = "cascade"
+
+[tables.order_address.foreign_keys.fk_region_id]
+fields = ["region_id"]
+references = "region"

@@ -1,0 +1,234 @@
+display_name = "Warehouse and Stock"
+
+[enums.stock_movement_type]
+display_name = "Stock Movement Type"
+
+[enums.stock_movement_type.values.receipt]
+value = "R"
+display_name = "Receipt"
+
+[enums.stock_movement_type.values.sale]
+value = "S"
+display_name = "Sale"
+
+[enums.stock_movement_type.values.adjustment]
+value = "A"
+display_name = "Adjustment"
+
+[enums.stock_movement_type.values.transfer]
+value = "T"
+display_name = "Transfer"
+
+[enums.stock_movement_type.values.return]
+value = "X"
+display_name = "Customer return"
+
+[views.v_low_stock]
+display_name = "Low Stock"
+comment = "Variants at or below their reorder point."
+depends_on = ["stock_level", "product_variant"]
+definition = "SELECT v.sku, s.location_id, s.on_hand - s.reserved AS available FROM stock_level s JOIN product_variant v ON v.id = s.variant_id WHERE s.on_hand - s.reserved <= s.reorder_point"
+
+[tables.warehouse]
+db_name = "warehouse"
+display_name = "Warehouse"
+comment = "Stock-holding site."
+primary_key = ["id"]
+
+[tables.warehouse.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.warehouse.fields.code]
+type = "string"
+length = 16
+
+[tables.warehouse.fields.name]
+type = "string"
+length = 120
+
+[tables.warehouse.fields.address_line]
+type = "string"
+length = 255
+
+[tables.warehouse.fields.city]
+type = "string"
+length = 100
+
+[tables.warehouse.fields.country_code]
+type = "string"
+length = 2
+
+[tables.warehouse.fields.is_active]
+type = "boolean"
+
+[tables.warehouse.fields.is_active.default]
+value = true
+
+[tables.warehouse.unique.uq_warehouse_code]
+fields = ["code"]
+
+[tables.warehouse_location]
+db_name = "warehouse_location"
+display_name = "Warehouse Location"
+comment = "Bin, shelf or zone inside a warehouse."
+primary_key = ["id"]
+
+[tables.warehouse_location.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.warehouse_location.fields.warehouse_id]
+type = "integer"
+bits = 64
+
+[tables.warehouse_location.fields.code]
+type = "string"
+length = 32
+
+[tables.warehouse_location.fields.kind]
+type = "string"
+length = 20
+
+[tables.warehouse_location.fields.capacity_units]
+type = "integer"
+bits = 32
+nullable = true
+
+[tables.warehouse_location.foreign_keys.fk_warehouse_id]
+fields = ["warehouse_id"]
+references = "warehouse"
+on_delete = "cascade"
+
+[tables.warehouse_location.unique.uq_location_code]
+fields = ["warehouse_id", "code"]
+
+[tables.stock_level]
+db_name = "stock_level"
+display_name = "Stock Level"
+comment = "On-hand and reserved quantity of a variant per location."
+primary_key = ["variant_id", "location_id"]
+
+[tables.stock_level.fields.variant_id]
+type = "integer"
+bits = 64
+
+[tables.stock_level.fields.location_id]
+type = "integer"
+bits = 64
+
+[tables.stock_level.fields.on_hand]
+type = "integer"
+bits = 32
+
+[tables.stock_level.fields.reserved]
+type = "integer"
+bits = 32
+
+[tables.stock_level.fields.reorder_point]
+type = "integer"
+bits = 32
+nullable = true
+
+[tables.stock_level.foreign_keys.fk_variant_id]
+fields = ["variant_id"]
+references = "product_variant"
+
+[tables.stock_level.foreign_keys.fk_location_id]
+fields = ["location_id"]
+references = "warehouse_location"
+
+[tables.stock_movement]
+db_name = "stock_movement"
+display_name = "Stock Movement"
+comment = "Every change to stock, signed."
+primary_key = ["id"]
+
+[tables.stock_movement.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.stock_movement.fields.variant_id]
+type = "integer"
+bits = 64
+
+[tables.stock_movement.fields.location_id]
+type = "integer"
+bits = 64
+
+[tables.stock_movement.fields.movement_type]
+type = "enum"
+enum = "stock_movement_type"
+
+[tables.stock_movement.fields.quantity]
+type = "integer"
+bits = 32
+
+[tables.stock_movement.fields.reference]
+type = "string"
+length = 64
+nullable = true
+
+[tables.stock_movement.fields.moved_at]
+type = "datetime"
+
+[tables.stock_movement.fields.moved_at.default]
+expression = "now()"
+
+[tables.stock_movement.foreign_keys.fk_variant_id]
+fields = ["variant_id"]
+references = "product_variant"
+
+[tables.stock_movement.foreign_keys.fk_location_id]
+fields = ["location_id"]
+references = "warehouse_location"
+
+[tables.stock_movement.indexes.ix_movement_variant]
+fields = ["variant_id", "moved_at"]
+
+[tables.stock_reservation]
+db_name = "stock_reservation"
+display_name = "Stock Reservation"
+comment = "Stock held for an unpaid cart or an order."
+primary_key = ["id"]
+
+[tables.stock_reservation.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.stock_reservation.fields.variant_id]
+type = "integer"
+bits = 64
+
+[tables.stock_reservation.fields.location_id]
+type = "integer"
+bits = 64
+
+[tables.stock_reservation.fields.order_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.stock_reservation.fields.quantity]
+type = "integer"
+bits = 32
+
+[tables.stock_reservation.fields.expires_at]
+type = "datetime"
+nullable = true
+
+[tables.stock_reservation.foreign_keys.fk_variant_id]
+fields = ["variant_id"]
+references = "product_variant"
+
+[tables.stock_reservation.foreign_keys.fk_location_id]
+fields = ["location_id"]
+references = "warehouse_location"
+
+[tables.stock_reservation.foreign_keys.fk_order_id]
+fields = ["order_id"]
+references = "sales_order"

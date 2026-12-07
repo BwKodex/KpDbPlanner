@@ -1,0 +1,274 @@
+display_name = "Shipping"
+
+[enums.shipment_status]
+display_name = "Shipment Status"
+
+[enums.shipment_status.values.label_created]
+value = "L"
+display_name = "Label created"
+
+[enums.shipment_status.values.in_transit]
+value = "T"
+display_name = "In transit"
+
+[enums.shipment_status.values.delivered]
+value = "D"
+display_name = "Delivered"
+
+[enums.shipment_status.values.failed]
+value = "F"
+display_name = "Delivery failed"
+
+[tables.carrier]
+db_name = "carrier"
+display_name = "Carrier"
+comment = "Courier or postal service."
+primary_key = ["id"]
+
+[tables.carrier.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.carrier.fields.name]
+type = "string"
+length = 80
+
+[tables.carrier.fields.code]
+type = "string"
+length = 32
+
+[tables.carrier.fields.tracking_url_template]
+type = "string"
+length = 255
+nullable = true
+
+[tables.carrier.unique.uq_carrier_code]
+fields = ["code"]
+
+[tables.shipping_zone]
+db_name = "shipping_zone"
+display_name = "Shipping Zone"
+comment = "Set of countries or regions with shared rates."
+primary_key = ["id"]
+
+[tables.shipping_zone.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.shipping_zone.fields.name]
+type = "string"
+length = 80
+
+[tables.shipping_zone.fields.description]
+type = "string"
+length = 255
+nullable = true
+
+[tables.shipping_method]
+db_name = "shipping_method"
+display_name = "Shipping Method"
+comment = "Service level offered to shoppers (standard, express)."
+primary_key = ["id"]
+
+[tables.shipping_method.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.shipping_method.fields.carrier_id]
+type = "integer"
+bits = 64
+
+[tables.shipping_method.fields.name]
+type = "string"
+length = 80
+
+[tables.shipping_method.fields.estimated_days_min]
+type = "integer"
+bits = 32
+nullable = true
+
+[tables.shipping_method.fields.estimated_days_max]
+type = "integer"
+bits = 32
+nullable = true
+
+[tables.shipping_method.fields.is_active]
+type = "boolean"
+
+[tables.shipping_method.fields.is_active.default]
+value = true
+
+[tables.shipping_method.foreign_keys.fk_carrier_id]
+fields = ["carrier_id"]
+references = "carrier"
+
+[tables.shipping_rate]
+db_name = "shipping_rate"
+display_name = "Shipping Rate"
+comment = "Price of a method in a zone, by weight band."
+primary_key = ["id"]
+
+[tables.shipping_rate.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.shipping_rate.fields.method_id]
+type = "integer"
+bits = 64
+
+[tables.shipping_rate.fields.zone_id]
+type = "integer"
+bits = 64
+
+[tables.shipping_rate.fields.min_weight_grams]
+type = "integer"
+bits = 32
+
+[tables.shipping_rate.fields.max_weight_grams]
+type = "integer"
+bits = 32
+nullable = true
+
+[tables.shipping_rate.fields.price]
+type = "decimal"
+precision = 10
+scale = 2
+
+[tables.shipping_rate.fields.free_over_amount]
+type = "decimal"
+precision = 10
+scale = 2
+nullable = true
+
+[tables.shipping_rate.foreign_keys.fk_method_id]
+fields = ["method_id"]
+references = "shipping_method"
+on_delete = "cascade"
+
+[tables.shipping_rate.foreign_keys.fk_zone_id]
+fields = ["zone_id"]
+references = "shipping_zone"
+
+[tables.shipment]
+db_name = "shipment"
+display_name = "Shipment"
+comment = "Parcel group leaving a warehouse for one order."
+primary_key = ["id"]
+
+[tables.shipment.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.shipment.fields.order_id]
+type = "integer"
+bits = 64
+
+[tables.shipment.fields.warehouse_id]
+type = "integer"
+bits = 64
+
+[tables.shipment.fields.method_id]
+type = "integer"
+bits = 64
+
+[tables.shipment.fields.status]
+type = "enum"
+enum = "shipment_status"
+
+[tables.shipment.fields.tracking_number]
+type = "string"
+length = 64
+nullable = true
+
+[tables.shipment.fields.shipped_at]
+type = "datetime"
+nullable = true
+
+[tables.shipment.fields.delivered_at]
+type = "datetime"
+nullable = true
+
+[tables.shipment.foreign_keys.fk_order_id]
+fields = ["order_id"]
+references = "sales_order"
+
+[tables.shipment.foreign_keys.fk_warehouse_id]
+fields = ["warehouse_id"]
+references = "warehouse"
+
+[tables.shipment.foreign_keys.fk_method_id]
+fields = ["method_id"]
+references = "shipping_method"
+
+[tables.shipment_item]
+db_name = "shipment_item"
+display_name = "Shipment Item"
+comment = "Order line and quantity inside a shipment."
+primary_key = ["id"]
+
+[tables.shipment_item.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.shipment_item.fields.shipment_id]
+type = "integer"
+bits = 64
+
+[tables.shipment_item.fields.order_item_id]
+type = "integer"
+bits = 64
+
+[tables.shipment_item.fields.quantity]
+type = "integer"
+bits = 32
+
+[tables.shipment_item.foreign_keys.fk_shipment_id]
+fields = ["shipment_id"]
+references = "shipment"
+on_delete = "cascade"
+
+[tables.shipment_item.foreign_keys.fk_order_item_id]
+fields = ["order_item_id"]
+references = "order_item"
+
+[tables.shipment_event]
+db_name = "shipment_event"
+display_name = "Shipment Event"
+comment = "Tracking event from the carrier."
+primary_key = ["id"]
+
+[tables.shipment_event.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.shipment_event.fields.shipment_id]
+type = "integer"
+bits = 64
+
+[tables.shipment_event.fields.status]
+type = "string"
+length = 40
+
+[tables.shipment_event.fields.location]
+type = "string"
+length = 160
+nullable = true
+
+[tables.shipment_event.fields.occurred_at]
+type = "datetime"
+
+[tables.shipment_event.fields.raw_payload]
+type = "json"
+nullable = true
+
+[tables.shipment_event.foreign_keys.fk_shipment_id]
+fields = ["shipment_id"]
+references = "shipment"
+on_delete = "cascade"

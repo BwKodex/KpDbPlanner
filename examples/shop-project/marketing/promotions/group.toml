@@ -1,0 +1,196 @@
+display_name = "Promotions and Gift Cards"
+
+[tables.promotion]
+db_name = "promotion"
+display_name = "Promotion"
+comment = "Rule-based offer (buy X get Y, % off a category)."
+primary_key = ["id"]
+
+[tables.promotion.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.promotion.fields.name]
+type = "string"
+length = 160
+
+[tables.promotion.fields.kind]
+type = "string"
+length = 30
+
+[tables.promotion.fields.starts_at]
+type = "datetime"
+
+[tables.promotion.fields.ends_at]
+type = "datetime"
+nullable = true
+
+[tables.promotion.fields.is_stackable]
+type = "boolean"
+
+[tables.promotion.fields.is_stackable.default]
+value = false
+
+[tables.promotion.fields.campaign_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.promotion.foreign_keys.fk_campaign_id]
+fields = ["campaign_id"]
+references = "campaign"
+
+[tables.promotion_rule]
+db_name = "promotion_rule"
+display_name = "Promotion Rule"
+comment = "Condition or reward of a promotion."
+primary_key = ["id"]
+
+[tables.promotion_rule.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.promotion_rule.fields.promotion_id]
+type = "integer"
+bits = 64
+
+[tables.promotion_rule.fields.rule_type]
+type = "string"
+length = 30
+
+[tables.promotion_rule.fields.parameters]
+type = "json"
+
+[tables.promotion_rule.foreign_keys.fk_promotion_id]
+fields = ["promotion_id"]
+references = "promotion"
+on_delete = "cascade"
+
+[tables.coupon]
+db_name = "coupon"
+display_name = "Coupon"
+comment = "Code a shopper can redeem."
+primary_key = ["id"]
+
+[tables.coupon.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.coupon.fields.promotion_id]
+type = "integer"
+bits = 64
+
+[tables.coupon.fields.code]
+type = "string"
+length = 40
+
+[tables.coupon.fields.max_redemptions]
+type = "integer"
+bits = 32
+nullable = true
+
+[tables.coupon.fields.per_customer_limit]
+type = "integer"
+bits = 32
+nullable = true
+
+[tables.coupon.fields.expires_at]
+type = "datetime"
+nullable = true
+
+[tables.coupon.foreign_keys.fk_promotion_id]
+fields = ["promotion_id"]
+references = "promotion"
+
+[tables.coupon.unique.uq_coupon_code]
+fields = ["code"]
+
+[tables.coupon_redemption]
+db_name = "coupon_redemption"
+display_name = "Coupon Redemption"
+comment = "Use of a coupon on an order."
+primary_key = ["id"]
+
+[tables.coupon_redemption.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.coupon_redemption.fields.coupon_id]
+type = "integer"
+bits = 64
+
+[tables.coupon_redemption.fields.order_id]
+type = "integer"
+bits = 64
+
+[tables.coupon_redemption.fields.customer_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.coupon_redemption.fields.redeemed_at]
+type = "datetime"
+
+[tables.coupon_redemption.fields.redeemed_at.default]
+expression = "now()"
+
+[tables.coupon_redemption.foreign_keys.fk_coupon_id]
+fields = ["coupon_id"]
+references = "coupon"
+
+[tables.coupon_redemption.foreign_keys.fk_order_id]
+fields = ["order_id"]
+references = "sales_order"
+
+[tables.coupon_redemption.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "customer"
+
+[tables.gift_card]
+db_name = "gift_card"
+display_name = "Gift Card"
+comment = "Stored-value card."
+primary_key = ["id"]
+
+[tables.gift_card.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.gift_card.fields.code]
+type = "string"
+length = 32
+
+[tables.gift_card.fields.initial_amount]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.gift_card.fields.balance]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.gift_card.fields.currency_code]
+type = "string"
+length = 3
+
+[tables.gift_card.fields.issued_to_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.gift_card.fields.expires_on]
+type = "date"
+nullable = true
+
+[tables.gift_card.foreign_keys.fk_issued_to_id]
+fields = ["issued_to_id"]
+references = "customer"
+
+[tables.gift_card.unique.uq_gift_card_code]
+fields = ["code"]

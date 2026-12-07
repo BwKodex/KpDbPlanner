@@ -1,0 +1,3 @@
+display_name = "Billing"
+comment = "Money in and out: payments, invoices, the ledger and recurring plans."
+color = "amber"

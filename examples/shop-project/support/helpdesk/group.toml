@@ -1,0 +1,261 @@
+display_name = "Helpdesk"
+
+[enums.ticket_priority]
+display_name = "Ticket Priority"
+
+[enums.ticket_priority.values.low]
+value = "L"
+display_name = "Low"
+
+[enums.ticket_priority.values.normal]
+value = "N"
+display_name = "Normal"
+
+[enums.ticket_priority.values.high]
+value = "H"
+display_name = "High"
+
+[enums.ticket_priority.values.urgent]
+value = "U"
+display_name = "Urgent"
+
+[views.v_open_tickets]
+display_name = "Open Tickets"
+comment = "Tickets still waiting for a response."
+depends_on = ["ticket", "agent"]
+definition = "SELECT t.id, t.subject, t.priority, a.display_name FROM ticket t LEFT JOIN agent a ON a.id = t.assignee_id WHERE t.closed_at IS NULL"
+
+[tables.agent]
+db_name = "agent"
+display_name = "Agent"
+comment = "Staff member who answers customers and handles orders."
+primary_key = ["id"]
+
+[tables.agent.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.agent.fields.user_id]
+type = "integer"
+bits = 64
+
+[tables.agent.fields.team_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.agent.fields.display_name]
+type = "string"
+length = 120
+
+[tables.agent.fields.is_available]
+type = "boolean"
+
+[tables.agent.fields.is_available.default]
+value = true
+
+[tables.agent.foreign_keys.fk_user_id]
+fields = ["user_id"]
+references = "user_account"
+
+[tables.agent.foreign_keys.fk_team_id]
+fields = ["team_id"]
+references = "agent_team"
+
+[tables.agent_team]
+db_name = "agent_team"
+display_name = "Agent Team"
+comment = "Team of agents, e.g. Billing or Returns."
+primary_key = ["id"]
+
+[tables.agent_team.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.agent_team.fields.name]
+type = "string"
+length = 80
+
+[tables.agent_team.fields.email_alias]
+type = "string"
+length = 255
+nullable = true
+
+[tables.sla_policy]
+db_name = "sla_policy"
+display_name = "Sla Policy"
+comment = "Response and resolution targets."
+primary_key = ["id"]
+
+[tables.sla_policy.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.sla_policy.fields.name]
+type = "string"
+length = 80
+
+[tables.sla_policy.fields.first_response_minutes]
+type = "integer"
+bits = 32
+
+[tables.sla_policy.fields.resolution_minutes]
+type = "integer"
+bits = 32
+
+[tables.sla_policy.fields.priority]
+type = "enum"
+enum = "ticket_priority"
+
+[tables.ticket_category]
+db_name = "ticket_category"
+display_name = "Ticket Category"
+comment = "Topic of a ticket."
+primary_key = ["id"]
+
+[tables.ticket_category.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.ticket_category.fields.name]
+type = "string"
+length = 80
+
+[tables.ticket_category.fields.parent_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.ticket_category.foreign_keys.fk_parent_id]
+fields = ["parent_id"]
+references = "ticket_category"
+
+[tables.ticket]
+db_name = "ticket"
+display_name = "Ticket"
+comment = "Customer conversation needing follow-up."
+primary_key = ["id"]
+
+[tables.ticket.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.ticket.fields.customer_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.ticket.fields.order_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.ticket.fields.category_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.ticket.fields.assignee_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.ticket.fields.sla_policy_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.ticket.fields.subject]
+type = "string"
+length = 255
+
+[tables.ticket.fields.priority]
+type = "enum"
+enum = "ticket_priority"
+
+[tables.ticket.fields.status]
+type = "string"
+length = 20
+
+[tables.ticket.fields.opened_at]
+type = "datetime"
+
+[tables.ticket.fields.opened_at.default]
+expression = "now()"
+
+[tables.ticket.fields.closed_at]
+type = "datetime"
+nullable = true
+
+[tables.ticket.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "customer"
+
+[tables.ticket.foreign_keys.fk_order_id]
+fields = ["order_id"]
+references = "sales_order"
+
+[tables.ticket.foreign_keys.fk_category_id]
+fields = ["category_id"]
+references = "ticket_category"
+
+[tables.ticket.foreign_keys.fk_assignee_id]
+fields = ["assignee_id"]
+references = "agent"
+
+[tables.ticket.foreign_keys.fk_sla_policy_id]
+fields = ["sla_policy_id"]
+references = "sla_policy"
+
+[tables.ticket_message]
+db_name = "ticket_message"
+display_name = "Ticket Message"
+comment = "Message in a ticket thread."
+primary_key = ["id"]
+
+[tables.ticket_message.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.ticket_message.fields.ticket_id]
+type = "integer"
+bits = 64
+
+[tables.ticket_message.fields.author_agent_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.ticket_message.fields.from_customer]
+type = "boolean"
+
+[tables.ticket_message.fields.body]
+type = "string"
+length = 8000
+
+[tables.ticket_message.fields.is_internal]
+type = "boolean"
+
+[tables.ticket_message.fields.is_internal.default]
+value = false
+
+[tables.ticket_message.fields.sent_at]
+type = "datetime"
+
+[tables.ticket_message.fields.sent_at.default]
+expression = "now()"
+
+[tables.ticket_message.foreign_keys.fk_ticket_id]
+fields = ["ticket_id"]
+references = "ticket"
+on_delete = "cascade"
+
+[tables.ticket_message.foreign_keys.fk_author_agent_id]
+fields = ["author_agent_id"]
+references = "agent"

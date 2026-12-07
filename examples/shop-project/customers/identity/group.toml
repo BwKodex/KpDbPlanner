@@ -1,0 +1,176 @@
+display_name = "Identity and Access"
+
+[tables.user_account]
+db_name = "user_account"
+display_name = "User Account"
+comment = "Login identity for the storefront and back office."
+primary_key = ["id"]
+
+[tables.user_account.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.user_account.fields.username]
+type = "string"
+length = 80
+
+[tables.user_account.fields.password_hash]
+type = "string"
+length = 255
+
+[tables.user_account.fields.is_active]
+type = "boolean"
+
+[tables.user_account.fields.is_active.default]
+value = true
+
+[tables.user_account.fields.last_login_at]
+type = "datetime"
+nullable = true
+
+[tables.user_account.fields.created_at]
+type = "datetime"
+
+[tables.user_account.fields.created_at.default]
+expression = "now()"
+
+[tables.user_account.unique.uq_user_username]
+fields = ["username"]
+
+[tables.user_session]
+db_name = "user_session"
+display_name = "User Session"
+comment = "Active login session."
+primary_key = ["id"]
+
+[tables.user_session.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.user_session.fields.user_id]
+type = "integer"
+bits = 64
+
+[tables.user_session.fields.token_hash]
+type = "string"
+length = 128
+
+[tables.user_session.fields.ip_address]
+type = "string"
+length = 45
+nullable = true
+
+[tables.user_session.fields.user_agent]
+type = "string"
+length = 255
+nullable = true
+
+[tables.user_session.fields.created_at]
+type = "datetime"
+
+[tables.user_session.fields.created_at.default]
+expression = "now()"
+
+[tables.user_session.fields.expires_at]
+type = "datetime"
+
+[tables.user_session.foreign_keys.fk_user_id]
+fields = ["user_id"]
+references = "user_account"
+on_delete = "cascade"
+
+[tables.role]
+db_name = "role"
+display_name = "Role"
+comment = "Named set of permissions."
+primary_key = ["id"]
+
+[tables.role.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.role.fields.name]
+type = "string"
+length = 60
+
+[tables.role.fields.description]
+type = "string"
+length = 255
+nullable = true
+
+[tables.role.unique.uq_role_name]
+fields = ["name"]
+
+[tables.permission]
+db_name = "permission"
+display_name = "Permission"
+comment = "Single capability, e.g. orders.refund."
+primary_key = ["id"]
+
+[tables.permission.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.permission.fields.code]
+type = "string"
+length = 80
+
+[tables.permission.fields.description]
+type = "string"
+length = 255
+nullable = true
+
+[tables.permission.unique.uq_permission_code]
+fields = ["code"]
+
+[tables.role_permission]
+db_name = "role_permission"
+display_name = "Role Permission"
+comment = "Permissions of a role."
+primary_key = ["role_id", "permission_id"]
+
+[tables.role_permission.fields.role_id]
+type = "integer"
+bits = 64
+
+[tables.role_permission.fields.permission_id]
+type = "integer"
+bits = 64
+
+[tables.role_permission.foreign_keys.fk_role_id]
+fields = ["role_id"]
+references = "role"
+on_delete = "cascade"
+
+[tables.role_permission.foreign_keys.fk_permission_id]
+fields = ["permission_id"]
+references = "permission"
+on_delete = "cascade"
+
+[tables.user_role]
+db_name = "user_role"
+display_name = "User Role"
+comment = "Roles of a user."
+primary_key = ["user_id", "role_id"]
+
+[tables.user_role.fields.user_id]
+type = "integer"
+bits = 64
+
+[tables.user_role.fields.role_id]
+type = "integer"
+bits = 64
+
+[tables.user_role.foreign_keys.fk_user_id]
+fields = ["user_id"]
+references = "user_account"
+on_delete = "cascade"
+
+[tables.user_role.foreign_keys.fk_role_id]
+fields = ["role_id"]
+references = "role"
+on_delete = "cascade"

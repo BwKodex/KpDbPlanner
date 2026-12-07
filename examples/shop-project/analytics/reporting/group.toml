@@ -1,0 +1,147 @@
+display_name = "Reporting"
+
+[views.v_order_totals]
+display_name = "Order Totals"
+comment = "Order headline numbers joined with customer."
+depends_on = ["sales_order", "customer"]
+definition = "SELECT o.id, o.order_number, c.email, o.grand_total, o.placed_at FROM sales_order o LEFT JOIN customer c ON c.id = o.customer_id"
+
+[views.v_customer_lifetime_value]
+display_name = "Customer Lifetime Value"
+comment = "Revenue per customer over all paid orders."
+depends_on = ["customer", "sales_order"]
+definition = "SELECT c.id, SUM(o.grand_total) AS lifetime_value FROM customer c JOIN sales_order o ON o.customer_id = c.id WHERE o.status <> 'cancelled' GROUP BY c.id"
+
+[tables.daily_sales_summary]
+db_name = "daily_sales_summary"
+display_name = "Daily Sales Summary"
+comment = "Pre-aggregated revenue per day and currency."
+primary_key = ["day", "currency_code"]
+
+[tables.daily_sales_summary.fields.day]
+type = "date"
+
+[tables.daily_sales_summary.fields.currency_code]
+type = "string"
+length = 3
+
+[tables.daily_sales_summary.fields.orders]
+type = "integer"
+bits = 32
+
+[tables.daily_sales_summary.fields.units]
+type = "integer"
+bits = 32
+
+[tables.daily_sales_summary.fields.gross_revenue]
+type = "decimal"
+precision = 14
+scale = 2
+
+[tables.daily_sales_summary.fields.refunds]
+type = "decimal"
+precision = 14
+scale = 2
+
+[tables.product_performance]
+db_name = "product_performance"
+display_name = "Product Performance"
+comment = "Views, adds to cart and sales per product and day."
+primary_key = ["product_id", "day"]
+
+[tables.product_performance.fields.product_id]
+type = "integer"
+bits = 64
+
+[tables.product_performance.fields.day]
+type = "date"
+
+[tables.product_performance.fields.views]
+type = "integer"
+bits = 32
+
+[tables.product_performance.fields.add_to_carts]
+type = "integer"
+bits = 32
+
+[tables.product_performance.fields.units_sold]
+type = "integer"
+bits = 32
+
+[tables.product_performance.fields.revenue]
+type = "decimal"
+precision = 14
+scale = 2
+
+[tables.product_performance.foreign_keys.fk_product_id]
+fields = ["product_id"]
+references = "product"
+
+[tables.kpi_definition]
+db_name = "kpi_definition"
+display_name = "Kpi Definition"
+comment = "Named metric and the query that computes it."
+primary_key = ["id"]
+
+[tables.kpi_definition.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.kpi_definition.fields.code]
+type = "string"
+length = 40
+
+[tables.kpi_definition.fields.name]
+type = "string"
+length = 120
+
+[tables.kpi_definition.fields.sql_text]
+type = "string"
+length = 8000
+
+[tables.kpi_definition.fields.owner_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.kpi_definition.foreign_keys.fk_owner_id]
+fields = ["owner_id"]
+references = "agent"
+
+[tables.kpi_definition.unique.uq_kpi_code]
+fields = ["code"]
+
+[tables.saved_report]
+db_name = "saved_report"
+display_name = "Saved Report"
+comment = "Report configured by a user."
+primary_key = ["id"]
+
+[tables.saved_report.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.saved_report.fields.name]
+type = "string"
+length = 160
+
+[tables.saved_report.fields.kpi_id]
+type = "integer"
+bits = 64
+
+[tables.saved_report.fields.filters]
+type = "json"
+
+[tables.saved_report.fields.owner_id]
+type = "integer"
+bits = 64
+
+[tables.saved_report.foreign_keys.fk_kpi_id]
+fields = ["kpi_id"]
+references = "kpi_definition"
+
+[tables.saved_report.foreign_keys.fk_owner_id]
+fields = ["owner_id"]
+references = "agent"

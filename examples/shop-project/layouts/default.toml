@@ -1,0 +1,742 @@
+format_version = 1
+
+[entries.catalog]
+parent = ""
+x = 0
+y = 0
+
+[entries.products]
+parent = "catalog"
+x = 24
+y = 56
+
+[entries.media]
+parent = "products"
+x = 24
+y = 56
+
+[entries.media_asset]
+parent = "media"
+x = 24
+y = 56
+
+[entries.product_image]
+parent = "media"
+x = 248
+y = 56
+
+[entries.product]
+color = "#e0742b"
+parent = "products"
+x = 24
+y = 336
+
+[entries.product_variant]
+parent = "products"
+x = 440
+y = 336
+
+[entries.product_option]
+parent = "products"
+x = 232
+y = 584
+
+[entries.product_option_value]
+parent = "products"
+x = 504
+y = 160
+
+[entries.variant_option_value]
+parent = "products"
+x = 504
+y = 56
+
+[entries.product_category]
+parent = "products"
+x = 24
+y = 632
+
+[entries.tag]
+parent = "products"
+x = 440
+y = 712
+
+[entries.product_tag]
+parent = "products"
+x = 232
+y = 736
+
+[entries.product_review]
+parent = "products"
+x = 232
+y = 336
+
+[entries.product_status]
+parent = "products"
+x = 440
+y = 560
+
+[entries.taxonomy]
+parent = "catalog"
+x = 24
+y = 920
+
+[entries.brand]
+parent = "taxonomy"
+x = 24
+y = 256
+
+[entries.category]
+parent = "taxonomy"
+x = 24
+y = 56
+
+[entries.collection]
+parent = "taxonomy"
+x = 232
+y = 184
+
+[entries.collection_product]
+parent = "taxonomy"
+x = 232
+y = 56
+
+[entries.pricing]
+parent = "catalog"
+x = 760
+y = 56
+
+[entries.currency]
+parent = "pricing"
+x = 232
+y = 56
+
+[entries.exchange_rate]
+parent = "pricing"
+x = 232
+y = 456
+
+[entries.tax_class]
+parent = "pricing"
+x = 24
+y = 56
+
+[entries.tax_rate]
+parent = "pricing"
+x = 232
+y = 256
+
+[entries.price_list]
+parent = "pricing"
+x = 24
+y = 384
+
+[entries.price_list_item]
+parent = "pricing"
+x = 24
+y = 184
+
+[entries.sales]
+parent = ""
+x = 1264
+y = 0
+
+[entries.basket]
+parent = "sales"
+x = 24
+y = 856
+
+[entries.cart]
+parent = "basket"
+x = 24
+y = 232
+
+[entries.cart_item]
+parent = "basket"
+x = 24
+y = 56
+
+[entries.cart_discount]
+parent = "basket"
+x = 24
+y = 456
+
+[entries.wishlist]
+parent = "basket"
+x = 232
+y = 208
+
+[entries.wishlist_item]
+parent = "basket"
+x = 232
+y = 56
+
+[entries.orders]
+parent = "sales"
+x = 24
+y = 56
+
+[entries.sales_order]
+color = "#2f7dff"
+parent = "orders"
+x = 232
+y = 328
+
+[entries.order_item]
+parent = "orders"
+x = 232
+y = 56
+
+[entries.order_status_history]
+parent = "orders"
+x = 440
+y = 56
+
+[entries.order_note]
+parent = "orders"
+x = 24
+y = 600
+
+[entries.order_address]
+parent = "orders"
+x = 24
+y = 256
+
+[entries.order_status]
+parent = "orders"
+x = 24
+y = 56
+
+[entries.returns]
+parent = "sales"
+x = 696
+y = 56
+
+[entries.return_reason]
+parent = "returns"
+x = 232
+y = 56
+
+[entries.return_request]
+parent = "returns"
+x = 24
+y = 256
+
+[entries.return_item]
+parent = "returns"
+x = 24
+y = 56
+
+[entries.billing]
+parent = ""
+x = 2464
+y = 0
+
+[entries.payments]
+parent = "billing"
+x = 24
+y = 56
+
+[entries.payment_provider]
+parent = "payments"
+x = 24
+y = 56
+
+[entries.payment_method]
+parent = "payments"
+x = 24
+y = 208
+
+[entries.stored_payment_method]
+parent = "payments"
+x = 24
+y = 384
+
+[entries.payment]
+color = "#d99a1e"
+parent = "payments"
+x = 232
+y = 56
+
+[entries.payment_attempt]
+parent = "payments"
+x = 232
+y = 504
+
+[entries.refund]
+parent = "payments"
+x = 232
+y = 304
+
+[entries.payment_status]
+parent = "payments"
+x = 24
+y = 632
+
+[entries.invoicing]
+parent = "billing"
+x = 504
+y = 56
+
+[entries.ledger_account]
+parent = "invoicing"
+x = 24
+y = 576
+
+[entries.invoice]
+parent = "invoicing"
+x = 232
+y = 256
+
+[entries.invoice_line]
+parent = "invoicing"
+x = 24
+y = 56
+
+[entries.credit_note]
+parent = "invoicing"
+x = 232
+y = 56
+
+[entries.ledger_entry]
+parent = "invoicing"
+x = 24
+y = 304
+
+[entries.subscriptions]
+parent = "billing"
+x = 24
+y = 784
+
+[entries.subscription_plan]
+parent = "subscriptions"
+x = 24
+y = 56
+
+[entries.subscription]
+parent = "subscriptions"
+x = 248
+y = 56
+
+[entries.fulfilment]
+parent = ""
+x = 0
+y = 1616
+
+[entries.shipping]
+parent = "fulfilment"
+x = 24
+y = 56
+
+[entries.carrier]
+parent = "shipping"
+x = 24
+y = 56
+
+[entries.shipping_zone]
+parent = "shipping"
+x = 232
+y = 280
+
+[entries.shipping_method]
+parent = "shipping"
+x = 24
+y = 208
+
+[entries.shipping_rate]
+parent = "shipping"
+x = 232
+y = 56
+
+[entries.shipment]
+color = "#14a39a"
+parent = "shipping"
+x = 24
+y = 408
+
+[entries.shipment_item]
+parent = "shipping"
+x = 232
+y = 408
+
+[entries.shipment_event]
+parent = "shipping"
+x = 24
+y = 656
+
+[entries.shipment_status]
+parent = "shipping"
+x = 232
+y = 560
+
+[entries.stock]
+parent = "fulfilment"
+x = 504
+y = 56
+
+[entries.purchasing]
+parent = "stock"
+x = 648
+y = 56
+
+[entries.supplier]
+parent = "purchasing"
+x = 24
+y = 56
+
+[entries.supplier_product]
+parent = "purchasing"
+x = 232
+y = 56
+
+[entries.purchase_order]
+parent = "purchasing"
+x = 24
+y = 232
+
+[entries.purchase_order_line]
+parent = "purchasing"
+x = 232
+y = 256
+
+[entries.warehouse]
+parent = "stock"
+x = 440
+y = 280
+
+[entries.warehouse_location]
+parent = "stock"
+x = 232
+y = 232
+
+[entries.stock_level]
+parent = "stock"
+x = 232
+y = 56
+
+[entries.stock_movement]
+parent = "stock"
+x = 24
+y = 56
+
+[entries.stock_reservation]
+parent = "stock"
+x = 440
+y = 56
+
+[entries.v_low_stock]
+parent = "stock"
+x = 24
+y = 280
+
+[entries.stock_movement_type]
+parent = "stock"
+x = 24
+y = 336
+
+[entries.customers]
+parent = ""
+x = 1680
+y = 1616
+
+[entries.accounts]
+parent = "customers"
+x = 24
+y = 56
+
+[entries.customer]
+color = "#8b5cf6"
+parent = "accounts"
+x = 24
+y = 56
+
+[entries.customer_address]
+parent = "accounts"
+x = 232
+y = 56
+
+[entries.customer_group]
+parent = "accounts"
+x = 232
+y = 504
+
+[entries.customer_group_member]
+parent = "accounts"
+x = 232
+y = 400
+
+[entries.loyalty_account]
+parent = "accounts"
+x = 24
+y = 384
+
+[entries.customer_tier]
+parent = "accounts"
+x = 24
+y = 328
+
+[entries.identity]
+parent = "customers"
+x = 504
+y = 56
+
+[entries.user_account]
+parent = "identity"
+x = 472
+y = 56
+
+[entries.user_session]
+parent = "identity"
+x = 248
+y = 56
+
+[entries.role]
+parent = "identity"
+x = 248
+y = 296
+
+[entries.permission]
+parent = "identity"
+x = 24
+y = 56
+
+[entries.role_permission]
+parent = "identity"
+x = 24
+y = 296
+
+[entries.user_role]
+parent = "identity"
+x = 472
+y = 296
+
+[entries.support]
+parent = ""
+x = 2928
+y = 1616
+
+[entries.helpdesk]
+parent = "support"
+x = 24
+y = 56
+
+[entries.agent]
+parent = "helpdesk"
+x = 232
+y = 288
+
+[entries.agent_team]
+parent = "helpdesk"
+x = 232
+y = 464
+
+[entries.sla_policy]
+parent = "helpdesk"
+x = 232
+y = 56
+
+[entries.ticket_category]
+parent = "helpdesk"
+x = 24
+y = 376
+
+[entries.ticket]
+color = "#e0529c"
+parent = "helpdesk"
+x = 24
+y = 56
+
+[entries.ticket_message]
+parent = "helpdesk"
+x = 440
+y = 56
+
+[entries.v_open_tickets]
+parent = "helpdesk"
+x = 232
+y = 232
+
+[entries.ticket_priority]
+parent = "helpdesk"
+x = 24
+y = 504
+
+[entries.knowledge]
+parent = "support"
+x = 712
+y = 56
+
+[entries.kb_category]
+parent = "knowledge"
+x = 248
+y = 56
+
+[entries.kb_article]
+parent = "knowledge"
+x = 24
+y = 56
+
+[entries.marketing]
+parent = ""
+x = 0
+y = 2592
+
+[entries.campaigns]
+parent = "marketing"
+x = 24
+y = 56
+
+[entries.campaign]
+parent = "campaigns"
+x = 232
+y = 232
+
+[entries.email_template]
+parent = "campaigns"
+x = 24
+y = 56
+
+[entries.audience_segment]
+parent = "campaigns"
+x = 24
+y = 480
+
+[entries.email_send]
+parent = "campaigns"
+x = 24
+y = 280
+
+[entries.newsletter_subscriber]
+parent = "campaigns"
+x = 232
+y = 56
+
+[entries.promotions]
+parent = "marketing"
+x = 504
+y = 56
+
+[entries.promotion]
+parent = "promotions"
+x = 24
+y = 280
+
+[entries.promotion_rule]
+parent = "promotions"
+x = 232
+y = 56
+
+[entries.coupon]
+parent = "promotions"
+x = 24
+y = 56
+
+[entries.coupon_redemption]
+parent = "promotions"
+x = 232
+y = 208
+
+[entries.gift_card]
+parent = "promotions"
+x = 232
+y = 408
+
+[entries.analytics]
+parent = ""
+x = 1008
+y = 2592
+
+[entries.events]
+parent = "analytics"
+x = 24
+y = 56
+
+[entries.web_session]
+parent = "events"
+x = 248
+y = 56
+
+[entries.page_view]
+parent = "events"
+x = 24
+y = 56
+
+[entries.reporting]
+parent = "analytics"
+x = 520
+y = 56
+
+[entries.daily_sales_summary]
+parent = "reporting"
+x = 232
+y = 232
+
+[entries.product_performance]
+parent = "reporting"
+x = 24
+y = 232
+
+[entries.kpi_definition]
+parent = "reporting"
+x = 440
+y = 256
+
+[entries.saved_report]
+parent = "reporting"
+x = 440
+y = 56
+
+[entries.v_order_totals]
+parent = "reporting"
+x = 232
+y = 56
+
+[entries.v_customer_lifetime_value]
+parent = "reporting"
+x = 24
+y = 56
+
+[entries.platform]
+parent = ""
+x = 2240
+y = 2592
+
+[entries.reference]
+parent = "platform"
+x = 24
+y = 56
+
+[entries.country]
+parent = "reference"
+x = 24
+y = 56
+
+[entries.region]
+parent = "reference"
+x = 24
+y = 184
+
+[entries.locale]
+parent = "reference"
+x = 232
+y = 56
+
+[entries.setting]
+parent = "platform"
+x = 24
+y = 432
+
+[entries.feature_flag]
+parent = "platform"
+x = 728
+y = 56
+
+[entries.audit_log]
+parent = "platform"
+x = 504
+y = 56
+
+[entries.webhook_endpoint]
+parent = "platform"
+x = 248
+y = 432

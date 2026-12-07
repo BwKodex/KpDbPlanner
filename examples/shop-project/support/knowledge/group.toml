@@ -1,0 +1,73 @@
+display_name = "Knowledge Base"
+
+[tables.kb_category]
+db_name = "kb_category"
+display_name = "Kb Category"
+comment = "Section of the knowledge base."
+primary_key = ["id"]
+
+[tables.kb_category.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.kb_category.fields.name]
+type = "string"
+length = 120
+
+[tables.kb_category.fields.slug]
+type = "string"
+length = 120
+
+[tables.kb_category.fields.parent_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.kb_category.foreign_keys.fk_parent_id]
+fields = ["parent_id"]
+references = "kb_category"
+
+[tables.kb_article]
+db_name = "kb_article"
+display_name = "Kb Article"
+comment = "Help article."
+primary_key = ["id"]
+
+[tables.kb_article.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.kb_article.fields.category_id]
+type = "integer"
+bits = 64
+
+[tables.kb_article.fields.title]
+type = "string"
+length = 255
+
+[tables.kb_article.fields.slug]
+type = "string"
+length = 255
+
+[tables.kb_article.fields.body]
+type = "string"
+length = 16000
+
+[tables.kb_article.fields.author_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.kb_article.fields.published_at]
+type = "datetime"
+nullable = true
+
+[tables.kb_article.foreign_keys.fk_category_id]
+fields = ["category_id"]
+references = "kb_category"
+
+[tables.kb_article.foreign_keys.fk_author_id]
+fields = ["author_id"]
+references = "agent"

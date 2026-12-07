@@ -1,0 +1,3 @@
+display_name = "Sales"
+comment = "Everything between a shopper picking something and the order being closed."
+color = "green"

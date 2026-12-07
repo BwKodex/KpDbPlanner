@@ -1,0 +1,158 @@
+display_name = "Purchasing"
+
+[tables.supplier]
+db_name = "supplier"
+display_name = "Supplier"
+comment = "Company we buy stock from."
+primary_key = ["id"]
+
+[tables.supplier.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.supplier.fields.name]
+type = "string"
+length = 160
+
+[tables.supplier.fields.contact_email]
+type = "string"
+length = 255
+nullable = true
+
+[tables.supplier.fields.payment_terms_days]
+type = "integer"
+bits = 32
+
+[tables.supplier.fields.currency_code]
+type = "string"
+length = 3
+
+[tables.supplier_product]
+db_name = "supplier_product"
+display_name = "Supplier Product"
+comment = "Variant a supplier can deliver."
+primary_key = ["id"]
+
+[tables.supplier_product.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.supplier_product.fields.supplier_id]
+type = "integer"
+bits = 64
+
+[tables.supplier_product.fields.variant_id]
+type = "integer"
+bits = 64
+
+[tables.supplier_product.fields.supplier_sku]
+type = "string"
+length = 64
+
+[tables.supplier_product.fields.unit_cost]
+type = "decimal"
+precision = 12
+scale = 4
+
+[tables.supplier_product.fields.lead_time_days]
+type = "integer"
+bits = 32
+nullable = true
+
+[tables.supplier_product.foreign_keys.fk_supplier_id]
+fields = ["supplier_id"]
+references = "supplier"
+on_delete = "cascade"
+
+[tables.supplier_product.foreign_keys.fk_variant_id]
+fields = ["variant_id"]
+references = "product_variant"
+
+[tables.purchase_order]
+db_name = "purchase_order"
+display_name = "Purchase Order"
+comment = "Order placed with a supplier."
+primary_key = ["id"]
+
+[tables.purchase_order.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.purchase_order.fields.supplier_id]
+type = "integer"
+bits = 64
+
+[tables.purchase_order.fields.warehouse_id]
+type = "integer"
+bits = 64
+
+[tables.purchase_order.fields.status]
+type = "string"
+length = 20
+
+[tables.purchase_order.fields.ordered_at]
+type = "datetime"
+
+[tables.purchase_order.fields.ordered_at.default]
+expression = "now()"
+
+[tables.purchase_order.fields.expected_on]
+type = "date"
+nullable = true
+
+[tables.purchase_order.fields.total_cost]
+type = "decimal"
+precision = 14
+scale = 2
+
+[tables.purchase_order.foreign_keys.fk_supplier_id]
+fields = ["supplier_id"]
+references = "supplier"
+
+[tables.purchase_order.foreign_keys.fk_warehouse_id]
+fields = ["warehouse_id"]
+references = "warehouse"
+
+[tables.purchase_order_line]
+db_name = "purchase_order_line"
+display_name = "Purchase Order Line"
+comment = "Line of a purchase order."
+primary_key = ["id"]
+
+[tables.purchase_order_line.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.purchase_order_line.fields.purchase_order_id]
+type = "integer"
+bits = 64
+
+[tables.purchase_order_line.fields.variant_id]
+type = "integer"
+bits = 64
+
+[tables.purchase_order_line.fields.quantity_ordered]
+type = "integer"
+bits = 32
+
+[tables.purchase_order_line.fields.quantity_received]
+type = "integer"
+bits = 32
+
+[tables.purchase_order_line.fields.unit_cost]
+type = "decimal"
+precision = 12
+scale = 4
+
+[tables.purchase_order_line.foreign_keys.fk_purchase_order_id]
+fields = ["purchase_order_id"]
+references = "purchase_order"
+on_delete = "cascade"
+
+[tables.purchase_order_line.foreign_keys.fk_variant_id]
+fields = ["variant_id"]
+references = "product_variant"

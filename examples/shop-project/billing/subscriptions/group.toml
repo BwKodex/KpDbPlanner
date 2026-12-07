@@ -1,0 +1,96 @@
+display_name = "Subscriptions"
+
+[tables.subscription_plan]
+db_name = "subscription_plan"
+display_name = "Subscription Plan"
+comment = "Recurring offer such as a monthly box."
+primary_key = ["id"]
+
+[tables.subscription_plan.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.subscription_plan.fields.name]
+type = "string"
+length = 120
+
+[tables.subscription_plan.fields.variant_id]
+type = "integer"
+bits = 64
+
+[tables.subscription_plan.fields.interval_unit]
+type = "string"
+length = 10
+
+[tables.subscription_plan.fields.interval_count]
+type = "integer"
+bits = 32
+
+[tables.subscription_plan.fields.price]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.subscription_plan.fields.trial_days]
+type = "integer"
+bits = 32
+nullable = true
+
+[tables.subscription_plan.foreign_keys.fk_variant_id]
+fields = ["variant_id"]
+references = "product_variant"
+
+[tables.subscription]
+db_name = "subscription"
+display_name = "Subscription"
+comment = "A customer enrolled in a plan."
+primary_key = ["id"]
+
+[tables.subscription.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.subscription.fields.customer_id]
+type = "integer"
+bits = 64
+
+[tables.subscription.fields.plan_id]
+type = "integer"
+bits = 64
+
+[tables.subscription.fields.payment_method_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.subscription.fields.status]
+type = "string"
+length = 20
+
+[tables.subscription.fields.started_at]
+type = "datetime"
+
+[tables.subscription.fields.started_at.default]
+expression = "now()"
+
+[tables.subscription.fields.next_billing_on]
+type = "date"
+nullable = true
+
+[tables.subscription.fields.cancelled_at]
+type = "datetime"
+nullable = true
+
+[tables.subscription.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "customer"
+
+[tables.subscription.foreign_keys.fk_plan_id]
+fields = ["plan_id"]
+references = "subscription_plan"
+
+[tables.subscription.foreign_keys.fk_payment_method_id]
+fields = ["payment_method_id"]
+references = "stored_payment_method"

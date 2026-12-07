@@ -1,0 +1,228 @@
+display_name = "Accounts"
+
+[enums.customer_tier]
+display_name = "Customer Tier"
+
+[enums.customer_tier.values.standard]
+value = "S"
+display_name = "Standard"
+
+[enums.customer_tier.values.silver]
+value = "V"
+display_name = "Silver"
+
+[enums.customer_tier.values.gold]
+value = "G"
+display_name = "Gold"
+
+[tables.customer]
+db_name = "customer"
+display_name = "Customer"
+comment = "A shopper with an account."
+primary_key = ["id"]
+
+[tables.customer.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.customer.fields.user_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.customer.fields.email]
+type = "string"
+length = 255
+
+[tables.customer.fields.first_name]
+type = "string"
+length = 80
+nullable = true
+
+[tables.customer.fields.last_name]
+type = "string"
+length = 80
+nullable = true
+
+[tables.customer.fields.phone]
+type = "string"
+length = 32
+nullable = true
+
+[tables.customer.fields.tier]
+type = "enum"
+enum = "customer_tier"
+
+[tables.customer.fields.birth_date]
+type = "date"
+nullable = true
+
+[tables.customer.fields.created_at]
+type = "datetime"
+
+[tables.customer.fields.created_at.default]
+expression = "now()"
+
+[tables.customer.foreign_keys.fk_user_id]
+fields = ["user_id"]
+references = "user_account"
+
+[tables.customer.unique.uq_customer_email]
+fields = ["email"]
+
+[tables.customer_address]
+db_name = "customer_address"
+display_name = "Customer Address"
+comment = "Saved address book entry."
+primary_key = ["id"]
+
+[tables.customer_address.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.customer_address.fields.customer_id]
+type = "integer"
+bits = 64
+
+[tables.customer_address.fields.label]
+type = "string"
+length = 60
+nullable = true
+
+[tables.customer_address.fields.recipient]
+type = "string"
+length = 160
+
+[tables.customer_address.fields.line1]
+type = "string"
+length = 200
+
+[tables.customer_address.fields.line2]
+type = "string"
+length = 200
+nullable = true
+
+[tables.customer_address.fields.city]
+type = "string"
+length = 100
+
+[tables.customer_address.fields.postal_code]
+type = "string"
+length = 20
+
+[tables.customer_address.fields.region_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.customer_address.fields.country_code]
+type = "string"
+length = 2
+
+[tables.customer_address.fields.is_default_shipping]
+type = "boolean"
+
+[tables.customer_address.fields.is_default_shipping.default]
+value = false
+
+[tables.customer_address.fields.is_default_billing]
+type = "boolean"
+
+[tables.customer_address.fields.is_default_billing.default]
+value = false
+
+[tables.customer_address.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "customer"
+on_delete = "cascade"
+
+[tables.customer_address.foreign_keys.fk_region_id]
+fields = ["region_id"]
+references = "region"
+
+[tables.customer_group]
+db_name = "customer_group"
+display_name = "Customer Group"
+comment = "Segment used for pricing and access, e.g. wholesale."
+primary_key = ["id"]
+
+[tables.customer_group.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.customer_group.fields.name]
+type = "string"
+length = 80
+
+[tables.customer_group.fields.price_list_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.customer_group.foreign_keys.fk_price_list_id]
+fields = ["price_list_id"]
+references = "price_list"
+
+[tables.customer_group_member]
+db_name = "customer_group_member"
+display_name = "Customer Group Member"
+comment = "Customers in groups."
+primary_key = ["customer_id", "group_id"]
+
+[tables.customer_group_member.fields.customer_id]
+type = "integer"
+bits = 64
+
+[tables.customer_group_member.fields.group_id]
+type = "integer"
+bits = 64
+
+[tables.customer_group_member.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "customer"
+on_delete = "cascade"
+
+[tables.customer_group_member.foreign_keys.fk_group_id]
+fields = ["group_id"]
+references = "customer_group"
+on_delete = "cascade"
+
+[tables.loyalty_account]
+db_name = "loyalty_account"
+display_name = "Loyalty Account"
+comment = "Points balance of a customer."
+primary_key = ["id"]
+
+[tables.loyalty_account.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.loyalty_account.fields.customer_id]
+type = "integer"
+bits = 64
+
+[tables.loyalty_account.fields.points_balance]
+type = "integer"
+bits = 32
+
+[tables.loyalty_account.fields.lifetime_points]
+type = "integer"
+bits = 32
+
+[tables.loyalty_account.fields.joined_at]
+type = "datetime"
+
+[tables.loyalty_account.fields.joined_at.default]
+expression = "now()"
+
+[tables.loyalty_account.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "customer"
+on_delete = "cascade"
+
+[tables.loyalty_account.unique.uq_loyalty_customer]
+fields = ["customer_id"]

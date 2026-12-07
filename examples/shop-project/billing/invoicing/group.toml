@@ -1,0 +1,241 @@
+display_name = "Invoicing and Ledger"
+
+[tables.ledger_account]
+db_name = "ledger_account"
+display_name = "Ledger Account"
+comment = "Account of the chart of accounts."
+primary_key = ["id"]
+
+[tables.ledger_account.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.ledger_account.fields.code]
+type = "string"
+length = 20
+
+[tables.ledger_account.fields.name]
+type = "string"
+length = 120
+
+[tables.ledger_account.fields.kind]
+type = "string"
+length = 20
+
+[tables.ledger_account.fields.parent_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.ledger_account.foreign_keys.fk_parent_id]
+fields = ["parent_id"]
+references = "ledger_account"
+
+[tables.ledger_account.unique.uq_ledger_code]
+fields = ["code"]
+
+[tables.invoice]
+db_name = "invoice"
+display_name = "Invoice"
+comment = "Tax invoice issued for an order."
+primary_key = ["id"]
+
+[tables.invoice.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.invoice.fields.order_id]
+type = "integer"
+bits = 64
+
+[tables.invoice.fields.invoice_number]
+type = "string"
+length = 32
+
+[tables.invoice.fields.issued_on]
+type = "date"
+
+[tables.invoice.fields.due_on]
+type = "date"
+nullable = true
+
+[tables.invoice.fields.currency_code]
+type = "string"
+length = 3
+
+[tables.invoice.fields.total]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.invoice.fields.tax_total]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.invoice.fields.paid_at]
+type = "datetime"
+nullable = true
+
+[tables.invoice.foreign_keys.fk_order_id]
+fields = ["order_id"]
+references = "sales_order"
+
+[tables.invoice.unique.uq_invoice_number]
+fields = ["invoice_number"]
+
+[tables.invoice_line]
+db_name = "invoice_line"
+display_name = "Invoice Line"
+comment = "Line on an invoice."
+primary_key = ["id"]
+
+[tables.invoice_line.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.invoice_line.fields.invoice_id]
+type = "integer"
+bits = 64
+
+[tables.invoice_line.fields.order_item_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.invoice_line.fields.description]
+type = "string"
+length = 255
+
+[tables.invoice_line.fields.quantity]
+type = "integer"
+bits = 32
+
+[tables.invoice_line.fields.unit_price]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.invoice_line.fields.tax_rate_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.invoice_line.fields.line_total]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.invoice_line.foreign_keys.fk_invoice_id]
+fields = ["invoice_id"]
+references = "invoice"
+on_delete = "cascade"
+
+[tables.invoice_line.foreign_keys.fk_order_item_id]
+fields = ["order_item_id"]
+references = "order_item"
+
+[tables.invoice_line.foreign_keys.fk_tax_rate_id]
+fields = ["tax_rate_id"]
+references = "tax_rate"
+
+[tables.credit_note]
+db_name = "credit_note"
+display_name = "Credit Note"
+comment = "Credit issued against an invoice, usually for a refund."
+primary_key = ["id"]
+
+[tables.credit_note.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.credit_note.fields.invoice_id]
+type = "integer"
+bits = 64
+
+[tables.credit_note.fields.refund_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.credit_note.fields.credit_note_number]
+type = "string"
+length = 32
+
+[tables.credit_note.fields.issued_on]
+type = "date"
+
+[tables.credit_note.fields.total]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.credit_note.foreign_keys.fk_invoice_id]
+fields = ["invoice_id"]
+references = "invoice"
+
+[tables.credit_note.foreign_keys.fk_refund_id]
+fields = ["refund_id"]
+references = "refund"
+
+[tables.ledger_entry]
+db_name = "ledger_entry"
+display_name = "Ledger Entry"
+comment = "Double-entry posting."
+primary_key = ["id"]
+
+[tables.ledger_entry.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.ledger_entry.fields.account_id]
+type = "integer"
+bits = 64
+
+[tables.ledger_entry.fields.invoice_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.ledger_entry.fields.payment_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.ledger_entry.fields.debit]
+type = "decimal"
+precision = 14
+scale = 2
+
+[tables.ledger_entry.fields.credit]
+type = "decimal"
+precision = 14
+scale = 2
+
+[tables.ledger_entry.fields.posted_at]
+type = "datetime"
+
+[tables.ledger_entry.fields.posted_at.default]
+expression = "now()"
+
+[tables.ledger_entry.fields.memo]
+type = "string"
+length = 255
+nullable = true
+
+[tables.ledger_entry.foreign_keys.fk_account_id]
+fields = ["account_id"]
+references = "ledger_account"
+
+[tables.ledger_entry.foreign_keys.fk_invoice_id]
+fields = ["invoice_id"]
+references = "invoice"
+
+[tables.ledger_entry.foreign_keys.fk_payment_id]
+fields = ["payment_id"]
+references = "payment"

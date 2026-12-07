@@ -1,0 +1,185 @@
+display_name = "Cart and Wishlist"
+
+[tables.cart]
+db_name = "cart"
+display_name = "Cart"
+comment = "Open basket of a shopper or guest."
+primary_key = ["id"]
+
+[tables.cart.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.cart.fields.customer_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.cart.fields.session_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.cart.fields.currency_code]
+type = "string"
+length = 3
+
+[tables.cart.fields.status]
+type = "string"
+length = 20
+
+[tables.cart.fields.created_at]
+type = "datetime"
+
+[tables.cart.fields.created_at.default]
+expression = "now()"
+
+[tables.cart.fields.expires_at]
+type = "datetime"
+nullable = true
+
+[tables.cart.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "customer"
+
+[tables.cart.foreign_keys.fk_session_id]
+fields = ["session_id"]
+references = "web_session"
+
+[tables.cart_item]
+db_name = "cart_item"
+display_name = "Cart Item"
+comment = "Variant in a cart."
+primary_key = ["id"]
+
+[tables.cart_item.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.cart_item.fields.cart_id]
+type = "integer"
+bits = 64
+
+[tables.cart_item.fields.variant_id]
+type = "integer"
+bits = 64
+
+[tables.cart_item.fields.quantity]
+type = "integer"
+bits = 32
+
+[tables.cart_item.fields.unit_price]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.cart_item.foreign_keys.fk_cart_id]
+fields = ["cart_id"]
+references = "cart"
+on_delete = "cascade"
+
+[tables.cart_item.foreign_keys.fk_variant_id]
+fields = ["variant_id"]
+references = "product_variant"
+
+[tables.cart_item.checks.ck_cart_item_qty]
+expression = "quantity > 0"
+
+[tables.cart_discount]
+db_name = "cart_discount"
+display_name = "Cart Discount"
+comment = "Coupon applied to a cart."
+primary_key = ["id"]
+
+[tables.cart_discount.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.cart_discount.fields.cart_id]
+type = "integer"
+bits = 64
+
+[tables.cart_discount.fields.coupon_id]
+type = "integer"
+bits = 64
+
+[tables.cart_discount.fields.amount]
+type = "decimal"
+precision = 12
+scale = 2
+
+[tables.cart_discount.foreign_keys.fk_cart_id]
+fields = ["cart_id"]
+references = "cart"
+on_delete = "cascade"
+
+[tables.cart_discount.foreign_keys.fk_coupon_id]
+fields = ["coupon_id"]
+references = "coupon"
+
+[tables.wishlist]
+db_name = "wishlist"
+display_name = "Wishlist"
+comment = "Named list of wanted products."
+primary_key = ["id"]
+
+[tables.wishlist.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.wishlist.fields.customer_id]
+type = "integer"
+bits = 64
+
+[tables.wishlist.fields.name]
+type = "string"
+length = 120
+
+[tables.wishlist.fields.is_public]
+type = "boolean"
+
+[tables.wishlist.fields.is_public.default]
+value = false
+
+[tables.wishlist.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "customer"
+on_delete = "cascade"
+
+[tables.wishlist_item]
+db_name = "wishlist_item"
+display_name = "Wishlist Item"
+comment = "Product saved on a wishlist."
+primary_key = ["id"]
+
+[tables.wishlist_item.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.wishlist_item.fields.wishlist_id]
+type = "integer"
+bits = 64
+
+[tables.wishlist_item.fields.variant_id]
+type = "integer"
+bits = 64
+
+[tables.wishlist_item.fields.added_at]
+type = "datetime"
+
+[tables.wishlist_item.fields.added_at.default]
+expression = "now()"
+
+[tables.wishlist_item.foreign_keys.fk_wishlist_id]
+fields = ["wishlist_id"]
+references = "wishlist"
+on_delete = "cascade"
+
+[tables.wishlist_item.foreign_keys.fk_variant_id]
+fields = ["variant_id"]
+references = "product_variant"

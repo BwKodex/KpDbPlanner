@@ -1,0 +1,174 @@
+display_name = "Campaigns"
+
+[tables.campaign]
+db_name = "campaign"
+display_name = "Campaign"
+comment = "Marketing push across channels."
+primary_key = ["id"]
+
+[tables.campaign.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.campaign.fields.name]
+type = "string"
+length = 160
+
+[tables.campaign.fields.objective]
+type = "string"
+length = 60
+nullable = true
+
+[tables.campaign.fields.budget]
+type = "decimal"
+precision = 12
+scale = 2
+nullable = true
+
+[tables.campaign.fields.starts_on]
+type = "date"
+
+[tables.campaign.fields.ends_on]
+type = "date"
+nullable = true
+
+[tables.campaign.fields.owner_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.campaign.foreign_keys.fk_owner_id]
+fields = ["owner_id"]
+references = "agent"
+
+[tables.email_template]
+db_name = "email_template"
+display_name = "Email Template"
+comment = "Reusable email layout."
+primary_key = ["id"]
+
+[tables.email_template.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.email_template.fields.name]
+type = "string"
+length = 120
+
+[tables.email_template.fields.subject]
+type = "string"
+length = 255
+
+[tables.email_template.fields.body_html]
+type = "string"
+length = 64000
+
+[tables.email_template.fields.updated_at]
+type = "datetime"
+
+[tables.email_template.fields.updated_at.default]
+expression = "now()"
+
+[tables.audience_segment]
+db_name = "audience_segment"
+display_name = "Audience Segment"
+comment = "Saved rule for selecting customers."
+primary_key = ["id"]
+
+[tables.audience_segment.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.audience_segment.fields.name]
+type = "string"
+length = 120
+
+[tables.audience_segment.fields.rule]
+type = "json"
+
+[tables.audience_segment.fields.refreshed_at]
+type = "datetime"
+nullable = true
+
+[tables.email_send]
+db_name = "email_send"
+display_name = "Email Send"
+comment = "One bulk send of a template."
+primary_key = ["id"]
+
+[tables.email_send.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.email_send.fields.campaign_id]
+type = "integer"
+bits = 64
+
+[tables.email_send.fields.template_id]
+type = "integer"
+bits = 64
+
+[tables.email_send.fields.segment_id]
+type = "integer"
+bits = 64
+
+[tables.email_send.fields.sent_at]
+type = "datetime"
+nullable = true
+
+[tables.email_send.fields.recipient_count]
+type = "integer"
+bits = 32
+
+[tables.email_send.foreign_keys.fk_campaign_id]
+fields = ["campaign_id"]
+references = "campaign"
+
+[tables.email_send.foreign_keys.fk_template_id]
+fields = ["template_id"]
+references = "email_template"
+
+[tables.email_send.foreign_keys.fk_segment_id]
+fields = ["segment_id"]
+references = "audience_segment"
+
+[tables.newsletter_subscriber]
+db_name = "newsletter_subscriber"
+display_name = "Newsletter Subscriber"
+comment = "Subscriber who may not have an account."
+primary_key = ["id"]
+
+[tables.newsletter_subscriber.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.newsletter_subscriber.fields.email]
+type = "string"
+length = 255
+
+[tables.newsletter_subscriber.fields.customer_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.newsletter_subscriber.fields.subscribed_at]
+type = "datetime"
+
+[tables.newsletter_subscriber.fields.subscribed_at.default]
+expression = "now()"
+
+[tables.newsletter_subscriber.fields.unsubscribed_at]
+type = "datetime"
+nullable = true
+
+[tables.newsletter_subscriber.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "customer"
+
+[tables.newsletter_subscriber.unique.uq_subscriber_email]
+fields = ["email"]

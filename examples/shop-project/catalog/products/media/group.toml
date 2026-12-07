@@ -1,0 +1,80 @@
+display_name = "Media"
+
+[tables.media_asset]
+db_name = "media_asset"
+display_name = "Media Asset"
+comment = "Uploaded image, video or document."
+primary_key = ["id"]
+
+[tables.media_asset.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.media_asset.fields.file_name]
+type = "string"
+length = 255
+
+[tables.media_asset.fields.mime_type]
+type = "string"
+length = 100
+
+[tables.media_asset.fields.size_bytes]
+type = "integer"
+bits = 64
+
+[tables.media_asset.fields.storage_key]
+type = "string"
+length = 255
+
+[tables.media_asset.fields.uploaded_at]
+type = "datetime"
+
+[tables.media_asset.fields.uploaded_at.default]
+expression = "now()"
+
+[tables.product_image]
+db_name = "product_image"
+display_name = "Product Image"
+comment = "Image shown for a product or one of its variants."
+primary_key = ["id"]
+
+[tables.product_image.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.product_image.fields.product_id]
+type = "integer"
+bits = 64
+
+[tables.product_image.fields.variant_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.product_image.fields.asset_id]
+type = "integer"
+bits = 64
+
+[tables.product_image.fields.alt_text]
+type = "string"
+length = 255
+nullable = true
+
+[tables.product_image.fields.position]
+type = "integer"
+bits = 32
+
+[tables.product_image.foreign_keys.fk_product_id]
+fields = ["product_id"]
+references = "product"
+on_delete = "cascade"
+
+[tables.product_image.foreign_keys.fk_variant_id]
+fields = ["variant_id"]
+references = "product_variant"
+
+[tables.product_image.foreign_keys.fk_asset_id]
+fields = ["asset_id"]
+references = "media_asset"

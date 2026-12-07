@@ -1,0 +1,338 @@
+display_name = "Products"
+
+[enums.product_status]
+display_name = "Product Status"
+
+[enums.product_status.values.draft]
+value = "D"
+display_name = "Draft"
+
+[enums.product_status.values.active]
+value = "A"
+display_name = "Active"
+
+[enums.product_status.values.archived]
+value = "R"
+display_name = "Archived"
+
+[tables.product]
+db_name = "product"
+display_name = "Product"
+comment = "A sellable item. Variants carry SKU, price and stock."
+primary_key = ["id"]
+
+[tables.product.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.product.fields.brand_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.product.fields.name]
+type = "string"
+length = 255
+
+[tables.product.fields.slug]
+type = "string"
+length = 255
+
+[tables.product.fields.summary]
+type = "string"
+length = 500
+nullable = true
+
+[tables.product.fields.description]
+type = "string"
+length = 4000
+nullable = true
+
+[tables.product.fields.status]
+type = "enum"
+enum = "product_status"
+
+[tables.product.fields.is_featured]
+type = "boolean"
+
+[tables.product.fields.is_featured.default]
+value = false
+
+[tables.product.fields.created_at]
+type = "datetime"
+
+[tables.product.fields.created_at.default]
+expression = "now()"
+
+[tables.product.fields.updated_at]
+type = "datetime"
+nullable = true
+
+[tables.product.foreign_keys.fk_brand_id]
+fields = ["brand_id"]
+references = "brand"
+
+[tables.product.unique.uq_product_slug]
+fields = ["slug"]
+
+[tables.product.indexes.ix_product_brand]
+fields = ["brand_id"]
+
+[tables.product_variant]
+db_name = "product_variant"
+display_name = "Product Variant"
+comment = "One purchasable combination of options with its own SKU."
+primary_key = ["id"]
+
+[tables.product_variant.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.product_variant.fields.product_id]
+type = "integer"
+bits = 64
+
+[tables.product_variant.fields.sku]
+type = "string"
+length = 64
+
+[tables.product_variant.fields.barcode]
+type = "string"
+length = 32
+nullable = true
+
+[tables.product_variant.fields.weight_grams]
+type = "integer"
+bits = 32
+nullable = true
+
+[tables.product_variant.fields.is_default]
+type = "boolean"
+
+[tables.product_variant.fields.is_default.default]
+value = false
+
+[tables.product_variant.fields.created_at]
+type = "datetime"
+
+[tables.product_variant.fields.created_at.default]
+expression = "now()"
+
+[tables.product_variant.foreign_keys.fk_product_id]
+fields = ["product_id"]
+references = "product"
+on_delete = "cascade"
+
+[tables.product_variant.unique.uq_variant_sku]
+fields = ["sku"]
+
+[tables.product_option]
+db_name = "product_option"
+display_name = "Product Option"
+comment = "Option axis such as Size or Colour."
+primary_key = ["id"]
+
+[tables.product_option.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.product_option.fields.product_id]
+type = "integer"
+bits = 64
+
+[tables.product_option.fields.name]
+type = "string"
+length = 60
+
+[tables.product_option.fields.position]
+type = "integer"
+bits = 32
+
+[tables.product_option.foreign_keys.fk_product_id]
+fields = ["product_id"]
+references = "product"
+on_delete = "cascade"
+
+[tables.product_option_value]
+db_name = "product_option_value"
+display_name = "Product Option Value"
+comment = "Allowed value of an option, e.g. \"XL\"."
+primary_key = ["id"]
+
+[tables.product_option_value.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.product_option_value.fields.option_id]
+type = "integer"
+bits = 64
+
+[tables.product_option_value.fields.value]
+type = "string"
+length = 60
+
+[tables.product_option_value.fields.position]
+type = "integer"
+bits = 32
+
+[tables.product_option_value.foreign_keys.fk_option_id]
+fields = ["option_id"]
+references = "product_option"
+on_delete = "cascade"
+
+[tables.variant_option_value]
+db_name = "variant_option_value"
+display_name = "Variant Option Value"
+comment = "Which option values define a variant."
+primary_key = ["variant_id", "option_value_id"]
+
+[tables.variant_option_value.fields.variant_id]
+type = "integer"
+bits = 64
+
+[tables.variant_option_value.fields.option_value_id]
+type = "integer"
+bits = 64
+
+[tables.variant_option_value.foreign_keys.fk_variant_id]
+fields = ["variant_id"]
+references = "product_variant"
+on_delete = "cascade"
+
+[tables.variant_option_value.foreign_keys.fk_option_value_id]
+fields = ["option_value_id"]
+references = "product_option_value"
+
+[tables.product_category]
+db_name = "product_category"
+display_name = "Product Category"
+comment = "Product placement in categories."
+primary_key = ["product_id", "category_id"]
+
+[tables.product_category.fields.product_id]
+type = "integer"
+bits = 64
+
+[tables.product_category.fields.category_id]
+type = "integer"
+bits = 64
+
+[tables.product_category.fields.is_primary]
+type = "boolean"
+
+[tables.product_category.fields.is_primary.default]
+value = false
+
+[tables.product_category.foreign_keys.fk_product_id]
+fields = ["product_id"]
+references = "product"
+on_delete = "cascade"
+
+[tables.product_category.foreign_keys.fk_category_id]
+fields = ["category_id"]
+references = "category"
+on_delete = "cascade"
+
+[tables.tag]
+db_name = "tag"
+display_name = "Tag"
+comment = "Free-form label."
+primary_key = ["id"]
+
+[tables.tag.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.tag.fields.name]
+type = "string"
+length = 60
+
+[tables.tag.unique.uq_tag_name]
+fields = ["name"]
+
+[tables.product_tag]
+db_name = "product_tag"
+display_name = "Product Tag"
+comment = "Tags attached to products."
+primary_key = ["product_id", "tag_id"]
+
+[tables.product_tag.fields.product_id]
+type = "integer"
+bits = 64
+
+[tables.product_tag.fields.tag_id]
+type = "integer"
+bits = 64
+
+[tables.product_tag.foreign_keys.fk_product_id]
+fields = ["product_id"]
+references = "product"
+on_delete = "cascade"
+
+[tables.product_tag.foreign_keys.fk_tag_id]
+fields = ["tag_id"]
+references = "tag"
+on_delete = "cascade"
+
+[tables.product_review]
+db_name = "product_review"
+display_name = "Product Review"
+comment = "Shopper review of a product; moderated before publishing."
+primary_key = ["id"]
+
+[tables.product_review.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.product_review.fields.product_id]
+type = "integer"
+bits = 64
+
+[tables.product_review.fields.customer_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.product_review.fields.rating]
+type = "integer"
+bits = 32
+
+[tables.product_review.fields.title]
+type = "string"
+length = 160
+nullable = true
+
+[tables.product_review.fields.body]
+type = "string"
+length = 4000
+nullable = true
+
+[tables.product_review.fields.is_published]
+type = "boolean"
+
+[tables.product_review.fields.is_published.default]
+value = false
+
+[tables.product_review.fields.created_at]
+type = "datetime"
+
+[tables.product_review.fields.created_at.default]
+expression = "now()"
+
+[tables.product_review.foreign_keys.fk_product_id]
+fields = ["product_id"]
+references = "product"
+on_delete = "cascade"
+
+[tables.product_review.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "customer"
+
+[tables.product_review.checks.ck_review_rating]
+expression = "rating BETWEEN 1 AND 5"

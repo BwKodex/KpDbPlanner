@@ -1,0 +1,120 @@
+display_name = "Returns"
+
+[tables.return_reason]
+db_name = "return_reason"
+display_name = "Return Reason"
+comment = "Catalogue of reasons a customer can give."
+primary_key = ["id"]
+
+[tables.return_reason.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.return_reason.fields.code]
+type = "string"
+length = 32
+
+[tables.return_reason.fields.label]
+type = "string"
+length = 120
+
+[tables.return_reason.fields.requires_photo]
+type = "boolean"
+
+[tables.return_reason.fields.requires_photo.default]
+value = false
+
+[tables.return_reason.unique.uq_return_reason_code]
+fields = ["code"]
+
+[tables.return_request]
+db_name = "return_request"
+display_name = "Return Request"
+comment = "Customer request to send items back."
+primary_key = ["id"]
+
+[tables.return_request.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.return_request.fields.order_id]
+type = "integer"
+bits = 64
+
+[tables.return_request.fields.customer_id]
+type = "integer"
+bits = 64
+
+[tables.return_request.fields.status]
+type = "string"
+length = 20
+
+[tables.return_request.fields.requested_at]
+type = "datetime"
+
+[tables.return_request.fields.requested_at.default]
+expression = "now()"
+
+[tables.return_request.fields.resolved_at]
+type = "datetime"
+nullable = true
+
+[tables.return_request.fields.resolution]
+type = "string"
+length = 20
+nullable = true
+
+[tables.return_request.foreign_keys.fk_order_id]
+fields = ["order_id"]
+references = "sales_order"
+
+[tables.return_request.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "customer"
+
+[tables.return_item]
+db_name = "return_item"
+display_name = "Return Item"
+comment = "Order line included in a return."
+primary_key = ["id"]
+
+[tables.return_item.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.return_item.fields.return_id]
+type = "integer"
+bits = 64
+
+[tables.return_item.fields.order_item_id]
+type = "integer"
+bits = 64
+
+[tables.return_item.fields.reason_id]
+type = "integer"
+bits = 64
+
+[tables.return_item.fields.quantity]
+type = "integer"
+bits = 32
+
+[tables.return_item.fields.condition_note]
+type = "string"
+length = 500
+nullable = true
+
+[tables.return_item.foreign_keys.fk_return_id]
+fields = ["return_id"]
+references = "return_request"
+on_delete = "cascade"
+
+[tables.return_item.foreign_keys.fk_order_item_id]
+fields = ["order_item_id"]
+references = "order_item"
+
+[tables.return_item.foreign_keys.fk_reason_id]
+fields = ["reason_id"]
+references = "return_reason"

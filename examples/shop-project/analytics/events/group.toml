@@ -1,0 +1,87 @@
+display_name = "Web Events"
+
+[tables.web_session]
+db_name = "web_session"
+display_name = "Web Session"
+comment = "Visit to the storefront."
+primary_key = ["id"]
+
+[tables.web_session.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.web_session.fields.customer_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.web_session.fields.anonymous_id]
+type = "uuid"
+
+[tables.web_session.fields.landing_url]
+type = "string"
+length = 500
+
+[tables.web_session.fields.referrer]
+type = "string"
+length = 500
+nullable = true
+
+[tables.web_session.fields.device]
+type = "string"
+length = 20
+nullable = true
+
+[tables.web_session.fields.started_at]
+type = "datetime"
+
+[tables.web_session.fields.started_at.default]
+expression = "now()"
+
+[tables.web_session.fields.ended_at]
+type = "datetime"
+nullable = true
+
+[tables.web_session.foreign_keys.fk_customer_id]
+fields = ["customer_id"]
+references = "customer"
+
+[tables.page_view]
+db_name = "page_view"
+display_name = "Page View"
+comment = "Page loaded during a session."
+primary_key = ["id"]
+
+[tables.page_view.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.page_view.fields.session_id]
+type = "integer"
+bits = 64
+
+[tables.page_view.fields.url]
+type = "string"
+length = 500
+
+[tables.page_view.fields.product_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.page_view.fields.viewed_at]
+type = "datetime"
+
+[tables.page_view.fields.viewed_at.default]
+expression = "now()"
+
+[tables.page_view.foreign_keys.fk_session_id]
+fields = ["session_id"]
+references = "web_session"
+on_delete = "cascade"
+
+[tables.page_view.foreign_keys.fk_product_id]
+fields = ["product_id"]
+references = "product"

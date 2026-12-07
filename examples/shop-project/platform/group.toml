@@ -1,0 +1,114 @@
+display_name = "Platform"
+color = "gray"
+
+[tables.setting]
+db_name = "setting"
+display_name = "Setting"
+comment = "Key-value shop configuration."
+primary_key = ["key"]
+
+[tables.setting.fields.key]
+type = "string"
+length = 120
+
+[tables.setting.fields.value]
+type = "json"
+
+[tables.setting.fields.updated_at]
+type = "datetime"
+
+[tables.setting.fields.updated_at.default]
+expression = "now()"
+
+[tables.feature_flag]
+db_name = "feature_flag"
+display_name = "Feature Flag"
+comment = "Toggle for a storefront capability."
+primary_key = ["key"]
+
+[tables.feature_flag.fields.key]
+type = "string"
+length = 80
+
+[tables.feature_flag.fields.is_enabled]
+type = "boolean"
+
+[tables.feature_flag.fields.rollout_percent]
+type = "integer"
+bits = 32
+
+[tables.feature_flag.fields.updated_at]
+type = "datetime"
+
+[tables.feature_flag.fields.updated_at.default]
+expression = "now()"
+
+[tables.audit_log]
+db_name = "audit_log"
+display_name = "Audit Log"
+comment = "Who changed what, back office wide."
+primary_key = ["id"]
+
+[tables.audit_log.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.audit_log.fields.user_id]
+type = "integer"
+bits = 64
+nullable = true
+
+[tables.audit_log.fields.entity]
+type = "string"
+length = 80
+
+[tables.audit_log.fields.entity_id]
+type = "string"
+length = 64
+
+[tables.audit_log.fields.action]
+type = "string"
+length = 20
+
+[tables.audit_log.fields.changes]
+type = "json"
+nullable = true
+
+[tables.audit_log.fields.occurred_at]
+type = "datetime"
+
+[tables.audit_log.fields.occurred_at.default]
+expression = "now()"
+
+[tables.audit_log.foreign_keys.fk_user_id]
+fields = ["user_id"]
+references = "user_account"
+
+[tables.webhook_endpoint]
+db_name = "webhook_endpoint"
+display_name = "Webhook Endpoint"
+comment = "Subscriber URL for shop events."
+primary_key = ["id"]
+
+[tables.webhook_endpoint.fields.id]
+type = "integer"
+bits = 64
+identity = true
+
+[tables.webhook_endpoint.fields.url]
+type = "string"
+length = 500
+
+[tables.webhook_endpoint.fields.secret_hash]
+type = "string"
+length = 128
+
+[tables.webhook_endpoint.fields.events]
+type = "json"
+
+[tables.webhook_endpoint.fields.is_active]
+type = "boolean"
+
+[tables.webhook_endpoint.fields.is_active.default]
+value = true
